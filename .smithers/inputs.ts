@@ -16,13 +16,15 @@ export const test = [
   "test/flows.ts",
   "test/http.ts",
   "test/loopback.test.ts",
-  "test/studio.test.ts"
+  "test/studio.test.ts",
+  "test/watch.ts"
 ] as const
 export const web = [
   "web/app.ts",
   "web/board.ts",
   "web/client.test.ts",
   "web/client.ts",
+  "web/connection.ts",
   "web/debug.ts",
   "web/details.ts",
   "web/editor.ts",

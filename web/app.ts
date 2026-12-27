@@ -5,6 +5,7 @@ import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
 import { Pages } from "./history.ts"
+import { Connection } from "./connection.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
 import type { Command } from "../src/inputs.ts"
@@ -15,7 +16,8 @@ const toast = $("#toast")
 const pages = new Pages()
 const editor = new Board()
 let data: Session, from = ""
-let dark = preference("theme") === "dark", busy = false, offline = false
+const connection = new Connection()
+let dark = preference("theme") === "dark", busy = false
 const forms = new Forms()
 let timer: ReturnType<typeof setTimeout>
 
@@ -84,9 +86,17 @@ function render(update = false) {
 const refresh = Effect.gen(function* () {
   const selected = from || (yield* checksum(preference("account")).pipe(Effect.orElseSucceed(() => "")))
   const next = yield* stateFor(selected)
-  if (data && data.session !== next.session) { location.reload(); return }
+  if (data && data.session !== next.session) {
+    if (forms.edited || editor.hasDraft || modal.querySelector("form")) {
+      connection.set("changed")
+      return
+    }
+    location.reload()
+    return
+  }
   data = next
   pages.update(data)
+  connection.set("online")
   if (!from) from = selected || (yield* checksum(data.accounts[0].address))
   render(true)
 })
@@ -132,7 +142,9 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
   }, output)
 }
 
-const mutate = (cmd: Command) => submit(command(data, cmd), true)
+const mutate = (cmd: Command) => {
+  if (!connection.blocked) submit(command(data, cmd), true)
+}
 type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number }
 const trail: OpenDetail[] = []
 const routeQuery = () => /^#search\/(0x[\da-f]{40}(?:[\da-f]{24})?|\d{1,15})$/i.exec(location.hash)?.[1]
@@ -182,9 +194,17 @@ function pay(form: HTMLFormElement, max = false) {
 }
 
 document.addEventListener("click", event => {
+  if ((event.target as Element).closest(".skip")) {
+    event.preventDefault()
+    $("main").focus()
+    return
+  }
   const button = (event.target as Element).closest("button")
-  if (!button || !data || busy) return
+  if (!button || busy) return
   const d = button.dataset
+  if (d.action === "reload") return location.reload()
+  if (d.action === "retry") return run(refresh)
+  if (!data) return
   const clipboard = d.action === "copy-raw" ? modal.querySelector(".raw")?.textContent : d.copy
   if (clipboard != null) return run(Effect.tryPromise(() => navigator.clipboard.writeText(clipboard)), () => {
     if (!modal.open) return notice("Copied to clipboard")
@@ -196,6 +216,9 @@ document.addEventListener("click", event => {
     modal.querySelector(".section-title")?.append(confirmation)
     setTimeout(() => confirmation.remove(), 1800)
   })
+  if (connection.blocked && !["close", "theme", "undo", "redo", "clear", "grid", "sample", "erase"].includes(d.action ?? "") && !d.color) {
+    return notice("Reconnect to ZEVM to continue", true)
+  }
   if (d.user) return switchAccount(d.user)
   if (d.query) return inspect(d.query)
   if (d.page && (d.list === "transactions" || d.list === "blocks" || d.list === "events")) {
@@ -279,6 +302,7 @@ document.addEventListener("click", event => {
 
 document.addEventListener("submit", event => {
   event.preventDefault()
+  if (connection.blocked) return notice("Reconnect to ZEVM to continue", true)
   const form = event.target as HTMLFormElement
   const fields = new FormData(form, event.submitter)
   const get = (name: string) => String(fields.get(name) ?? "")
@@ -316,14 +340,14 @@ modal.addEventListener("click", event => { if (event.target !== modal) return
   const { left, top, right, bottom } = modal.getBoundingClientRect()
   if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) modal.close() })
 Effect.runFork(Stream.runForEach(versions, result => Effect.sync(() => {
+  if (connection.changed) return
   if (Either.isLeft(result)) {
-    if (!offline) notice("Connection lost. Waiting for ZEVM…", true)
-    offline = true
+    connection.set("offline")
     return
   }
+  connection.diagnostics(result.right.issues)
   if (busy || editor.drawing) return
-  if (!data || offline || data.revision !== result.right.revision || data.session !== result.right.session) {
-    offline = false
-    run(refresh)
+  if (!data || connection.offline || data.revision !== result.right.revision || data.session !== result.right.session) {
+    run(refresh.pipe(Effect.tapError(() => Effect.sync(() => connection.set("offline")))))
   }
 })))

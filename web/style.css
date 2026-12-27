@@ -413,3 +413,20 @@ dialog .copied { position: absolute; right: 38px; background: var(--positive); c
   #alias .row button { flex: 1 }
   .funds button { white-space: normal; font-size: 12px }
 }
+
+.skip { position: fixed; top: 8px; left: 8px; z-index: 20; padding: 12px; border-radius: 9px; background: var(--card); transform: translateY(-140%) }
+.skip:focus { transform: none }
+main:focus { outline: none }
+#connection { margin: 18px auto 0; width: min(1108px, 92%); padding: 14px 18px; border: 1px solid var(--line); background: var(--card); box-shadow: var(--shade); color: var(--body); border-radius: 13px; display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 14px }
+#connection strong, #connection summary { color: var(--bad); font-weight: 600 }
+#connection:has(details) { align-items: stretch; flex-direction: column }
+#connection summary { cursor: pointer }
+#connection pre { margin-top: 10px; max-height: 240px; overflow: auto }
+:is([data-connection=offline], [data-connection=changed]) .dot { background: var(--bad); box-shadow: 0 0 0 3px color-mix(in srgb,var(--bad),transparent 88%) }
+:is([data-connection=offline], [data-connection=changed]) :is(.send button,.method button[type=submit],.method [name=mode],.actions button,[data-action=fund],#lookup button) { opacity: .55; cursor: not-allowed }
+.loading { min-height: 280px; display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--muted) }
+.loading span { width: 22px; height: 22px; border: 3px solid var(--line); border-radius: 50%; border-top-color: var(--violet); animation: spin .9s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .loading span { animation: none } }
+@media (max-width: 925px) { header .boot { min-height: 105px } }
+@media (max-width: 530px) { #connection { flex-wrap: wrap } header .boot { min-height: 94px } }

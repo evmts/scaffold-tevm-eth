@@ -20,6 +20,8 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" bun run compile
           git diff --exit-code -- src/generated.ts
       - run: bun run verify
+      - name: Recover from Solidity and browser errors in a disposable project
+        run: PATH="$RUNNER_TEMP:$PATH" bun run test:dev
       - name: Exercise the app in a fresh Chrome profile
         run: bun run test:browser
 

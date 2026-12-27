@@ -109,6 +109,12 @@ export class Forms {
     }
   }
 
+  get edited() {
+    return [...this.forms.values()].some(form =>
+      [...form.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select")].some(input =>
+        input instanceof HTMLInputElement ? input.defaultValue !== input.value : input.selectedIndex > 0))
+  }
+
   clearResults() {
     for (const form of this.forms.values()) form.querySelector("output")?.replaceChildren()
   }

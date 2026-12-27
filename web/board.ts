@@ -13,6 +13,7 @@ export class Board {
   private root!: HTMLElement
   private canvas!: HTMLCanvasElement
 
+  get hasDraft() { return this.editor.cells.size > 0 }
   get drawing() { return this.editor.drawing }
 
   private element<T extends HTMLElement = HTMLElement>(selector: string) {

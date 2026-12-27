@@ -71,6 +71,8 @@ See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-E
 
 ## Develop a contract
 
+In development, a failed Solidity or browser build leaves the previous successful version available. Expand the build message above the workspace for a diagnostic. Correct the file and save to retry. A browser rebuild keeps the chain. A new Solidity artifact redeploys the contracts and resets the chain. If you have unsent form inputs or pixels, copy them before using **Reload**. While disconnected the studio keeps trying to reconnect.
+
 Use **Debug contracts → Guestbook → Write** to call `sign` with a message and an ETH value. Look at **Events** and read `message` or `contributions`. Amounts use decimal ETH with up to 18 places. Pass integers as decimal text, bytes as 0x hex, booleans as true or false, and arrays or positional tuples as JSON arrays. Quote large integers inside JSON.
 
 To change Solidity, install the native Solidity 0.8.30 compiler as `solc` on PATH. Keep the version pinned for reproducible bytecode. Check with `solc --version`. Save this file as `contracts/Example.sol` while the dev server runs.
@@ -145,6 +147,7 @@ The app's separate `/api` route permits local mutations. Browser commands send t
 | `bun run compile` | Force regeneration with native solc 0.8.30 |
 | `bun run verify` | Build, typecheck and run both test suites |
 | `bun run test` | Run native chain, HTTP and client tests |
+| `bun run test:dev` | Exercise compilation, hot reload and recovery in an isolated copy with solc 0.8.30 |
 | `bun run test:browser` | Run a fresh ZEVM node and drive Chrome at five screen widths |
 
 The browser checks use an isolated temporary profile. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width or `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.

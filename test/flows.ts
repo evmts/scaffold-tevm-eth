@@ -5,7 +5,8 @@ import type { State } from "../src/studio.ts"
 import { LocalChain } from "../src/stack.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 
-async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL) {
+async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL,
+  report: (source: "Solidity", message?: string) => void, restart: () => void) {
   const selector = (s: string) => `document.querySelector(${JSON.stringify(s)})`
   const click = async (s: string) => {
     await wait(`${selector(s)} && !document.body.hasAttribute('aria-busy')`)
@@ -33,8 +34,18 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await send("Page.enable")
   await send("Runtime.enable")
   await send("Emulation.setScrollbarsHidden", { hidden: true })
+  await send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `window.loadShift = 0
+      new PerformanceObserver(list => { for (const entry of list.getEntries()) {
+        if (!entry.hadRecentInput) window.loadShift += entry.value
+      }}).observe({ type: "layout-shift", buffered: true })`
+  })
   await send("Page.navigate", { url: url.href })
   await check("main", "Paint a pixel")
+  await evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))")
+  const shift = await evaluate<number>("window.loadShift")
+  console.log("Initial layout shift", shift)
+  assert.ok(shift < 0.1)
   await layout("playground")
   await action("snapshot")
   await check("main", "Restore snapshot")
@@ -266,13 +277,38 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await action("theme")
   await wait("document.documentElement.classList.contains('dark')")
   console.log("PASS  mobile alias, checksum error, faucet, reviewed max transfer, exact wei and storage recovery")
+  report("Solidity", "Invalid token <img src=x onerror=alert(1)>")
+  await check("#connection", "Solidity build failed")
+  await click("#connection summary")
+  await check("#connection pre", "Invalid token <img")
+  assert.equal(await evaluate("document.querySelectorAll('#connection img').length"), 0)
+  report("Solidity")
+  await wait("document.querySelector('#connection').hidden")
+  await send("Network.enable")
+  await send("Network.setBlockedURLs", { urls: ["*/api/version*"] })
+  await check("#connection", "ZEVM is offline")
+  await capture("offline", 320)
+  await send("Network.setBlockedURLs", { urls: [] })
+  await wait("document.querySelector('#connection').hidden && document.body.dataset.connection === 'online'")
+  await evaluate("document.querySelector('canvas').focus()")
+  await key(" ", "Space")
+  await check("#draft", "1 pixel")
+  restart()
+  await check("#connection", "session changed")
+  await check("#draft", "1 pixel")
+  const before = await (await fetch(new URL("/api/version", url))).json()
+  await action("paint")
+  assert.deepEqual(await (await fetch(new URL("/api/version", url))).json(), before)
+  await action("reload")
+  await wait("document.body?.dataset.connection === 'online' && document.querySelector('#draft')?.hidden")
+  console.log("PASS  escaped build diagnostics, connection recovery, draft retained on restart and stale write blocked")
   assert.deepEqual(errors, [])
   console.log("PASS  rejected simulation, three pages at five widths, dark mode and no uncaught browser errors")
 }
 
 const main = Effect.gen(function* () {
-  const { server } = yield* serve(0)
+  const { server, report, refresh } = yield* serve(0)
   const browser = yield* chrome
-  yield* Effect.tryPromise(() => exercise(browser, server.url)).pipe(Effect.timeout("90 seconds"))
+  yield* Effect.tryPromise(() => exercise(browser, server.url, report, refresh)).pipe(Effect.timeout("90 seconds"))
 })
 await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))

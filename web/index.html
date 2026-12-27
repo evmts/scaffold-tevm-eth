@@ -10,8 +10,12 @@
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <header></header>
-  <main id="content"><p role="status">Connecting to local ZEVM…</p></main>
+  <a class="skip" href="#content">Skip to content</a>
+  <header><div class="bar boot"><span class="brand">Scaffold <b>TEVM</b></span></div></header>
+  <div id="connection" role="status" hidden></div>
+  <main id="content" tabindex="-1"><div class="loading" role="status">
+    <span aria-hidden="true"></span>Connecting to local ZEVM…
+  </div></main>
   <dialog aria-labelledby="modal-title"></dialog>
   <div id="toast" role="status" aria-live="polite" hidden></div>
 </body>

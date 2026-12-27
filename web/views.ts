@@ -49,7 +49,7 @@ export const navigation = (page: string, user: string, dark: boolean) => {
     <nav>${tabs.map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
     <div class="row user">
       <button class="plain network" data-action="network"><i class="dot"></i>ZEVM Local ${icon("down", 14)}</button>
-      <button data-action="wallet" class="account">${avatar(user)}<span class="mono">${short(user)}</span>${icon("down", 14)}</button>
+      <button data-action="wallet" class="account" aria-label="Local wallet for ${esc(short(user))}">${avatar(user)}<span class="mono">${short(user)}</span>${icon("down", 14)}</button>
       ${tool(dark ? "sun" : "moon", "Toggle theme", "theme")}
     </div></div>`
 }

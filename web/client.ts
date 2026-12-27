@@ -3,6 +3,7 @@ import { Hex } from "@tevm/voltaire/Hex"
 import { Effect, Schedule, Schema, Stream } from "effect"
 import { Abi, Address } from "voltaire-effect/primitives"
 import type { Command } from "../src/inputs.ts"
+import type { BuildIssue } from "../src/server.ts"
 import type { Inspection } from "../src/history.ts"
 import type { State } from "../src/studio.ts"
 import type { ContractName } from "../src/deploy.ts"
@@ -46,7 +47,7 @@ export const stateFor = (account = "") =>
 export const state = stateFor()
 export const command = (session: Session, cmd: Command) => request<ResponseData>("/api", cmd, session.session)
 export const versions = Stream.repeatEffectWithSchedule(
-  Effect.either(request<Pick<Session, "session" | "revision">>("/api/version")),
+  Effect.either(request<Pick<Session, "session" | "revision"> & { issues: BuildIssue[] }>("/api/version")),
   Schedule.spaced("1 second")
 )
 
