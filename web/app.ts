@@ -1,6 +1,7 @@
 import { Effect, Either, Stream } from "effect"
 import { checksum, command, contract, inspectTransaction, state, versions, type Session, type ResponseData } from "./client.ts"
-import { avatar, balance, copy, debug, esc, explorer, format, navigation, short, tool } from "./views.ts"
+import { avatar, balance, copy, esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
+import { debug, Forms, readResult, route } from "./debug.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
 import type { Command } from "../src/inputs.ts"
@@ -11,7 +12,7 @@ const toast = $("#toast")
 const editor = new Board()
 let data: Session, from = ""
 let dark = localStorage.theme === "dark", busy = false, offline = false
-let debugName = "PixelBoard", tab = "Read"
+const forms = new Forms()
 let timer: ReturnType<typeof setTimeout>
 
 function notice(text: string, failed = false) {
@@ -28,6 +29,7 @@ function show(title: string, body: string) {
 }
 
 function useAddress(value: string) {
+  if (from !== value) forms.clearResults()
   from = localStorage.account = value
   modal.close()
   render()
@@ -53,14 +55,30 @@ function network() {
     <p>Restarting the server resets this in-memory chain.</p>`)
 }
 
-function render() {
+function render(update = false) {
+  const { page, name, tab } = route(location.hash, data)
+  const main = $("main")
+  // Live changes must not replace the form node under the user's cursor.
+  if (update && main.querySelector(".heading")) {
+    if (page === "code" && main.querySelector(".debug") && tab !== "Events") {
+      $(".heading").outerHTML = heading(data, "Debug contracts")
+      return
+    }
+    if (page === "search" && main.querySelector("#lookup")) {
+      const fresh = document.createElement("template")
+      fresh.innerHTML = explorer(data)
+      const previous = main.querySelectorAll(".heading, .history")
+      fresh.content.querySelectorAll(".heading, .history").forEach((node, i) => previous[i].replaceWith(node))
+      return
+    }
+  }
   editor.detach()
-  const page = ["code","search"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "play"
   document.documentElement.classList.toggle("dark", dark)
   $("header").innerHTML = navigation(page, from, dark)
-  $("main").innerHTML = page === "code" ? debug(data, debugName, tab) : page === "search" ?
+  main.innerHTML = page === "code" ? debug(data, name, tab) : page === "search" ?
     explorer(data) : editor.view(data, from)
-  if (page === "play") editor.attach($("main"), () => busy)
+  if (page === "play") editor.attach(main, () => busy)
+  else forms.attach(main)
 }
 
 const refresh = Effect.gen(function* () {
@@ -70,10 +88,10 @@ const refresh = Effect.gen(function* () {
   if (!from) from = yield* checksum(localStorage.account || data.accounts[0].address).pipe(
     Effect.orElse(() => checksum(data.accounts[0].address))
   )
-  render()
+  render(true)
 })
 
-function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {}) {
+function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {}, output?: HTMLOutputElement) {
   if (busy) return
   busy = true
   document.body.setAttribute("aria-busy", "true")
@@ -81,7 +99,8 @@ function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {
     Effect.tap(value => Effect.sync(() => done(value))),
     Effect.catchAllCause(cause => Effect.sync(() => {
       const message = String(cause).split("\n")[0].replace(/^Error: /, "")
-      if (modal.open) {
+      if (output) output.innerHTML = `<span class="error" role="alert">${icon("close", 15)}${esc(message)}</span>`
+      else if (modal.open) {
         modal.querySelector(".error")?.remove()
         modal.insertAdjacentHTML("beforeend", `<p role="alert" class="error">${esc(message)}</p>`)
       } else notice(message, true)
@@ -94,16 +113,22 @@ function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {
 }
 
 function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTMLOutputElement) {
+  if (busy) return
+  if (output) output.textContent = "Running…"
   run(task.pipe(Effect.tap(() => changes ? refresh : Effect.void)), (result: ResponseData) => {
     modal.close()
-    if (result.hash) notice("Confirmed in block #" + data.blocks[0].height + " · " + short(result.hash))
-    else if (result.trace) {
+    const height = result.block ?? data.blocks[0].height
+    if (result.hash) {
+      if (output) output.innerHTML = `<button type="button" class="plain link" data-query="${result.hash}">${icon("check",16)}Confirmed in block #${height} · ${short(result.hash)} ${icon("up",14)}</button>`
+      else notice("Confirmed in block #" + height + " · " + short(result.hash))
+    } else if (result.trace) {
+      if (output) output.innerHTML = `<span class="success">${icon("check",14)}Simulated · ${Number(result.gas).toLocaleString("en-US")} gas</span>`
       show("Simulation succeeded", `<p>No state changed. Estimated gas <strong>${Number(result.gas).toLocaleString("en-US")}</strong></p>
         ${result.result === undefined ? "" : `<pre>${format(result.result)}</pre>`}
         <h3>ZEVM call trace</h3><pre>${format(result.trace)}</pre>`)
-    } else if (output) output.innerHTML = `<pre>${format(result.result)}</pre>`
+    } else if (output) output.innerHTML = readResult(result.result, height)
     else notice(String(result.result))
-  })
+  }, output)
 }
 
 const mutate = (cmd: Command) => submit(command(data, cmd), true)
@@ -119,9 +144,19 @@ document.addEventListener("click", event => {
   if (d.user) return switchAccount(d.user)
   if (d.query) return inspect(d.query)
   if (editor.drawing || editor.action(d)) return
-  if (d.tab) { tab = d.tab; render(); return }
-  if (d.contract) { debugName = d.contract; tab = "Read"; render(); return }
+  if (d.tab || d.contract) {
+    const { name } = route(location.hash, data)
+    location.hash = "code/" + (d.contract ?? name) + "/" + (d.tab?.toLowerCase() ?? "read")
+    return
+  }
   switch (d.action) {
+    case "me": {
+      const field = button.parentElement!.querySelector("input")!
+      field.value = from
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+      field.focus()
+      return
+    }
     case "close": return modal.close()
     case "theme":
       dark = !dark
@@ -176,11 +211,18 @@ document.addEventListener("submit", event => {
     case "lookup": return inspect(get("query"))
   }
   const mode = get("mode") as "read" | "write" | "simulate"
-  submit(command(data, { _tag: "Call", from, mode, contract: debugName, index: Number(form.dataset.index),
+  submit(command(data, { _tag: "Call", from, mode, contract: route(location.hash, data).name, index: Number(form.dataset.index),
     args: fields.getAll("arg").map(String), value: get("value") || "0" }), mode === "write", form.querySelector("output")!)
 })
 
-window.addEventListener("hashchange", () => { if (data) render() })
+document.addEventListener("input", e => {
+  const form = (e.target as Element).closest("form.method")
+  if (form) form.querySelector("output")?.replaceChildren()
+})
+window.addEventListener("hashchange", () => {
+  toast.hidden = true
+  if (data) render()
+})
 modal.addEventListener("close", () => { if (!modal.open) modal.replaceChildren() })
 modal.addEventListener("click", event => { if (event.target !== modal) return
   const { left, top, right, bottom } = modal.getBoundingClientRect()

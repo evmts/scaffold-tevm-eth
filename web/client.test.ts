@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { artifacts } from "../src/generated.ts"
 import { checksum, decodeInput } from "./client.ts"
+import { methodIndex, signature } from "./signature.ts"
 import { Editor } from "./editor.ts"
 import { esc, balance } from "./views.ts"
 
@@ -56,4 +57,18 @@ test("cancellation discards just the current stroke and retains single-cell coor
   e.begin(3, 4, 1, 28)
   e.finish()
   expect(e.canRedo).toBe(false)
+})
+
+test("compiler selectors, nested tuple signatures and overload selection agree", () => {
+  const { abi, selectors, notices } = artifacts.PixelBoard
+  expect(selectors["paint(uint8,uint8,uint8)"]).toBe("0x3807467f")
+  expect(notices["paint(uint8,uint8,uint8)"]).toContain("palette")
+  expect(methodIndex(abi, "paint")).toBe(methodIndex(abi, "paint(uint8,uint8,uint8)"))
+  const paint = abi.find(item => item.type === "function" && item.name === "paint")!
+  const alternate = { ...paint, inputs: [{ name: "count", type: "uint256" }] } as const
+  expect(() => methodIndex([paint, alternate], "paint")).toThrow("full Solidity signature")
+  expect(methodIndex([paint, alternate], "paint(uint256)")).toBe(1)
+  expect(signature({ name: "mix", inputs: [{ name: "entries", type: "tuple[]", components: [
+    { name: "a", type: "address" }, { name: "p", type: "tuple[2]", components: [{ name: "x", type: "bytes" }] }
+  ] }] })).toBe("mix((address,(bytes)[2])[])")
 })

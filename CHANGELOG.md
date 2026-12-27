@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added compiler selectors, NatSpec hints, exact overload selection, contract URLs, block-specific read results and inline errors. Preserve drafts and text selections on live updates.
+
 - Reject stale browser commands after reload. Exercise the HTTP handler with a closed Smithers sandbox and repeat the suite over loopback.
 
 - Draw multi-color strokes, sample and erase pixels, undo and redo drafts, and simulate or submit the whole board in one transaction.

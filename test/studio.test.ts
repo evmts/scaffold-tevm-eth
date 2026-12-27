@@ -65,9 +65,10 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const { state, run } = yield* makeStudio
     const s = yield* state
     const sign = call(s, "Guestbook", "sign", ["hello ∆"], "write", "0.010000000000000001")
-    yield* run(sign)
-    expect(yield* run(call(s, "Guestbook", "message", []))).toEqual({ result: "hello ∆" })
-    expect(yield* run(call(s, "Guestbook", "contributions", [sign.from]))).toEqual({ result: 10000000000000001n })
+    const block = s.blocks[0].height + 1
+    expect(yield* run(sign)).toMatchObject({ block })
+    expect(yield* run(call(s, "Guestbook", "message", []))).toEqual({ result: "hello ∆", block })
+    expect(yield* run(call(s, "Guestbook", "contributions", [sign.from]))).toEqual({ result: 10000000000000001n, block })
     expect((yield* state).blocks[0].transactions[0].events[0].eventName).toBe("Signed")
   }).pipe(Effect.provide(LocalChain))))
 

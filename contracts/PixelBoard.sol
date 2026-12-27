@@ -29,14 +29,17 @@ contract PixelBoard {
 
     bytes private pixels = ORIGINAL;
 
+    /// @notice All 448 palette indices, one byte per cell in row-major order.
     function board() external view returns (bytes memory) {
         return pixels;
     }
 
+    /// @notice Read the palette index at a single coordinate.
     function pixel(uint8 x, uint8 y) external view returns (uint8) {
         return uint8(pixels[index(x, y)]);
     }
 
+    /// @notice Set a cell at x (0–27) and y (0–15) to a palette index (0–15).
     function paint(uint8 x, uint8 y, uint8 color) public {
         require(color < 16, "Unknown color");
         pixels[index(x, y)] = bytes1(color);
@@ -44,7 +47,7 @@ contract PixelBoard {
         emit Painted(msg.sender, x, y, color);
     }
 
-    /// @notice Paint up to one full board in one transaction, with one event per cell.
+    /// @notice Pair each cell (y × 28 + x) with a color. Both arrays must have the same length.
     function paintBatch(uint16[] calldata cells, uint8[] calldata colors) external {
         uint256 area = uint256(width) * height;
         require(cells.length != 0 && cells.length <= area, "Invalid batch size");
@@ -56,6 +59,7 @@ contract PixelBoard {
         }
     }
 
+    /// @notice Reset the entire board to the original artwork.
     function restore() external {
         pixels = ORIGINAL;
         ++edits;

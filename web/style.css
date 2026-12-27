@@ -136,16 +136,56 @@ label input { display: block; margin-top: 6px }
 #toast { position: fixed; z-index: 5; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92%; overflow-wrap: anywhere; color: white; border-radius: 12px; background: #211d37; padding: 14px 22px; box-shadow: 0 5px 15px #1c15382b; font-size: 14px }
 #toast.failure { background: #99284d }
 [aria-busy=true] button { cursor: progress }
-.debug { display: grid; grid-template-columns: minmax(180px,24%) minmax(0,1fr); gap: 22px; align-items: start }
-aside { padding: 10px }
-.details { padding: 24px }
-.tabs { display: flex; gap: 6px; margin-top: 20px; margin-bottom: 18px }
-.tabs button.plain { padding: 9px 15px }
-.method, .details article { padding: 20px 0 0; margin-top: 18px }
-.method h3 { color: var(--violet); font-weight: 550; font-size: 16px }
-.method h3 span, code { color: var(--muted) }
+.debug { display: grid; grid-template-columns: minmax(198px, 23%) minmax(0, 1fr); gap: 22px; align-items: start }
+aside { padding: 11px }
+.aside-label { margin: 6px 12px 12px; color: var(--muted); font-size: 13px; font-weight: 550 }
+aside button.plain { padding: 13px 12px; gap: 12px; margin-top: 2px; text-align: left; white-space: normal; overflow-wrap: anywhere }
+aside .plain:hover { background: var(--subtle) }
+aside button span { flex: 1 }
+aside .mono { display: block; color: var(--muted); font-size: 11px; margin-top: 5px }
+aside button > svg:last-child { opacity: .6 }
+.details { padding: 25px 26px 4px; min-width: 0 }
+.contract-title { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; align-items: start }
+.contract-title h2 { font-size: 23px; overflow-wrap: anywhere }
+.contract-title .row { flex-wrap: wrap; gap: 12px }
+.contract-title > button { margin-top: 7px; font-size: 13px; gap: 4px }
+.contract-title p { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 13px; overflow-wrap: anywhere }
+.contract-title .copy, .signature .plain { background: var(--subtle); font-size: 12px; padding: 5px 8px; gap: 5px; color: var(--muted); border-radius: 6px }
+.tabs { display: flex; gap: 22px; margin-top: 15px; border-bottom: 1px solid var(--line) }
+.tabs button.plain { border-bottom: 2px solid transparent; padding: 14px 3px; border-radius: 0; background: transparent; margin-bottom: -1px }
+.tabs .plain[aria-pressed=true] { border-color: var(--violet); color: var(--violet) }
+.method { padding: 23px 0; margin: 0; gap: 16px; grid-template-columns: minmax(0, 1fr); border-top: 0 }
+.method + .method, .details article + article { border-top: 1px solid var(--line) }
+.method.simple { grid-template-columns: minmax(0, 1fr) auto; align-items: center }
+.method output { grid-column: 1/-1; min-width: 0 }
+.signature { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.method h3 { color: var(--ink); font-weight: 620; font-size: 15px; overflow-wrap: anywhere }
+.method h3 span { font-weight: 450; color: var(--muted); font-size: 14px }
+.function-info p { margin-top: 6px; overflow-wrap: anywhere; font-size: 13.5px }
+.payable { background: var(--positive); color: var(--green); font-weight: 550; border-radius: 6px; padding: 3px 8px; font-size: 12px }
+.arguments { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); gap: 14px }
+.arguments label { min-width: 0; overflow-wrap: anywhere }
+.arguments label span { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap }
+.arguments label code, .returns code { font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.arguments :is(input,select) { font-size: 14px; min-height: 40px; padding: 9px 12px; font-family: Menlo, Consolas, monospace }
+.arguments select { margin-top: 6px; color: var(--ink); width: 100%; background: var(--card); border-radius: 10px; border: 1px solid var(--line) }
+.address-field { position: relative }
+.address-field button { position: absolute; top: 1px; right: 0; font-size: 12px }
+.address-field label span { padding-right: 60px }
+.method .invoke { justify-content: flex-end; gap: 10px; flex-wrap: wrap }
+.returns { display: inline-flex; align-items: center; gap: 7px; margin-right: auto; color: var(--muted) }
+.simple .returns { margin: 0 6px 0 0 }
+.method .read { color: var(--violet); border-color: transparent; background: var(--tint); box-shadow: none }
+.method .read:hover { border-color: var(--violet) }
 .method output:empty { display: none }
-.method .row { justify-content: flex-end }
+.method .error { padding: 0; font-size: 14px; overflow-wrap: anywhere }
+.result { padding: 12px 14px; border-radius: 10px; background: var(--subtle); font-size: 13px }
+.result .section-title { color: var(--muted) }
+.result .link { font-size: 13px }
+.result pre { padding: 8px 0 0; max-height: 210px; overflow: auto }
+.abi { padding: 18px 0 }
+.abi pre { margin-top: 12px }
+.details article { padding-block: 18px }
 .details article pre { margin-top: 8px }
 .empty { padding: 20px }
 #lookup { display: flex }
@@ -191,7 +231,10 @@ aside { padding: 10px }
   .board .section-title { margin-bottom: 12px }
   .history { margin-top: 15px }
   .history .section-title { padding: 17px }
-  .details { padding: 17px }
+  .details { padding: 17px 17px 0 }
+  .aside-label, aside .mono, aside button > svg:last-child { display: none }
+  aside.card button.plain { padding: 10px 12px; flex-shrink: 0; gap: 8px; margin: 0 }
+  .debug aside { padding: 6px; gap: 4px }
   aside.card { display: flex; overflow-x: auto }
   aside .plain { width: auto }
 }
@@ -215,7 +258,21 @@ aside { padding: 10px }
   .palette { gap: 8px }
   .palette button { border-radius: 7px }
   .history .section-title a { font-size: 12px }
-  .tabs button.plain { padding-inline: 10px; font-size: 13px }
+  .tabs { gap: 14px; margin-top: 8px }
+  .tabs button.plain { padding-inline: 4px; font-size: 13px }
+  .method.simple { grid-template-columns: minmax(0, 1fr) }
+  .simple .returns { margin-right: auto }
+  .method { padding-block: 17px }
+  .contract-title h2 { font-size: 20px }
+  .contract-title > button { font-size: 12px; margin: 0 }
+  .contract-title .row { gap: 6px }
+  .signature { gap: 6px }
+  .details { padding-inline: 14px }
+  .arguments { gap: 10px }
+  .arguments.compact { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr) }
+  .arguments.compact label span { gap: 2px 4px }
+  .arguments.compact label { font-size: 13px }
+  .arguments.compact input { padding-inline: 8px }
   td, th { padding: 10px 12px }
   button.tx { font-size: 13px }
   .tx-icon { display: none }
@@ -224,7 +281,8 @@ aside { padding: 10px }
 @media (max-width: 375px) {
   .account .mono, nav svg { display: none }
   .tools .tool { min-width: 25px }
-  .tabs { gap: 1px }
+  .tabs { gap: 10px }
+  .debug aside button.plain { font-size: 13px; gap: 5px; padding: 10px 7px }
   .palette { gap: 6px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }

@@ -1,6 +1,5 @@
 import { icon, logo, type Icon } from "./icons.ts"
 import type { Session } from "./client.ts"
-import type { Method } from "../src/inputs.ts"
 import type { Activity } from "../src/studio.ts"
 
 export const esc = (v: unknown) => String(v).replaceAll("&", "&amp;").replaceAll("<", "&lt;")
@@ -120,32 +119,6 @@ export function draw(canvas: HTMLCanvasElement, s: Session, x: number, y: number
   ctx.strokeStyle = "#6339ed"
   ctx.lineWidth = 5
   ctx.strokeRect(x*size+2, y*size+2, size-4, size-4)
-}
-
-export function debug(s: Session, name: string, tab: string) {
-  const c = s.contracts.find(c => c.name === name)!
-  const methods = c.abi.flatMap((item, index) => {
-    if (item.type !== "function") return []
-    const method = item as Method
-    const read = ["view", "pure"].includes(method.stateMutability)
-    if (read !== (tab === "Read")) return []
-    const inputs = method.inputs.map((p, i) => `<label>${esc(p.name || "Argument " + i)} <code>${esc(p.type)}</code>
-      <input name="arg" aria-label="${esc(p.name || "Argument " + i)}" placeholder="${p.type === "address" ? "0x…" : esc(p.type)}"></label>`)
-    return [`<form data-index="${index}" class="method"><h3>${esc(method.name)}<span>()</span></h3>
-      ${inputs.join("")}
-      ${method.stateMutability === "payable" ? '<label>Value in ETH<input name="value" value="0" inputmode="decimal"></label>' : ""}
-      <div class="row">${read ? "" : '<button name="mode" value="simulate">Simulate</button>'}
-      <button class="primary" name="mode" value="${tab.toLowerCase()}">${tab}</button></div><output></output></form>`]
-  })
-  const events = s.blocks.flatMap(b => b.transactions.filter(tx => tx.contract === name)
-    .flatMap(tx => tx.events.map(e => `<article><h3>${esc(e.eventName)} <button class="plain link" data-query="${tx.hash}">#${tx.block}</button></h3><pre>${format(e.args)}</pre></article>`)))
-  const content = tab === "ABI" ? `<pre>${format(c.abi)}</pre>` : tab === "Events" ?
-    events.join("") || '<p class="empty">No events in the last 30 blocks.</p>' : methods.join("") || '<p class="empty">No methods available.</p>'
-  return `${heading(s,"Debug contracts")}<div class="debug">
-    <aside class="card">${s.contracts.slice().reverse().map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">${icon("block")}${esc(item.name)}</button>`).join("")}</aside>
-    <section class="card details"><div class="section-title"><h2>${esc(c.name)}</h2>${copy(c.address)}</div>
-    <div class="tabs">${["Read","Write","Events","ABI"].map(t => `<button class="plain" data-tab="${t}" aria-pressed="${t === tab}">${t}</button>`).join("")}</div>
-    ${content}</section></div>`
 }
 
 export function explorer(s: Session) {

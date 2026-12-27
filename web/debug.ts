@@ -1,0 +1,118 @@
+import type { Method, Parameter } from "../src/inputs.ts"
+import type { Session } from "./client.ts"
+import { icon } from "./icons.ts"
+import { signature, solidityType } from "./signature.ts"
+import { copy, esc, format, heading, short } from "./views.ts"
+
+import type { Deployment } from "../src/deploy.ts"
+const tabs = ["Read", "Write", "Events", "ABI"]
+
+export function route(hash: string, data: Session) {
+  const [page, name, kind] = hash.slice(1).split("/")
+  return {
+    page: page === "code" || page === "search" ? page : "play",
+    name: data.contracts.find(c => c.name === name)?.name ?? "PixelBoard",
+    tab: tabs.find(tab => tab.toLowerCase() === kind) ?? "Read"
+  }
+}
+
+function parameter(p: Parameter, i: number) {
+  const name = esc(p.name || "Argument " + (i + 1))
+  const label = `<span>${name} <code>${esc(solidityType(p))}</code></span>`
+  const attrs = `name="arg" aria-label="${name}"`
+  if (p.type === "bool") return `<label>${label}<select ${attrs}><option>false</option><option>true</option></select></label>`
+  const numeric = /^u?int\d*$/.test(p.type)
+  const json = p.type.includes("[") || p.type === "tuple"
+  const hint = json ? "JSON array" : p.type === "address" || p.type.startsWith("bytes") ? "0x…" : numeric ? "0" : "Enter " + esc(p.type)
+  const field = `<input ${attrs} placeholder="${hint}" ${p.type.startsWith("uint") ? 'inputmode="numeric"' : ""} autocomplete="off" spellcheck="false">`
+  if (p.type === "address") {
+    return `<div class="address-field"><label>${label}${field}</label><button class="plain link" type="button" data-action="me">Use mine</button></div>`
+  }
+  return `<label>${label}${field}</label>`
+}
+
+function method(c: Deployment, fn: Method, index: number, read: boolean) {
+  const sig = signature(fn)
+  const selector = c.selectors[sig]
+  const notice = c.notices[sig]
+  const payable = fn.stateMutability === "payable"
+  const fields = fn.inputs.map(parameter)
+  if (payable) fields.push('<label><span>Value <code>ETH</code></span><input name="value" value="0" inputmode="decimal"></label>')
+  const returns = fn.outputs.map(solidityType).join(", ")
+  const description = notice ? `<p>${esc(notice)}</p>` : ""
+  const actions = read ? `<button class="read" name="mode" value="read">${icon("run", 14)}Read</button>` :
+    `<button name="mode" value="simulate">${icon("run", 14)}Simulate</button>
+    <button class="primary" name="mode" value="write">${icon("send", 15)}Write</button>`
+  return `<form data-index="${index}" data-key="${esc(c.name + "/" + sig)}" class="method${fields.length ? "" : " simple"}">
+    <div class="function-info">
+      <div class="signature"><h3>${esc(fn.name)}<span>${esc(sig.slice(fn.name.length))}</span></h3>
+        ${payable ? '<span class="payable">Payable</span>' : ""}
+        ${selector ? `<button type="button" class="plain mono selector" data-copy="${esc(selector)}" title="Copy function selector">${esc(selector)} ${icon("copy", 12)}</button>` : ""}
+      </div>
+      ${description}
+    </div>
+    ${fields.length ? `<div class="arguments${fn.inputs.every(p => /^u?int(8|16|32)$/.test(p.type)) && !payable && fields.length <= 3 ? " compact" : ""}">${fields.join("")}</div>` : ""}
+    <div class="row invoke">
+      ${returns ? `<span class="returns">${icon("arrow", 14)} <code>${esc(returns)}</code></span>` : ""}
+      ${actions}
+    </div>
+    <output aria-live="polite"></output>
+  </form>`
+}
+
+function eventList(s: Session, name: string) {
+  const events = s.blocks.flatMap(b => b.transactions.filter(tx => tx.contract === name)
+    .flatMap(tx => tx.events.map(e => `<article><h3>${esc(e.eventName)} <button class="plain link" data-query="${tx.hash}">#${tx.block}</button></h3><pre>${format(e.args)}</pre></article>`)))
+  return events.join("") || '<p class="empty">No events in the last 30 blocks.</p>'
+}
+
+export function debug(s: Session, name: string, tab: string) {
+  const c = s.contracts.find(c => c.name === name)!
+  const methods = c.abi.flatMap((item, index) => {
+    if (item.type !== "function") return []
+    const read = ["view", "pure"].includes(item.stateMutability)
+    if (read !== (tab === "Read")) return []
+    return [method(c, item as Method, index, read)]
+  })
+  const content = tab === "ABI" ?
+    `<div class="abi"><button class="plain link" data-copy="${esc(JSON.stringify(c.abi, null, 2))}">${icon("copy",14)}Copy ABI</button><pre>${format(c.abi)}</pre></div>` :
+    tab === "Events" ? eventList(s, name) : methods.join("") || '<p class="empty">No methods available.</p>'
+  return `${heading(s,"Debug contracts")}<div class="debug">
+    <aside class="card"><div class="aside-label">Deployed contracts</div>
+      ${s.contracts.slice().reverse().map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">
+        ${icon("block",19)}<span>${esc(item.name)}<small class="mono">${short(item.address)}</small></span>${icon("next",15)}</button>`).join("")}
+    </aside>
+    <section class="card details"><div class="contract-title">
+      <div><div class="row"><h2>${esc(c.name)}</h2>${copy(c.address)}</div>
+        <p>${icon("code",14)}${esc(c.source)}</p></div>
+      <button class="plain link" data-query="${c.hash}">Deployment ${icon("up",14)}</button>
+    </div>
+    <div class="tabs">${tabs.map(t => `<button class="plain" data-tab="${t}" aria-pressed="${t === tab}">${t}</button>`).join("")}</div>
+    ${content}</section></div>`
+}
+
+// Hold the actual form controls while switching contracts. This also keeps
+// browser validation, a pending response and the last read tied to its method.
+export class Forms {
+  private forms = new Map<string, HTMLFormElement>()
+
+  attach(main: HTMLElement) {
+    for (const form of main.querySelectorAll<HTMLFormElement>("form[data-key], #lookup")) {
+      const key = form.dataset.key ?? form.id
+      const retained = this.forms.get(key)
+      if (retained) form.replaceWith(retained)
+      else this.forms.set(key, form)
+    }
+  }
+
+  clearResults() {
+    for (const form of this.forms.values()) form.querySelector("output")?.replaceChildren()
+  }
+}
+
+export const readResult = (value: unknown, at: number) => {
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2)
+  return `<div class="result"><div class="section-title"><strong>Result · Block #${at}</strong>
+    <button type="button" class="plain link" data-copy="${esc(text)}">${icon("copy",14)} Copy</button></div>
+    <pre>${format(value)}</pre></div>`
+}

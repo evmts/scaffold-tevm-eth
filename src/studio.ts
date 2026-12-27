@@ -1,6 +1,6 @@
 import {
   AbiCodec, bindContract, estimateGas, getAccounts, getBalance, getChainId, getTransactionReceipt,
-  tevmAddBalance, tevmCall, getBlockByNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
+  tevmAddBalance, tevmCall, getBlockByNumber, getBlockNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
   withImpersonation, type Address, type Hex
 } from "@tevm/effect"
 import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
@@ -25,7 +25,9 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
     const abi = [fn]
     const { address } = contract
     const handle = bindContract({ abi, address })
-    if (readOnly) return { result: yield* handle.read(method.name, args, { from }) }
+    if (readOnly) return {
+      result: yield* handle.read(method.name, args, { from }), block: Number(yield* getBlockNumber())
+    }
 
     const codec = yield* AbiCodec
     const data = yield* codec.encodeFunctionData(abi, method.name, args)
@@ -41,7 +43,7 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
     const send = handle.write(method.name, args, { from, value, gas: gas + gas / 5n, addToBlockchain: true })
     const { receipt } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
     if (receipt?.status !== "0x1") return yield* Effect.fail(invalid("Transaction reverted"))
-    return { hash: receipt.transactionHash, gas: Number(receipt.gasUsed) }
+    return { hash: receipt.transactionHash, block: Number(receipt.blockNumber), gas: Number(receipt.gasUsed) }
   }).pipe(Effect.catchTag("TransportError", error => {
     if (typeof error.data !== "string" || !error.data.startsWith("0x")) return Effect.fail(invalid(error.message))
     return decodeRevertReason(error.data as Hex, contract.abi).pipe(
@@ -87,10 +89,9 @@ export const makeStudio = Effect.gen(function* () {
         const gas = yield* estimateGas({ from, to, value })
         const send = tevmCall({ from, to, value, gas: gas + gas / 5n, addToBlockchain: true })
         const { txHash } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
-        if (!txHash || (yield* getTransactionReceipt(txHash))?.status !== "0x1") {
-          return yield* Effect.fail(invalid("Transfer failed"))
-        }
-        return { hash: txHash }
+        const receipt = txHash && (yield* getTransactionReceipt(txHash))
+        if (!receipt || receipt.status !== "0x1") return yield* Effect.fail(invalid("Transfer failed"))
+        return { hash: receipt.transactionHash, block: Number(receipt.blockNumber) }
       }
       case "Fund":
         yield* tevmAddBalance(yield* validate(() => account(cmd.to)), 10n ** 18n)

@@ -3,7 +3,11 @@ import { spawnSync } from "node:child_process"
 import { Effect } from "effect"
 
 type Output = {
-  contracts: Record<string, Record<string, { abi: unknown[], evm: { bytecode: { object: string } } }>>
+  contracts: Record<string, Record<string, {
+    abi: unknown[]
+    userdoc: { methods: Record<string, { notice?: string }> }
+    evm: { bytecode: { object: string }, methodIdentifiers: Record<string, string> }
+  }>>
   errors?: { severity: string, formattedMessage: string }[]
 }
 
@@ -21,7 +25,7 @@ export const compile = (force = false) => Effect.gen(function* () {
     settings: {
       optimizer: { enabled: true, runs: 200 },
       evmVersion: "cancun",
-      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object"] } }
+      outputSelection: { "*": { "*": ["abi", "evm.bytecode.object", "evm.methodIdentifiers", "userdoc"] } }
     }
   })
   const id = createHash("sha256").update(input).digest("hex")
@@ -43,10 +47,12 @@ export const compile = (force = false) => Effect.gen(function* () {
   if (errors?.length) return yield* Effect.fail(Error(errors.map(e => e.formattedMessage).join("\n")))
   const artifacts: Record<string, unknown> = {}
   for (const [source, contracts] of Object.entries(output.contracts)) {
-    for (const [name, { abi, evm }] of Object.entries(contracts)) {
+    for (const [name, { abi, evm, userdoc }] of Object.entries(contracts)) {
       if (!evm.bytecode.object) continue
       if (name in artifacts) return yield* Effect.fail(Error("Duplicate contract name: " + name))
-      artifacts[name] = { source, abi, bytecode: "0x" + evm.bytecode.object }
+      const selectors = Object.fromEntries(Object.entries(evm.methodIdentifiers).map(([signature, hex]) => [signature, "0x" + hex]))
+      const notices = Object.fromEntries(Object.entries(userdoc.methods).map(([signature, info]) => [signature, info.notice]))
+      artifacts[name] = { source, abi, selectors, notices, bytecode: "0x" + evm.bytecode.object }
     }
   }
   const code = banner + "\nexport const artifacts = " + JSON.stringify(artifacts, null, 2) + " as const\n"

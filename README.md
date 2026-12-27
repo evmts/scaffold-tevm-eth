@@ -69,6 +69,12 @@ Open **Debug contracts → Example → Read**. Calling `answer` should return 42
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
 
+## Work with a contract
+
+Open **Debug contracts** and choose a deployment. Each function shows the Solidity signature and the selector emitted by solc. Click the selector to copy it. Add `/// @notice` comments above your functions to display instructions beside their arguments. Pass arrays and tuples as JSON arrays in ABI order. Quote integers outside JavaScript's safe range.
+
+Choose **Use mine** to insert the active address. The result of a read shows the block it came from, even if another tab mines again. Simulation and validation errors appear beside the relevant method. Drafts and results survive navigation until a page reload. Switching accounts clears the results. Copy the current URL to link to a contract and tab, for example [Guestbook writes](http://127.0.0.1:5173/#code/Guestbook/write).
+
 ## Write your own app
 
 [web/client.ts](web/client.ts) exposes Effects for state, typed contract and method selection, simulation, writes, transaction inspection, and a version stream. For example, run this in the web workspace.
@@ -88,7 +94,7 @@ const paint = Effect.gen(function* () {
 })
 ```
 
-A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer lists the last 30 blocks. Look up older blocks or transactions directly by number or transaction hash. Address searches show balance in wei, nonce and code.
+An overloaded method needs its full canonical signature, as in `board.write("paint(uint8,uint8,uint8)", args)`. A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer lists the last 30 blocks. Look up older blocks or transactions directly by number or transaction hash. Address searches show balance in wei, nonce and code.
 
 - **Server** — Effect 4, [@tevm/effect](https://github.com/evmts/tevm-effect), native [@evmts/zevm](https://github.com/evmts/zevm), and Tevm's Voltaire ABI layer. Effects own the engine lifecycle and serialize changes. Writes simulate before submission. Tests use the real engine.
 - **Browser** — Effect 3 and [voltaire-effect](https://github.com/evmts/voltaire) for EIP-55 addresses and calldata decoding. Bun isolates the workspaces because the two published Effect adapters require different major versions. Only JSON and TypeScript types cross that boundary.

@@ -22,10 +22,12 @@ export const web = [
   "web/board.ts",
   "web/client.test.ts",
   "web/client.ts",
+  "web/debug.ts",
   "web/editor.ts",
   "web/icons.ts",
   "web/index.html",
   "web/package.json",
+  "web/signature.ts",
   "web/style.css",
   "web/views.ts"
 ] as const
