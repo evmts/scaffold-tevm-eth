@@ -62,7 +62,7 @@ function render(update = false) {
   pages.update(data, location.hash)
   const { page, name, tab } = route(location.hash, data)
   const main = $("main")
-  document.title = (page === "code" ? name + " · " + tab : page === "search" ? "Explorer" : "Playground") + " · Scaffold TEVM"
+  document.title = (page === "code" ? (name || "Debug contracts") + " · " + tab : page === "search" ? "Explorer" : "Playground") + " · Scaffold TEVM"
   // Live changes must not replace the form node under the user's cursor.
   if (update && main.querySelector(".heading")) {
     const fresh = document.createElement("template")
@@ -104,11 +104,18 @@ function render(update = false) {
   }
   editor.detach()
   document.documentElement.classList.toggle("dark", dark)
-  $("header").innerHTML = navigation(page, from, dark)
+  $("header").innerHTML = navigation(page, from, dark, data.width > 0)
   main.innerHTML = page === "code" ? debug(data, name, tab, pages) : page === "search" ?
     explorer(data, pages) : editor.view(data, from)
   if (page === "play") editor.attach(main, () => busy)
-  else forms.attach(main)
+  else {
+    forms.attach(main)
+    const active = main.querySelector<HTMLElement>("aside button[aria-pressed=true]")
+    if (active) {
+      const list = active.parentElement!
+      list.scrollTop = active.getBoundingClientRect().top - list.getBoundingClientRect().top - list.clientHeight / 2
+    }
+  }
 }
 
 const refresh = Effect.gen(function* () {
@@ -450,6 +457,10 @@ document.addEventListener("input", e => {
   if (form) form.querySelector("output")?.replaceChildren()
 })
 document.addEventListener("change", e => {
+  if (e.target instanceof HTMLSelectElement && e.target.id === "deployed") {
+    location.hash = "code/" + e.target.value + "/read"
+    return
+  }
   const select = (e.target as Element).closest<HTMLSelectElement>(".filters select")
   if (select) location.hash = filterLink(select)
 })
@@ -465,7 +476,7 @@ window.addEventListener("hashchange", () => {
   displayed = location.hash
   if (data) {
     const focus = document.activeElement
-    const active = focus?.matches("[data-tab]") ? '[data-tab][aria-pressed="true"]' :
+    const active = focus?.matches("#deployed") ? "#deployed" : focus?.matches("[data-tab]") ? '[data-tab][aria-pressed="true"]' :
       focus?.matches("[data-contract]") ? '[data-contract][aria-pressed="true"]' :
       focus?.matches("nav a, a.brand") ? "main" : undefined
     render(filtering)

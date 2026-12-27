@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from "node:fs"
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { workspace } from "./workspace.ts"
@@ -7,6 +7,11 @@ const program = Effect.gen(function* () {
   const cwd = yield* workspace
   mkdirSync(join(cwd, "test"))
   copyFileSync("test/fixtures/Samples.sol", join(cwd, "contracts/Samples.sol"))
+  const steps = [
+    { name: "SampleVault" }, { name: "SampleRouter" }, { name: "SampleShapes" },
+    { name: "SampleLink", from: 2, valueWei: "1", args: [{ contract: "SampleVault" }, { account: 1 }, String(2n ** 220n)] }
+  ]
+  writeFileSync(join(cwd, "contracts/deploy.json"), JSON.stringify({ steps, includeRemaining: false }))
   // The types in this file are only available after compiling Samples.sol.
   copyFileSync("test/fixtures/samples.ts.fixture", join(cwd, "test/samples.test.ts"))
   for (const args of [["run", "compile"], ["run", "check"], ["test", "./test/samples.test.ts"]]) {

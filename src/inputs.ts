@@ -49,7 +49,7 @@ export function ether(text: string) {
 export type Parameter = { name: string, type: string, components?: readonly Parameter[] }
 export type Method = { type: "function", name: string, stateMutability: string, inputs: readonly Parameter[], outputs: readonly Parameter[] }
 
-function parse(param: Parameter, raw: unknown): unknown {
+export function parse(param: Parameter, raw: unknown): unknown {
   const { type, name } = param
   const array = /^(.+)\[(\d*)\]$/.exec(type)
   if (array || type === "tuple") {

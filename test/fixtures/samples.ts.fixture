@@ -2,6 +2,8 @@ import { expect, test } from "bun:test"
 import type { Address } from "@tevm/effect"
 import { Effect } from "effect"
 import { makeProject } from "../src/client.ts"
+import { deployContracts } from "../src/deploy.ts"
+import { artifacts } from "../src/generated.ts"
 import { inspect } from "../src/history.ts"
 import { LocalChain } from "../src/stack.ts"
 
@@ -70,4 +72,31 @@ test("preserve overloaded, signed, tuple, fixed-array, byte and payable types", 
     ref.read("check(uint256)", ["hello"])
     // @ts-expect-error require the full tuple
     ref.read("some", [[[3]]])
+  }).pipe(Effect.provide(LocalChain))))
+
+test("resolve constructor references in order, with a custom sender and exact wei", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    expect(app.contracts.map(c => c.name)).toEqual(["SampleVault", "SampleRouter", "SampleShapes", "SampleLink"])
+    expect((yield* app.state).pixels).toHaveLength(0)
+    const link = app.contract("SampleLink")
+    expect(yield* link.read("vault")).toBe(app.contract("SampleVault").address)
+    expect(yield* link.read("owner")).toBe(app.accounts[1])
+    expect(yield* link.read("creator")).toBe(app.accounts[2])
+    expect(yield* link.read("seed")).toBe(2n ** 220n)
+    expect(yield* inspect(link.address, app.contracts)).toMatchObject({ balanceWei: 1n })
+  }).pipe(Effect.provide(LocalChain))))
+
+test("omit unlisted artifacts and reject ambiguous or invalid deployment plans", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const deploy = (...steps: unknown[]) => deployContracts(artifacts, { steps, includeRemaining: false })
+    const vault = { name: "SampleVault" }
+    expect((yield* deploy(vault)).map(c => c.name)).toEqual(["SampleVault"])
+    expect((yield* Effect.flip(deploy(vault, vault))).message).toContain("Duplicate")
+    expect((yield* Effect.flip(deploy({ name: "Missing" }))).message).toContain("Unknown contract")
+    expect((yield* Effect.flip(deploy({ ...vault, from: -1 }))).message).toContain("Unknown deployer")
+    expect((yield* Effect.flip(deploy({ ...vault, valueWei: "1" }))).message).toContain("not payable")
+    expect((yield* Effect.flip(deploy({ ...vault, arg: [] }))).message).toContain("arg")
+    const link = { name: "SampleLink", args: [{ contract: "SampleVault" }, { account: 0 }, "10"] }
+    expect((yield* Effect.flip(deploy(link, vault))).message).toContain("Deploy SampleVault before")
   }).pipe(Effect.provide(LocalChain))))

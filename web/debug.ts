@@ -10,9 +10,10 @@ const tabs = ["Read", "Write", "Events", "ABI"]
 
 export function route(hash: string, data: Session) {
   const [page, name, kind] = hash.slice(1).split("?")[0].split("/")
+  const home = data.width ? "PixelBoard" : data.contracts[0]?.name ?? ""
   return {
-    page: page === "code" || page === "search" ? page : "play",
-    name: data.contracts.find(c => c.name === name)?.name ?? "PixelBoard",
+    page: page === "search" ? page : page === "code" || !data.width ? "code" : "play",
+    name: data.contracts.find(c => c.name === name)?.name ?? home,
     tab: tabs.find(tab => tab.toLowerCase() === kind) ?? "Read"
   }
 }
@@ -77,7 +78,12 @@ function eventList(s: Session, name: string, pages: Pages) {
 }
 
 export function debug(s: Session, name: string, tab: string, pages: Pages) {
-  const c = s.contracts.find(c => c.name === name)!
+  const c = s.contracts.find(c => c.name === name)
+  if (!c) return heading(s, "Debug contracts") + `<section class="card empty">
+    <h2>No contracts deployed</h2>
+    <p>Add a Solidity contract under <code>contracts/</code> and check <code>contracts/deploy.json</code>.
+    Set <code>includeRemaining</code> to <code>true</code> to deploy all compiled contracts.</p>
+    <a class="link" href="#search">Open explorer ${icon("arrow", 16)}</a></section>`
   const methods = c.abi.flatMap((item, index) => {
     if (item.type !== "function") return []
     const read = ["view", "pure"].includes(item.stateMutability)
@@ -87,9 +93,14 @@ export function debug(s: Session, name: string, tab: string, pages: Pages) {
   const content = tab === "ABI" ?
     `<div class="abi"><button class="plain link" data-copy="${esc(JSON.stringify(c.abi, null, 2))}">${icon("copy",14)}Copy ABI</button><pre>${format(c.abi)}</pre></div>` :
     tab === "Events" ? eventList(s, name, pages) : methods.join("") || '<p class="empty">No methods available.</p>'
+  const choices = s.contracts.slice().reverse()
+  const picker = choices.length > 3 || choices.some(entry => entry.name.length > 22)
   return `${heading(s,"Debug contracts")}<div class="debug">
+    ${picker ? `<label class="deploy-picker">Deployed contracts (${choices.length})
+      <select id="deployed">${choices.map(item => `<option ${item === c ? "selected" : ""} value="${esc(item.name)}">${esc(item.name)}</option>`).join("")}</select>
+    </label>` : ""}
     <aside class="card"><div class="aside-label">Deployed contracts</div>
-      ${s.contracts.slice().reverse().map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">
+      ${choices.map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">
         ${icon("block",19)}<span>${esc(item.name)}<small class="mono">${short(item.address)}</small></span>${icon("next",15)}</button>`).join("")}
     </aside>
     <section class="card details"><div class="contract-title">

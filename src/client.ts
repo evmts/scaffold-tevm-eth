@@ -66,14 +66,16 @@ function argument(value: unknown) {
 
 export function project(studio: Studio) {
   function contract<N extends ContractName>(name: N, from: Address = studio.accounts[0]) {
-    const deployment = studio.contracts.find(c => c.name === name)!
+    const deployment = studio.contracts.find(c => c.name === name)
+    if (!deployment) throw invalid(name + " is not deployed. Check contracts/deploy.json.")
+    const { abi } = deployment
     function call<A>(mode: "read" | "simulate" | "write", method: string,
       [args = [], options]: [args?: readonly unknown[], options?: Payment]) {
       return validate(() => {
         const value = options?.value ?? 0n
         if (typeof value !== "bigint" || value < 0n) throw invalid("Use a nonnegative bigint for wei")
         let index: number
-        try { index = methodIndex(deployment.abi, method) }
+        try { index = methodIndex(abi, method) }
         catch (error) { throw invalid((error as Error).message) }
         return { _tag: "Call", contract: name, from, mode, index, args: args.map(argument), value: units(value) }
       }).pipe(

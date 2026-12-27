@@ -11,7 +11,7 @@ export type Destination =
 
 type Choice = { title: string, caption: string, glyph: Icon, destination: Destination }
 
-export function choices(data: Pick<Session, "contracts">, input: string): Choice[] {
+export function choices(data: Pick<Session, "contracts"> & { width?: number }, input: string): Choice[] {
   const query = input.trim().toLowerCase()
   const options: Choice[] = [
     { title: "Playground", caption: "Paint a pixel", glyph: "play", destination: { route: "play" } },
@@ -21,6 +21,7 @@ export function choices(data: Pick<Session, "contracts">, input: string): Choice
     { title: "Chain controls", caption: "Time, snapshots and RPC", glyph: "block", destination: { action: "network" } },
     { title: "Toggle theme", caption: "Light and dark", glyph: "moon", destination: { action: "theme" } }
   ]
+  if (data.width === 0) options.shift()
   for (const contract of data.contracts) {
     const route = "code/" + contract.name
     const selectors: Deployment["selectors"] = contract.selectors

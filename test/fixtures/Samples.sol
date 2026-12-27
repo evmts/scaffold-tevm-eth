@@ -47,3 +47,19 @@ contract SampleShapes {
     }
     function amount() external payable returns (uint256) { return msg.value; }
 }
+
+contract SampleLink {
+    address public immutable vault;
+    address public immutable owner;
+    address public immutable creator;
+    uint256 public immutable seed;
+
+    constructor(address target, address initialOwner, uint256 value) payable {
+        require(target.code.length > 0, "Deploy vault first");
+        require(msg.value == 1, "Need one wei");
+        vault = target;
+        owner = initialOwner;
+        creator = msg.sender;
+        seed = value;
+    }
+}

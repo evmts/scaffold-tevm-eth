@@ -117,7 +117,32 @@ contract Example {
 }
 ```
 
-Open **Debug contracts → Example → Read**. Calling `answer` should return 42. The watcher compiles the Solidity sources together and regenerates [src/generated.ts](src/generated.ts). Every concrete contract is deployed in compiler output order. Configure constructor arguments in [src/deploy.ts](src/deploy.ts). Use unique contract names. External library linking needs a custom deploy step. Keep PixelBoard in place until you replace the board reads in [src/studio.ts](src/studio.ts) and the example in [web/app.ts](web/app.ts).
+Open **Debug contracts → Example → Read**. Calling `answer` should return 42. The watcher compiles the Solidity sources together and regenerates [src/generated.ts](src/generated.ts). Use unique contract names. External library linking needs a custom deployment step.
+
+### Choose contracts and deployment order
+
+[contracts/deploy.json](contracts/deploy.json) lists the deployments to run first. The default empty list and `includeRemaining: true` deploy all concrete artifacts in compiler order. Set `includeRemaining` to `false` to deploy only the contracts listed. With no PixelBoard deployment the studio opens Debug contracts directly. With no deployments you can still explore genesis, send local ETH and mine blocks.
+
+For example, suppose `Vault` takes no arguments and `Router` has a payable constructor that accepts a vault address and an owner address. This plan deploys them in order, sends one wei to Router and leaves other artifacts out of the session.
+
+```json
+{
+  "steps": [
+    { "name": "Vault" },
+    {
+      "name": "Router",
+      "from": 2,
+      "args": [{ "contract": "Vault" }, { "account": 1 }],
+      "valueWei": "1"
+    }
+  ],
+  "includeRemaining": false
+}
+```
+
+Account indexes start at zero. The default deployer is account 0. Use decimal strings for large integers, hex for byte strings and positional arrays for tuples. References resolve only to earlier deployments and may appear inside arrays. Keep the plan free of secrets. It is saved in the generated TypeScript module.
+
+The compiler tests each changed plan on a fresh ZEVM before updating that module. Missing arguments, bad references and reverting constructors leave the working session intact. Edit the plan or Solidity to retry. The included demo and its tests assume both example contracts are deployed.
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
 

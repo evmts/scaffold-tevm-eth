@@ -132,7 +132,7 @@ const main = Effect.gen(function* () {
       let scheduled: ReturnType<typeof setTimeout> | undefined
       yield* Effect.acquireRelease(
         Effect.sync(() => watch(dir, { recursive: true }, (_, file) => {
-          if (!file || !/\.(sol|ts|css|html)$/.test(file) || file.includes("node_modules")) return
+          if (!file || !/\.(sol|json|ts|css|html)$/.test(file) || file.includes("node_modules")) return
           clearTimeout(scheduled)
           scheduled = setTimeout(() => { Effect.runFork(change) }, 100)
         })),

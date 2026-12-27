@@ -69,6 +69,7 @@ export const web = [
   "web/wallet.ts"
 ] as const
 export const contracts = [
+  "contracts/deploy.json",
   "contracts/Guestbook.sol",
   "contracts/PixelBoard.sol",
   ...extra.map(name => "contracts/" + name + ".sol")

@@ -46,7 +46,8 @@ export const versions = Stream.repeatEffectWithSchedule(
 
 // Typed contract names and methods come from the generated Solidity artifacts.
 export function contract<N extends ContractName>(session: Session, name: N, from: string) {
-  const deployment = session.contracts.find(c => c.name === name)!
+  const deployment = session.contracts.find(c => c.name === name)
+  if (!deployment) throw Error(name + " is not deployed. Check contracts/deploy.json.")
   const call = (mode: "read" | "write" | "simulate", method: string, args: string[], value: string) =>
     Effect.try({ try: () => methodIndex(deployment.abi, method), catch: cause => cause as Error }).pipe(
       Effect.flatMap(index => command(session, { _tag: "Call", contract: name, from, mode, args, value, index }))

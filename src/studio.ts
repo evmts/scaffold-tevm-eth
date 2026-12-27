@@ -6,7 +6,8 @@ import {
 import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Ref, Schema, Semaphore } from "effect"
-import { deploy, type Deployment } from "./deploy.ts"
+import { deployContracts, type Deployment } from "./deploy.ts"
+import { artifacts, localPlan } from "./generated.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
 import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
@@ -99,10 +100,14 @@ function quote(cmd: Payment) {
 export const makeStudio = Effect.gen(function* () {
   const chainId = Number(yield* getChainId())
   const accounts = yield* getAccounts()
-  const contracts = yield* deploy
-  const board = bindContract(contracts.find(c => c.name === "PixelBoard")!)
-  const width = Number(yield* board.read<bigint>("width"))
-  const height = Number(yield* board.read<bigint>("height"))
+  const contracts = yield* deployContracts(artifacts, localPlan)
+  // The playground is optional. Other projects can start directly in Debug.
+  const example = contracts.find(c => String(c.name) === "PixelBoard" &&
+    ["width()", "height()", "board()", "edits()", "paint(uint8,uint8,uint8)", "paintBatch(uint16[],uint8[])"]
+      .every(signature => Object.hasOwn(c.selectors, signature)))
+  const board = example && bindContract(example)
+  const width = board ? Number(yield* board.read<bigint>("width")) : 0
+  const height = board ? Number(yield* board.read<bigint>("height")) : 0
   const history = makeHistory(contracts)
   const snapshot = yield* Ref.make<Hex | null>(null)
   const revision = yield* Ref.make(0)
@@ -121,8 +126,8 @@ export const makeStudio = Effect.gen(function* () {
     return {
       chainId, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),
       revision: yield* Ref.get(revision), width, height,
-      pixels: Array.from(yield* board.read<Uint8Array>("board")),
-      edits: Number(yield* board.read<bigint>("edits"))
+      pixels: board ? Array.from(yield* board.read<Uint8Array>("board")) : [],
+      edits: board ? Number(yield* board.read<bigint>("edits")) : 0
     }
   }))
 

@@ -1,28 +1,103 @@
 import { deployContract, getAccounts, type Abi, type Address, type Hex } from "@tevm/effect"
-import { Effect } from "effect"
-import { artifacts } from "./generated.ts"
+import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
+import { Effect, Schema } from "effect"
+import type { artifacts } from "./generated.ts"
+import { invalid, parse, validate, type Parameter } from "./inputs.ts"
 
 export type ContractName = keyof typeof artifacts
-export type Deployment = {
-  name: ContractName, address: Address, abi: Abi, source: string, hash: Hex
+export type Artifact = {
+  abi: Abi, source: string, bytecode: Hex
   selectors: Readonly<Record<string, string>>
   slots: Readonly<Record<string, readonly string[]>>
   notices: Readonly<Record<string, string>>
 }
+type Instance<T extends Record<string, Artifact>> = Omit<Artifact, "bytecode" | "abi"> & {
+  name: keyof T & string, abi: T[keyof T]["abi"], address: Address, hash: Hex
+}
+export type Deployment = Omit<Instance<typeof artifacts>, "abi"> & { abi: Abi }
 
-// Contracts without a constructor deploy automatically. Enter constructor args
-// here in Solidity order, e.g. { MyToken: ["Test", 1000n] }.
-const constructors: Partial<Record<ContractName, readonly unknown[]>> = {}
-
-export const deploy = Effect.gen(function* () {
-  const [from] = yield* getAccounts()
-  return yield* Effect.forEach(Object.keys(artifacts) as ContractName[], name =>
-    Effect.gen(function* () {
-      const { abi, source, bytecode, selectors, notices, slots } = artifacts[name]
-      const result = yield* deployContract({ from, abi, bytecode, args: constructors[name], gas: 12_000_000n })
-      if (!result.contractAddress || !result.txHash || result.receipt?.status !== "0x1") {
-        return yield* Effect.fail(Error("Deployment failed for " + name))
-      }
-      return { name, abi, source, selectors, notices, slots, address: result.contractAddress, hash: result.txHash } satisfies Deployment
-    }))
+const Step = Schema.Struct({
+  name: Schema.String,
+  from: Schema.optional(Schema.Int),
+  args: Schema.optional(Schema.Array(Schema.Unknown)),
+  valueWei: Schema.optional(Schema.String)
 })
+const Plan = Schema.Struct({ steps: Schema.Array(Step), includeRemaining: Schema.Boolean })
+
+function resolve(value: unknown, accounts: readonly Address[], deployed: Map<string, Address>): unknown {
+  if (Array.isArray(value)) return value.map(v => resolve(v, accounts, deployed))
+  if (!value || typeof value !== "object") return value
+  if (Object.keys(value).length === 1) {
+    if ("contract" in value && typeof value.contract === "string") {
+      const address = deployed.get(value.contract)
+      if (!address) throw invalid("Deploy " + value.contract + " before referencing its address")
+      return address
+    }
+    if ("account" in value && typeof value.account === "number" && Number.isInteger(value.account)) {
+      const address = accounts[value.account]
+      if (!address) throw invalid("Unknown local account " + value.account)
+      return address
+    }
+  }
+  throw invalid('Use an address reference like {"contract":"Token"} or {"account":0}')
+}
+
+// Resolve references against this chain only. A failed deployment stops the
+// sequence, so no later step can accidentally receive an address from a prior run.
+export function deployContracts<T extends Record<string, Artifact>>(compiled: T, config: unknown) {
+  return Effect.gen(function* () {
+    const plan = yield* Schema.decodeUnknownEffect(Plan)(config, { onExcessProperty: "error" }).pipe(
+      Effect.mapError(error => Error("Invalid contracts/deploy.json. " + error.message)))
+    const steps = [...plan.steps]
+    const selected = new Set<string>()
+    for (const { name } of steps) {
+      if (!Object.hasOwn(compiled, name)) return yield* Effect.fail(Error("Unknown contract in contracts/deploy.json: " + name))
+      if (selected.has(name)) return yield* Effect.fail(Error("Duplicate deployment for " + name))
+      selected.add(name)
+    }
+    if (plan.includeRemaining) {
+      for (const name of Object.keys(compiled)) if (!selected.has(name)) steps.push({ name })
+    }
+
+    const accounts = yield* getAccounts()
+    const addresses = new Map<string, Address>()
+    const deployed: Instance<T>[] = []
+    for (const step of steps) {
+      const name = step.name as keyof T & string
+      const { abi, source, bytecode, selectors, notices, slots } = compiled[name]
+      const item = abi.find(entry => entry.type === "constructor")
+      const inputs = (item?.inputs ?? []) as readonly Parameter[]
+      const result = yield* Effect.gen(function* () {
+        const from = accounts[step.from ?? 0]
+        if (!from) return yield* Effect.fail(invalid("Unknown deployer account " + step.from))
+        if (!/^0x(?:[0-9a-fA-F]{2})+$/.test(bytecode)) return yield* Effect.fail(invalid("Check library linking or omit this contract"))
+        const args = yield* validate(() => {
+          if ((step.args?.length ?? 0) !== inputs.length) {
+            throw invalid("Expected " + inputs.length + " constructor arguments in contracts/deploy.json")
+          }
+          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses)))
+        })
+        const amount = step.valueWei ?? "0"
+        if (!/^\d{1,78}$/.test(amount) || BigInt(amount) >= 2n ** 256n) return yield* Effect.fail(invalid("Invalid valueWei"))
+        const value = BigInt(amount)
+        if (value && item?.stateMutability !== "payable") return yield* Effect.fail(invalid("Constructor is not payable"))
+        const params = { from, value, abi, bytecode, args, gas: 12_000_000n }
+        // ZEVM returns revert data on simulation. A mined failed creation
+        // only has a failed status, so surface the reason before sending.
+        if (item) yield* deployContract({ ...params, addToBlockchain: false }).pipe(
+          Effect.catchTag("TransportError", error => {
+            if (typeof error.data !== "string" || !error.data.startsWith("0x")) return Effect.fail(invalid(error.message))
+            return decodeRevertReason(error.data, abi).pipe(Effect.flatMap(reason => Effect.fail(invalid(formatRevertReason(reason)))))
+          })
+        )
+        return yield* deployContract(params)
+      }).pipe(Effect.mapError(error => Error("Deployment failed for " + name + ". " + error.message)))
+      if (!result.contractAddress || !result.txHash || result.receipt?.status !== "0x1") {
+        return yield* Effect.fail(Error("Deployment failed for " + name + ". Check constructor arguments and gas."))
+      }
+      addresses.set(name, result.contractAddress)
+      deployed.push({ name, abi, source, selectors, notices, slots, address: result.contractAddress, hash: result.txHash })
+    }
+    return deployed
+  })
+}

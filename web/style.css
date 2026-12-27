@@ -137,15 +137,18 @@ label input { display: block; margin-top: 6px }
 #toast.failure { background: #99284d }
 [aria-busy=true] button { cursor: progress }
 .debug { display: grid; grid-template-columns: minmax(198px, 23%) minmax(0, 1fr); gap: 22px; align-items: start }
+.deploy-picker { display: none }
 aside { padding: 11px }
+.debug aside { max-height: max(320px, 75vh); overflow-y: auto }
 .aside-label { margin: 6px 12px 12px; color: var(--muted); font-size: 13px; font-weight: 550 }
 aside button.plain { padding: 13px 12px; gap: 12px; margin-top: 2px; text-align: left; white-space: normal; overflow-wrap: anywhere }
 aside .plain:hover { background: var(--subtle) }
-aside button span { flex: 1 }
+aside button span { flex: 1; min-width: 0; overflow-wrap: anywhere }
 aside .mono { display: block; color: var(--muted); font-size: 11px; margin-top: 5px }
 aside button > svg:last-child { opacity: .6 }
 .details { padding: 25px 26px 4px; min-width: 0 }
 .contract-title { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; align-items: start }
+.contract-title > div { min-width: 0 }
 .contract-title h2 { font-size: 23px; overflow-wrap: anywhere }
 .contract-title .row { flex-wrap: wrap; gap: 12px }
 .contract-title > button { margin-top: 7px; font-size: 13px; gap: 4px }
@@ -187,7 +190,8 @@ aside button > svg:last-child { opacity: .6 }
 .abi pre { margin-top: 12px }
 .details article { padding-block: 18px }
 .details article pre { margin-top: 8px }
-.empty { padding: 20px }
+.empty { padding: 20px; overflow-wrap: anywhere }
+.empty p { margin: 10px 0 16px; line-height: 1.5 }
 #lookup > .row { display: flex }
 #lookup input[aria-invalid] { border-color: var(--bad); outline-color: var(--bad) }
 #lookup-message:not(:empty) { display: block; margin-top: 8px; color: var(--bad); font-size: 14px; overflow-wrap: anywhere }
@@ -242,6 +246,13 @@ aside button > svg:last-child { opacity: .6 }
   aside.card button.plain { padding: 10px 12px; flex-shrink: 0; gap: 8px; margin: 0 }
   .debug aside { padding: 6px; gap: 4px }
   aside.card { display: flex; overflow-x: auto }
+  .deploy-picker { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; font-size: 13px; color: var(--muted) }
+  .deploy-picker select {
+    min-width: 0; width: 100%; min-height: 44px; padding: 9px 12px; text-overflow: ellipsis;
+    border: 1px solid var(--line); border-radius: 11px; box-shadow: var(--shade);
+    color: var(--ink); background: var(--card); font-family: inherit; font-weight: 550;
+  }
+  .deploy-picker + aside { display: none }
   aside .plain { width: auto }
 }
 @media (max-width: 530px) {
@@ -547,4 +558,10 @@ time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums 
 @media (max-width: 390px) {
   .filters:has(a) select { flex: auto }
   .filters:has(a) [name=kind] { flex-basis: 100% }
+}
+
+@media (max-width: 355px) {
+  .heading h1 { font-size: 23px }
+  .heading > .row:first-child { gap: 9px }
+  .heading .block { padding-left: 9px }
 }

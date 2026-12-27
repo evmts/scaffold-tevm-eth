@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Configure ordered deployments, constructor references, sender and wei in `contracts/deploy.json`. Test changes on an isolated ZEVM before replacing live artifacts. Support Debug as the home page and empty local chains.
+
 - Clear invalidated reads, receipts, previews and transfer quotes on snapshot restore while retaining drafts and focus.
 
 - Show a confirmed transaction immediately and retry only the state read if the follow-up refresh fails.
