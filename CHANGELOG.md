@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview ZEVM balance and storage changes, decoded events, gas, fees and the rendered board before sending. Keep a newly opened explorer link intact when the previous dialog closes late.
+
 - Preview and add Solidity contracts with native tests from the Smithers factory. Exercise history, receipts and HTTP behavior relative to the actual deployment height.
 
 - Pin GitHub Actions to release commits and check both generated workflows for read-only permissions, compiler integrity and Bun version alignment.

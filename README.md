@@ -16,7 +16,7 @@ bun run dev
 Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on a 28 × 16 board, and block #2.
 
 1. Click **Snapshot**. Leave the default cell and violet swatch selected.
-2. Click **Simulate**. Inspect the gas estimate and ZEVM trace. Closing the dialog leaves the edit count at zero.
+2. Click **Simulate**. Compare the two boards and inspect the gas estimate. **Changes** shows balance and storage differences. **Events** shows the decoded logs. **Trace** opens the ZEVM call tree. Closing the dialog leaves the edit count at zero.
 3. Click **Paint pixel**. The selected cell turns violet. Expect **1 edit**, block #3 and a **Painted** row. Open the row to see the decoded input, artist, coordinates, gas and receipt.
 4. Refresh the page to see the same board. Choose **Restore snapshot** and confirm. The cell, edit count and block height return to their original values.
 
@@ -110,6 +110,8 @@ Solidity and server edits restart the in-memory chain. Browser code and CSS edit
 ## Work with a contract
 
 Open **Debug contracts** and choose a deployment. Each function shows the Solidity signature and the selector emitted by solc. Click the selector to copy it. Add `/// @notice` comments above your functions to display instructions beside their arguments. Pass arrays and tuples as JSON arrays in ABI order. Quote integers outside JavaScript's safe range.
+
+A simulation runs on the current local block. ZEVM's call tracer supplies the logs, including nested calls. The prestate tracer computes the change to each storage word and balance, without sending a transaction. The estimated network fee is separate. Solidity's storage layout supplies labels for fixed slots. Dynamic storage and packed fields are shown as whole hex words. This preview reflects the block shown. Re-run it after mining if the state matters.
 
 Choose **Use mine** to insert the active address. The result of a read shows the block it came from, even if another tab mines again. Simulation and validation errors appear beside the relevant method. Drafts and results survive navigation until a page reload. Switching accounts clears the results. Copy the current URL to link to a contract and tab, for example [Guestbook writes](http://127.0.0.1:5173/#code/Guestbook/write).
 

@@ -19,6 +19,7 @@ export const src = [
   "src/history.ts",
   "src/inputs.ts",
   "src/server.ts",
+  "src/simulation.ts",
   "src/stack.ts",
   "src/studio.ts",
   "src/units.ts"
@@ -48,6 +49,7 @@ export const web = [
   "web/index.html",
   "web/package.json",
   "web/signature.ts",
+  "web/simulation.ts",
   "web/style.css",
   "web/views.ts",
   "web/wallet.ts"

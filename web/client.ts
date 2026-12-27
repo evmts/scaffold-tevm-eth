@@ -2,13 +2,14 @@ import { methodIndex } from "./signature.ts"
 import { Effect, Schedule, Stream } from "effect"
 import type { Command } from "../src/inputs.ts"
 import type { BuildIssue } from "../src/server.ts"
+import type { Simulation } from "../src/simulation.ts"
 import type { Inspection } from "../src/history.ts"
 import type { State } from "../src/studio.ts"
 import type { ContractName } from "../src/deploy.ts"
 import type { artifacts } from "../src/generated.ts"
 
 export type Session = State & { session: string }
-export type ResponseData = { hash?: string, block?: number, gas?: string | number, result?: unknown, trace?: unknown }
+export type ResponseData = { hash?: string, block?: number, gas?: string | number, result?: unknown, trace?: unknown, simulation?: Simulation }
 type FunctionItem<N extends ContractName> = Extract<typeof artifacts[N]["abi"][number], { type: "function" }>
 type BareName<N extends ContractName, M extends "read" | "write"> = Extract<FunctionItem<N>,
   { stateMutability: M extends "read" ? "pure" | "view" : "nonpayable" | "payable" }>["name"]

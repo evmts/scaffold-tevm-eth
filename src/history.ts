@@ -1,25 +1,38 @@
 import {
   AbiCodec, getBalance, getBlockByNumber, getBlockNumber, getCode, getTransactionByHash,
-  getTransactionCount, getTransactionReceipt, type Address, type Hex
+  getTransactionCount, getTransactionReceipt, type Address, type Hex, type LogObject
 } from "@tevm/effect"
 import { Effect } from "effect"
 import type { Deployment } from "./deploy.ts"
 import { account, invalid, validate, type Command } from "./inputs.ts"
+
+type Pending = Pick<LogObject, "address" | "topics" | "data">
+const emptyHash: Hex = `0x${"0".repeat(64)}`
+
+export const decodeLogs = (logs: readonly (LogObject | Pending)[], contracts: readonly Deployment[]) => Effect.gen(function* () {
+  const codec = yield* AbiCodec
+  return yield* Effect.forEach(logs, (log): Effect.Effect<{ eventName: string, args: object, emitter?: string }> => {
+    const emitter = contracts.find(c => c.address === log.address)
+    if (!emitter) return Effect.succeed({ eventName: "Log", args: log, emitter: undefined })
+    // The codec's LogObject type requires mined metadata. The ABI only uses
+    // topics and data. Never return placeholder hashes in the decoded result.
+    const input: LogObject = "transactionHash" in log ? log : {
+      ...log, removed: false, logIndex: "0x0", transactionIndex: "0x0", blockNumber: "0x0",
+      blockHash: emptyHash, transactionHash: emptyHash
+    }
+    return codec.decodeEventLog(emitter.abi, input).pipe(
+      Effect.map(({ eventName, args }) => ({ eventName, args, emitter: emitter.name })),
+      Effect.orElseSucceed(() => ({ eventName: "Log", args: log, emitter: emitter.name }))
+    )
+  })
+})
 
 const transaction = (hash: Hex, contracts: readonly Deployment[]) => Effect.gen(function* () {
   const receipt = yield* getTransactionReceipt(hash)
   if (!receipt) return yield* Effect.fail(invalid("Transaction not found"))
   const target = receipt.contractAddress ?? receipt.to
   const contract = contracts.find(c => c.address === target)
-  const codec = yield* AbiCodec
-  const events = yield* Effect.forEach(receipt.logs, (log): Effect.Effect<{ eventName: string, args: object, emitter?: string }> => {
-    const emitter = contracts.find(c => c.address === log.address)
-    if (!emitter) return Effect.succeed({ eventName: "Log", args: log, emitter: undefined })
-    return codec.decodeEventLog(emitter.abi, log).pipe(
-      Effect.map(({ eventName, args }) => ({ eventName, args, emitter: emitter.name })),
-      Effect.orElseSucceed(() => ({ eventName: "Log", args: log, emitter: emitter.name }))
-    )
-  })
+  const events = yield* decodeLogs(receipt.logs, contracts)
   const decoded = {
     hash, block: Number(receipt.blockNumber), gas: Number(receipt.gasUsed),
     ok: receipt.status === "0x1", from: receipt.from, to: target, contract: contract?.name,

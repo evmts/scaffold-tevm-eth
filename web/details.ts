@@ -13,12 +13,12 @@ const link = (q: string, title = short(q)) =>
 const address = (value: string) => `<span class="row party">${avatar(value)}${link(value)}
   <button type="button" class="plain" aria-label="Copy address" title="${esc(value)}" data-copy="${esc(value)}">${icon("copy",14)}</button></span>`
 
-const args = (items: readonly unknown[] | object, names: readonly string[] = []) => {
+export const argumentList = (items: readonly unknown[] | object, names: readonly string[] = [], links = true) => {
   const rows = Object.entries(items)
   if (!rows.length) return '<p>No arguments</p>'
   return `<dl class="values">${rows.map(([key, value], i) => {
     const label = names[i] || (Array.isArray(items) ? "Argument " + (i + 1) : key)
-    if (typeof value === "string" && /^0x[0-9a-f]{40}$/i.test(value)) return pair(label, address(value))
+    if (typeof value === "string" && /^0x[0-9a-f]{40}$/i.test(value)) return pair(label, links ? address(value) : copy(value))
     if (Array.isArray(value) && value.every(n => typeof n === "number" || typeof n === "bigint")) {
       return pair(label, `<code>[${value.join(", ")}]</code>`)
     }
@@ -36,7 +36,7 @@ function eventList(d: Receipt, limit: number) {
   const list = d.value.decoded.events
   const more = list.length - limit
   return `<div class="log-list">${list.slice(0, limit).map((event, i) =>
-    `<article><h3><small>${i}</small>${esc(event.eventName)}</h3>${args(event.args)}</article>`).join("")}
+    `<article><h3><small>${i}</small>${esc(event.eventName)}</h3>${argumentList(event.args)}</article>`).join("")}
     ${more > 0 ? `<button data-action="more-logs">Show ${Math.min(20,more)} more events</button>` : ""}</div>`
 }
 
@@ -65,7 +65,7 @@ function receipt(s: Session, d: Receipt) {
       ${pair("Nonce", number(transaction.nonce))}
     </dl>
     ${d.call ? `<section class="decoded"><h3>Decoded input <code>${esc(transaction.input.slice(0,10))}</code></h3>
-      ${args(d.call.params, names)}</section>` : ""}
+      ${argumentList(d.call.params, names)}</section>` : ""}
     ${tx.events.length ? `<button class="plain link event-link" data-pane="Events">${icon("activity",16)}
       View ${tx.events.length} event${tx.events.length === 1 ? "" : "s"} ${icon("arrow",15)}</button>` : ""}`
 }

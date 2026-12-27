@@ -292,7 +292,7 @@ aside button > svg:last-child { opacity: .6 }
   .history th, .history td { padding-inline: 9px }
   .history .link svg { display: none }
   .history:not(.blocks) th:last-child { font-size: 0 }
-  .success, .history .error { font-size: 0; gap: 0; padding: 5px }
+  .history .success, .history .error { font-size: 0; gap: 0; padding: 5px }
   .history .tx { max-width: 44vw; overflow-wrap: anywhere; white-space: normal; text-align: left }
 }
 
@@ -430,3 +430,20 @@ main:focus { outline: none }
 @media (prefers-reduced-motion: reduce) { .loading span { animation: none } }
 @media (max-width: 925px) { header .boot { min-height: 105px } }
 @media (max-width: 530px) { #connection { flex-wrap: wrap } header .boot { min-height: 94px } }
+
+.preview .boards { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; color: var(--muted); gap: 10px; margin-top: 18px }
+.boards figure { margin: 0; text-align: center; font-size: 12px; font-weight: 550 }
+.boards figure svg { width: 100%; display: block; border-radius: 10px; margin-bottom: 6px }
+.boards figure:last-child, .preview dd.after { color: var(--violet) }
+.boards > svg { margin-bottom: 24px }
+.inspection .tabs button:focus-visible { outline: 2px solid var(--violet); outline-offset: 1px; border-radius: 5px }
+.preview .tabs { justify-content: space-between; flex-wrap: wrap }
+.preview .facts .copy, .preview .values .copy { padding-block: 4px; font-size: 13px }
+.preview .decoded pre { margin-top: 10px }
+@media (max-width: 380px) {
+  .preview .boards { gap: 5px }
+  .preview .detail-hero > div { flex-basis: 100% }
+  .preview .facts { grid-template-columns: 98px minmax(0, 1fr) }
+  .preview .tabs { gap: 5px }
+  .preview .tabs button.plain { font-size: 11px }
+}

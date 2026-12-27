@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
 import { getBlockNumber, getBalance, type Address } from "@tevm/effect"
+import { orderedLogs } from "../src/simulation.ts"
 import { LocalChain } from "../src/stack.ts"
 import { makeStudio, type State } from "../src/studio.ts"
 
@@ -19,7 +20,14 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(before.edits).toBe(0)
     const paint = call(before, "PixelBoard", "paint", ["0","0","7"], "simulate")
     const sim = yield* studio.run(paint)
-    expect(sim).toMatchObject({ trace: { type: "CALL" } })
+    expect(sim).toMatchObject({ block: before.blocks[0].height, trace: { type: "CALL" }, simulation: {
+      method: "PixelBoard.paint", events: [{ eventName: "Painted", emitter: "PixelBoard", args: { color: 7n } }]
+    } })
+    if (!("simulation" in sim)) throw Error("Missing simulation")
+    expect(sim.simulation.changes.find(c => c.labels?.includes("edits"))).toMatchObject({
+      before: "0x0", after: "0x" + "1".padStart(64, "0")
+    })
+    expect(BigInt(sim.simulation.fee)).toBeGreaterThan(0n)
     expect((yield* studio.state).pixels).toEqual(before.pixels)
     expect(Number(yield* getBlockNumber())).toBe(before.blocks[0].height)
     yield* studio.run({ _tag: "Snapshot" })
@@ -27,6 +35,10 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const after = yield* studio.state
     expect(after.edits).toBe(1)
     expect(after.pixels[0]).toBe(7)
+    const erase = yield* studio.run({ ...paint, args: ["0","0","0"] })
+    if (!("simulation" in erase)) throw Error("Missing simulation")
+    expect(erase.simulation.changes.some(change => change.slot && change.after === "0x0")).toBe(true)
+    expect((yield* studio.state).pixels[0]).toBe(7)
     const tx = after.transactions.items[0]
     expect(after.logs.PixelBoard.items[0]).toMatchObject({ eventName: "Painted", args: { x: 0n, y: 0n, color: 7n, artist: paint.from } })
     expect(yield* studio.run({ _tag: "Inspect", query: tx.hash })).toMatchObject({ result: { receipt: { status: "0x1" } } })
@@ -66,6 +78,12 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const s = yield* state
     const sign = call(s, "Guestbook", "sign", ["hello ∆"], "write", "0.010000000000000001")
     const block = s.blocks[0].height + 1
+    const sim = yield* run({ ...sign, mode: "simulate" })
+    if (!("simulation" in sim)) throw Error("Missing simulation")
+    const change = sim.simulation.changes.find(c => !c.slot && c.name === "Guestbook")!
+    expect(BigInt(change.after) - BigInt(change.before)).toBe(10000000000000001n)
+    expect(sim.simulation.events).toMatchObject([{ eventName: "Signed", args: { message: "hello ∆" } }])
+    expect((yield* state).revision).toBe(s.revision)
     expect(yield* run(sign)).toMatchObject({ block })
     expect(yield* run(call(s, "Guestbook", "message", []))).toEqual({ result: "hello ∆", block })
     expect(yield* run(call(s, "Guestbook", "contributions", [sign.from]))).toEqual({ result: 10000000000000001n, block })
@@ -178,4 +196,14 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(result.pixels.slice(1,5)).toEqual([6,6,6,6])
     expect(result.edits).toBe(4)
   }).pipe(Effect.provide(LocalChain))))
+})
+
+test("nested simulation logs retain execution order and omit reverted calls", () => {
+  const log = (data: `0x${string}`, position: `0x${string}`) =>
+    ({ address: "0x00" as const, data, position, topics: [] })
+  const frame = {
+    logs: [log("0x01", "0x0"), log("0x03", "0x1"), log("0x04", "0x2")],
+    calls: [{ logs: [log("0x02", "0x0")] }, { error: "reverted", logs: [log("0xff", "0x0")] }]
+  }
+  expect(orderedLogs(frame).map(l => l.data)).toEqual(["0x01", "0x02", "0x03", "0x04"])
 })

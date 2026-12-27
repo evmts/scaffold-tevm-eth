@@ -1,6 +1,7 @@
 import { Effect, Either, Stream } from "effect"
 import { command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
-import { esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
+import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
+import { showSimulation } from "./simulation.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
@@ -135,11 +136,10 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
     if (result.hash) {
       if (output) output.innerHTML = `<button type="button" class="plain link" data-query="${result.hash}">${icon("check",16)}Confirmed in block #${height} · ${short(result.hash)} ${icon("up",14)}</button>`
       else notice("Confirmed in block #" + height + " · " + short(result.hash), false, result.hash)
-    } else if (result.trace) {
+    } else if (result.simulation) {
       if (output) output.innerHTML = `<span class="success">${icon("check",14)}Simulated · ${Number(result.gas).toLocaleString("en-US")} gas</span>`
-      show("Simulation succeeded", `<p>No state changed. Estimated gas <strong>${Number(result.gas).toLocaleString("en-US")}</strong></p>
-        ${result.result === undefined ? "" : `<pre>${format(result.result)}</pre>`}
-        <h3>ZEVM call trace</h3><pre>${format(result.trace)}</pre>`)
+      show("Simulation succeeded", '<div class="inspection preview"></div>')
+      showSimulation(modal, data, result, result.simulation)
     } else if (output) output.innerHTML = readResult(result.result, height)
     else notice(String(result.result))
   }, output)
@@ -152,6 +152,9 @@ type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number }
 const trail: OpenDetail[] = []
 const routeQuery = () => /^#search\/(0x[\da-f]{40}(?:[\da-f]{24})?|\d{1,15})$/i.exec(location.hash)?.[1]
 let pending = routeQuery()
+// A native dialog's close event may arrive after navigation. Only clear
+// the permalink which actually opened this inspection.
+let dialogRoute: string | undefined
 
 function displayDetail(keepScroll = false) {
   const entry = trail.at(-1)
@@ -165,10 +168,14 @@ function displayDetail(keepScroll = false) {
   if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
 }
 
-function inspect(input: string) {
+function inspect(input: string, linked = false) {
   const query = input.trim()
   run(inspectTransaction(data, query), result => {
-    if (!modal.open || !modal.querySelector(".inspection")) trail.length = 0
+    if (linked && routeQuery() !== query) return
+    if (!modal.open || !modal.querySelector(".inspection")) {
+      trail.length = 0
+      dialogRoute = linked ? query : undefined
+    }
     if (trail.length >= 12) trail.shift()
     trail.push({ query, result, pane: "Overview", limit: 20 })
     toast.hidden = true
@@ -180,7 +187,7 @@ function openRoute() {
   if (data && pending && !busy) {
     const query = pending
     pending = undefined
-    inspect(query)
+    inspect(query, true)
   }
 }
 const switchAccount = (address: string) => run(selectWallet(address), useAddress)
@@ -336,7 +343,8 @@ window.addEventListener("hashchange", () => {
 modal.addEventListener("close", () => {
   if (modal.open) return
   modal.replaceChildren()
-  if (trail.length && routeQuery() && !pending) history.replaceState(null, "", "#search")
+  if (dialogRoute && routeQuery() === dialogRoute && !pending) history.replaceState(null, "", "#search")
+  dialogRoute = undefined
   trail.length = 0
 })
 modal.addEventListener("click", event => { if (event.target !== modal) return

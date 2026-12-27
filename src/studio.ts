@@ -1,6 +1,6 @@
 import {
   AbiCodec, bindContract, estimateGas, getAccounts, getBalance, getChainId, getCode, getGasPrice, getTransactionReceipt,
-  tevmAddBalance, tevmCall, getBlockByNumber, getBlockNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
+  tevmAddBalance, tevmCall, getBlockByNumber, getBlockNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot,
   withImpersonation, type Address, type Hex
 } from "@tevm/effect"
 import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
@@ -8,11 +8,12 @@ import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Ref, Schema, Semaphore } from "effect"
 import { deploy, type Deployment } from "./deploy.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
+import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
 
-function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
+function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], contracts: readonly Deployment[]) {
   return Effect.gen(function* () {
     const fn = contract.abi[cmd.index]
     if (fn?.type !== "function") return yield* Effect.fail(invalid("Unknown contract method"))
@@ -36,10 +37,8 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
     const simulation = yield* handle.write(method.name, args, { from, value, addToBlockchain: false })
     const gas = yield* estimateGas(tx)
     if (cmd.mode === "simulate") {
-      const trace = yield* (yield* Transport).request("debug_traceCall", [
-        { from, to: address, data, value: "0x" + value.toString(16) }, "latest", { tracer: "callTracer" }
-      ])
-      return { result: simulation.decoded, gas, trace }
+      const details = yield* preview(tx, gas, contracts, contract.name + "." + method.name)
+      return { result: simulation.decoded, gas, ...details }
     }
     const send = handle.write(method.name, args, { from, value, gas: gas + gas / 5n, addToBlockchain: true })
     const { receipt } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
@@ -114,7 +113,7 @@ export const makeStudio = Effect.gen(function* () {
       case "Call": {
         const contract = contracts.find(c => c.name === cmd.contract)
         if (!contract) return yield* Effect.fail(invalid("Unknown contract"))
-        return yield* invoke(cmd, contract, accounts)
+        return yield* invoke(cmd, contract, accounts, contracts)
       }
       case "Quote": return { result: yield* quote(cmd) }
       case "Transfer": {
