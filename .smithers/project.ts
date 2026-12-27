@@ -8,6 +8,7 @@ import { counter, counterTest } from "./example.ts"
 // The compiled ABI and the browser journeys are checked against it in CI.
 const minimal = new Map([
   ["README.md", ".smithers/minimal/README.md"],
+  ["contracts/deploy.json", ".smithers/minimal/deploy.json"],
   ["src/generated.ts", ".smithers/minimal/generated.ts.fixture"],
   ["src/demo.ts", ".smithers/minimal/demo.ts.fixture"],
   ["test/flows.ts", ".smithers/minimal/flows.ts.fixture"],
