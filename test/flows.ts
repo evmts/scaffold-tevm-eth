@@ -1,0 +1,104 @@
+import { strict as assert } from "node:assert"
+import { Effect } from "effect"
+import { serve } from "../src/server.ts"
+import { LocalChain } from "../src/stack.ts"
+import { chrome, type Chrome } from "./chrome.ts"
+
+async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL) {
+  const selector = (s: string) => `document.querySelector(${JSON.stringify(s)})`
+  const click = async (s: string) => {
+    await wait(`${selector(s)} && !document.body.hasAttribute('aria-busy')`)
+    await evaluate(`${selector(s)}.click()`)
+  }
+  const action = (name: string) => click(`[data-action="${name}"]`)
+  const check = (s: string, text: string) =>
+    wait(`${selector(s)}?.innerText.includes(${JSON.stringify(text)})`)
+  const key = async (key: string, code: string, modifiers = 0) => {
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { key, code, type, modifiers })
+  }
+  const layout = async (page: string) => {
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await viewport(width, 920)
+      const [actual, available] = await evaluate<number[]>("[document.documentElement.scrollWidth,document.documentElement.clientWidth]")
+      assert.equal(actual, available, `Horizontal page overflow on ${page} at ${width}px`)
+      if (process.env.SCREENSHOTS) {
+        const screenshot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
+        await Bun.write(`${process.env.SCREENSHOTS}/${page}-${width}.png`, Buffer.from(screenshot.data, "base64"))
+      }
+    }
+  }
+  await send("Runtime.enable")
+  await send("Emulation.setScrollbarsHidden", { hidden: true })
+  await send("Page.navigate", { url: url.href })
+  await check("main", "Paint a pixel")
+  await layout("playground")
+  await action("snapshot")
+  await check("main", "Restore snapshot")
+  await click('[data-color="7"]')
+  const r = await evaluate<{ x: number, y: number, width: number, height: number }>("document.querySelector('canvas').getBoundingClientRect().toJSON()")
+  const point = (type: string, column: number) => send("Input.dispatchMouseEvent", {
+    type, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1,
+    x: r.x + (column + .5) * r.width / 28, y: r.y + .5 * r.height / 16
+  })
+  await point("mousePressed", 0)
+  await point("mouseMoved", 4)
+  await point("mouseReleased", 4)
+  await check("#draft", "5 pixels")
+  await action("undo")
+  await wait("document.querySelector('#draft').hidden")
+  await action("redo")
+  await check("#draft", "5 pixels")
+  await evaluate("document.querySelector('canvas').focus()")
+  await key("ArrowRight", "ArrowRight")
+  await key(" ", "Space")
+  await check("#draft", "6 pixels")
+  await viewport(320, 840)
+  assert.ok(await evaluate("document.querySelector('.send').scrollWidth <= document.querySelector('.send').clientWidth"))
+  await viewport(1440, 920)
+  await key("z", "KeyZ")
+  await check("#draft", "5 pixels")
+  await key("Z", "KeyZ", 8)
+  await check("#draft", "6 pixels")
+  await action("simulate")
+  await check("dialog", "Simulation succeeded")
+  await check(".board-info", "0 edits")
+  await action("close")
+  await action("paint")
+  await check(".board-info", "6 edits")
+  await wait("document.querySelector('#draft').hidden")
+  await check(".block", "#3")
+  await click(".tx")
+  await check("dialog", "paintBatch")
+  await action("close")
+  await action("snapshot")
+  await action("revert")
+  await check(".board-info", "0 edits")
+  await check(".block", "#2")
+  console.log("PASS  pointer and keyboard strokes, undo, simulation, batch receipt and snapshot restore")
+
+  await click('nav a[href="#code"]')
+  await check("main", "PixelBoard")
+  await click('[data-tab="Write"]')
+  await layout("debug")
+  await evaluate(`(() => {
+    const form = document.querySelector("input[aria-label='x']").form
+    for (const [key, value] of Object.entries({ x: 28, y: 0, color: 0 })) form.querySelector('[aria-label="' + key + '"]').value = value
+    form.querySelector('[value="simulate"]').click()
+  })()`)
+  await check("body", "Outside the board")
+  await check(".block", "#2")
+  await click('nav a[href="#search"]')
+  await check("main", "Transactions")
+  await layout("explorer")
+  await action("theme")
+  await wait("document.documentElement.classList.contains('dark')")
+  assert.deepEqual(errors, [])
+  console.log("PASS  rejected simulation, three pages at five widths, dark mode and no uncaught browser errors")
+}
+
+const main = Effect.gen(function* () {
+  const { server } = yield* serve(0)
+  const browser = yield* chrome
+  yield* Effect.tryPromise(() => exercise(browser, server.url)).pipe(Effect.timeout("90 seconds"))
+})
+await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))

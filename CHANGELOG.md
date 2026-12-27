@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Draw multi-color strokes, sample and erase pixels, undo and redo drafts, and simulate or submit the whole board in one transaction.
+- Added real Chrome checks for mouse and keyboard editing, rejected simulations, snapshot restore, theme switching and layout at five widths.
+
 - Added a Smithers creation flow with deterministic receipts and overwrite protection. Smithers CI runs the checked-in Bun graph beside the direct checks.
 - Browser bundle failures now show individual bundler diagnostics.
 

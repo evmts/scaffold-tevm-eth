@@ -75,14 +75,14 @@ export function playground(s: Session, account: string, x: number, y: number, se
     <div class="workspace">
       <section class="card board">
         <div class="section-title"><div class="row"><h2>PixelBoard</h2>${copy(contract.address)}</div>
-        <div class="row tools">${tool("grid", "Toggle grid", "grid")}${tool("expand", "Enlarge board", "expand")}</div></div>
-        <canvas width="1400" height="800" aria-label="PixelBoard. Use arrow keys to select a cell." tabindex="0"></canvas>
-        <div class="board-info"><span>${icon("cross", 15)}<span id="cursor">${s.width} × ${s.height} pixels</span></span>
+        <div class="row tools">${tool("undo", "Undo stroke", "undo")}${tool("redo", "Redo stroke", "redo")}<i></i>${tool("sample", "Pick a color", "sample")}${tool("erase", "Erase to mist", "erase")}<i></i>${tool("grid", "Toggle grid", "grid")}${tool("expand", "Enlarge board", "expand")}</div></div>
+        <canvas width="1400" height="800" aria-label="PixelBoard. Drag to draw, or move with arrow keys and press Space to paint. Press Z to undo." tabindex="0"></canvas>
+        <div class="board-info"><span id="draft" hidden><strong aria-live="polite"></strong><button class="plain link" data-action="clear">Clear</button></span><span id="position">${icon("cross", 15)}<span id="cursor">${s.width} × ${s.height} pixels</span></span>
         <span><i class="dot"></i>Onchain <b>·</b> ${s.edits} edit${s.edits === 1 ? "" : "s"}</span></div>
       </section>
       <section class="card panel">
         <h2>${icon("brush", 21)} Paint a pixel</h2>
-        <p>Choose a cell on the board and pick a color.</p>
+        <p>Pick a color, then tap or drag to draw.</p>
         <div class="field-head">Coordinates</div>
         <div class="coords">${["x", "y"].map((key, i) => `<label>${key.toUpperCase()}<input type="number" id="${key}" min="0" max="${(i ? s.height : s.width)-1}" value="${i ? y : x}" required></label>`).join("")}</div>
         <div class="field-head">Color <span class="mono" id="hex">${color(selected)}</span></div>
@@ -91,19 +91,20 @@ export function playground(s: Session, account: string, x: number, y: number, se
           <div class="funds"><button class="plain" data-action="wallet">${icon("wallet",16)}${funds ? balance(funds.balance) : "Local alias"}</button>
           <button class="plain link" data-action="fund">${icon("drop",15)}Faucet</button></div>
           <div class="row send"><button data-action="simulate">${icon("run", 16)}Simulate</button>
-            <button class="primary" data-action="paint">${icon("send", 16)}Paint pixel</button></div>
+            <button class="primary" data-action="paint">${icon("send", 16)}<span>Paint pixel</span></button></div>
         </div>
       </section>
     </div>
     ${activity(s.blocks.flatMap(b => b.transactions).slice(0, 5), true)}`
 }
 
-export function draw(canvas: HTMLCanvasElement, s: Session, x: number, y: number, grid: boolean) {
+export function draw(canvas: HTMLCanvasElement, s: Session, x: number, y: number, grid: boolean, draft: ReadonlyMap<number, number>) {
   const ctx = canvas.getContext("2d")!
   const size = 50
-  canvas.width = s.width * size
-  canvas.height = s.height * size
-  s.pixels.forEach((c, i) => {
+  if (canvas.width !== s.width * size) canvas.width = s.width * size
+  if (canvas.height !== s.height * size) canvas.height = s.height * size
+  s.pixels.forEach((original, i) => {
+    const c = draft.get(i) ?? original
     const left = (i % s.width) * size, top = Math.floor(i / s.width) * size
     ctx.fillStyle = color(c)
     ctx.fillRect(left, top, size, size)

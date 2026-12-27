@@ -23,6 +23,7 @@
     "build": "bun src/compile.ts --if-needed && bun src/build.ts",
     "check": "tsc --noEmit",
     "test": "bun test ./test && bun test ./web/client.test.ts",
+    "test:browser": "bun run build && bun test/flows.ts",
     "verify": "bun run build && bun run check && bun run test",
     "tools:install": "bun install --cwd .smithers --ignore-scripts --frozen-lockfile",
     "create": "node .smithers/create.ts",

@@ -11,12 +11,16 @@ export const src = [
 ] as const
 export const test = [
   "test/api.test.ts",
+  "test/chrome.ts",
+  "test/flows.ts",
   "test/studio.test.ts"
 ] as const
 export const web = [
   "web/app.ts",
+  "web/board.ts",
   "web/client.test.ts",
   "web/client.ts",
+  "web/editor.ts",
   "web/icons.ts",
   "web/index.html",
   "web/package.json",

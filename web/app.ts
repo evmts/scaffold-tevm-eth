@@ -1,14 +1,16 @@
 import { Effect, Either, Stream } from "effect"
 import { checksum, command, contract, inspectTransaction, state, versions, type Session, type ResponseData } from "./client.ts"
-import { avatar, balance, color, copy, debug, draw, esc, explorer, format, navigation, playground, short, tool } from "./views.ts"
+import { avatar, balance, copy, debug, esc, explorer, format, navigation, short, tool } from "./views.ts"
+import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
 import type { Command } from "../src/inputs.ts"
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const modal = $<HTMLDialogElement>("dialog")
 const toast = $("#toast")
-let data: Session, from = "", x = 21, y = 5, selected = 3
-let grid = true, dark = localStorage.theme === "dark", busy = false, offline = false
+const editor = new Board()
+let data: Session, from = ""
+let dark = localStorage.theme === "dark", busy = false, offline = false
 let debugName = "PixelBoard", tab = "Read"
 let timer: ReturnType<typeof setTimeout>
 
@@ -51,49 +53,14 @@ function network() {
     <p>Restarting the server resets this in-memory chain.</p>`)
 }
 
-function repaint() {
-  const canvas = $<HTMLCanvasElement>("canvas")
-  if (canvas) draw(canvas, data, x, y, grid)
-}
-
-function selectCell(nextX: number, nextY: number) {
-  x = Math.max(0, Math.min(nextX, data.width - 1))
-  y = Math.max(0, Math.min(nextY, data.height - 1))
-  $<HTMLInputElement>("#x").value = String(x)
-  $<HTMLInputElement>("#y").value = String(y)
-  repaint()
-}
-
 function render() {
+  editor.detach()
   const page = ["code","search"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "play"
   document.documentElement.classList.toggle("dark", dark)
   $("header").innerHTML = navigation(page, from, dark)
   $("main").innerHTML = page === "code" ? debug(data, debugName, tab) : page === "search" ?
-    explorer(data) : playground(data, from, x, y, selected)
-  const canvas = $<HTMLCanvasElement>("canvas")
-  if (!canvas) return
-  repaint()
-  function coords(e: MouseEvent) {
-    const rect = canvas.getBoundingClientRect()
-    return [Math.floor((e.clientX - rect.left) * data.width / rect.width),
-      Math.floor((e.clientY - rect.top) * data.height / rect.height)] as const
-  }
-  canvas.onclick = e => selectCell(...coords(e))
-  canvas.onmousemove = e => { $("#cursor").textContent = "X " + coords(e)[0] + "   Y " + coords(e)[1] }
-  canvas.onmouseleave = () => { $("#cursor").textContent = data.width + " × " + data.height + " pixels" }
-  canvas.onkeydown = e => {
-    if (!e.key.startsWith("Arrow")) return
-    e.preventDefault()
-    selectCell(x + Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft"),
-      y + Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp"))
-  }
-  for (const key of ["x","y"]) {
-    const input = $<HTMLInputElement>("#" + key)
-    input.onchange = () => {
-      const value = Math.trunc(input.valueAsNumber || 0)
-      selectCell(key === "x" ? value : x, key === "y" ? value : y)
-    }
-  }
+    explorer(data) : editor.view(data, from)
+  if (page === "play") editor.attach($("main"), () => busy)
 }
 
 const refresh = Effect.gen(function* () {
@@ -151,12 +118,7 @@ document.addEventListener("click", event => {
   if (d.copy) return run(Effect.tryPromise(() => navigator.clipboard.writeText(d.copy!)), () => notice("Copied to clipboard"))
   if (d.user) return switchAccount(d.user)
   if (d.query) return inspect(d.query)
-  if (d.color) {
-    selected = Number(d.color)
-    document.querySelectorAll("[data-color]").forEach(el => el.setAttribute("aria-pressed", String(button === el)))
-    $("#hex").textContent = color(selected)
-    return
-  }
+  if (editor.drawing || editor.action(d)) return
   if (d.tab) { tab = d.tab; render(); return }
   if (d.contract) { debugName = d.contract; tab = "Read"; render(); return }
   switch (d.action) {
@@ -169,17 +131,18 @@ document.addEventListener("click", event => {
       return
     case "wallet": return wallet()
     case "network": return network()
-    case "grid": grid = !grid; repaint(); return
     case "expand":
       show("PixelBoard", '<canvas class="zoom"></canvas>')
-      draw($("dialog canvas"), data, x, y, grid)
+      editor.preview($("dialog canvas"))
       return
     case "paint":
     case "simulate": {
       const board = contract(data, "PixelBoard", from)
-      const args = [x, y, selected].map(String)
+      const { method, args } = editor.transaction()
       const send = d.action === "paint"
-      return submit(send ? board.write("paint", args) : board.simulate("paint", args), send)
+      const task = send ? board.write(method, args).pipe(Effect.tap(() => Effect.sync(() => editor.confirmed())))
+        : board.simulate(method, args)
+      return submit(task, send)
     }
     case "mine": return mutate({ _tag: "Mine" })
     case "snapshot":
@@ -228,7 +191,7 @@ Effect.runFork(Stream.runForEach(versions, result => Effect.sync(() => {
     offline = true
     return
   }
-  if (busy) return
+  if (busy || editor.drawing) return
   if (!data || offline || data.revision !== result.right.revision || data.session !== result.right.session) {
     offline = false
     run(refresh)

@@ -237,3 +237,27 @@ aside { padding: 10px }
   .success, .history .error { font-size: 0; gap: 0; padding: 5px }
   .history .tx { max-width: 44vw; overflow-wrap: anywhere; white-space: normal; text-align: left }
 }
+
+[hidden] { display: none !important }
+.board canvas { touch-action: none; user-select: none }
+.tools i { width: 1px; height: 17px; background: var(--line); margin-inline: 4px }
+.tools .tool[aria-pressed=true] { background: var(--tint); color: var(--violet) }
+button:disabled, button:disabled:hover { opacity: .42; cursor: default; background: transparent; color: var(--muted); transform: none }
+#draft strong { font-weight: 600; color: var(--violet) }
+#draft .link { border-left: 1px solid var(--line); padding-left: 9px; font-size: inherit; border-radius: 0 }
+.board-info { min-height: 20px }
+@media (max-width: 1020px) and (min-width: 761px), (max-width: 545px) {
+  .board .section-title .copy { font-size: 0; gap: 0; padding: 5px }
+  .tools i { margin-inline: 2px }
+  .section-title .tools { gap: 0 }
+}
+@media (max-width: 370px) {
+  .tools i { display: none }
+  .tools .tool { min-width: 24px }
+  .tools .tool svg { width: 16px }
+  .send button { padding-inline: 7px; font-size: 13px; gap: 5px }
+  .send button.primary svg { display: none }
+  .history .section-title { padding-inline: 12px }
+  .history .section-title h2 { font-size: 15px; gap: 6px }
+  .history .section-title a { gap: 3px; white-space: nowrap }
+}

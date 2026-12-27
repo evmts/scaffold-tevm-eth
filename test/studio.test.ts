@@ -38,6 +38,29 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect((yield* Effect.flip(studio.run({ _tag: "Revert" }))).message).toContain("No snapshot")
   }).pipe(Effect.provide(LocalChain))))
 
+  test("a stroke simulates, reverts atomically on error and mines once", () => Effect.runPromise(Effect.gen(function* () {
+    const { state, run } = yield* makeStudio
+    const s = yield* state
+    const stroke = call(s, "PixelBoard", "paintBatch", ["[0,28,447]", "[7,3,12]"], "simulate")
+    yield* run(stroke)
+    for (const [cells, colors, reason] of [
+      ["[]", "[]", "Invalid batch size"], ["[0,1]", "[2]", "Missing colors"],
+      ["[0,448]", "[2,1]", "Outside the board"], ["[0,1]", "[1,16]", "Unknown color"]
+    ]) {
+      const error = yield* Effect.flip(run({ ...stroke, mode: "write", args: [cells, colors] }))
+      expect(error.message).toContain(reason)
+    }
+    expect((yield* state).pixels).toEqual(s.pixels)
+    yield* run({ ...stroke, mode: "write" })
+    const after = yield* state
+    expect(after.blocks[0].height).toEqual(s.blocks[0].height + 1)
+    expect(after.edits).toBe(3)
+    expect([0,28,447].map(i => after.pixels[i])).toEqual([7,3,12])
+    const logs = after.blocks[0].transactions[0].events
+    expect(logs.length).toBe(3)
+    expect(logs[2]).toMatchObject({ eventName: "Painted", args: { x: 27n, y: 15n, color: 12n } })
+  }).pipe(Effect.provide(LocalChain))))
+
   test("payable write preserves exact wei and returns dynamic strings", () => Effect.runPromise(Effect.gen(function* () {
     const { state, run } = yield* makeStudio
     const s = yield* state

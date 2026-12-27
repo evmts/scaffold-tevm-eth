@@ -37,11 +37,23 @@ contract PixelBoard {
         return uint8(pixels[index(x, y)]);
     }
 
-    function paint(uint8 x, uint8 y, uint8 color) external {
+    function paint(uint8 x, uint8 y, uint8 color) public {
         require(color < 16, "Unknown color");
         pixels[index(x, y)] = bytes1(color);
         ++edits;
         emit Painted(msg.sender, x, y, color);
+    }
+
+    /// @notice Paint up to one full board in one transaction, with one event per cell.
+    function paintBatch(uint16[] calldata cells, uint8[] calldata colors) external {
+        uint256 area = uint256(width) * height;
+        require(cells.length != 0 && cells.length <= area, "Invalid batch size");
+        require(cells.length == colors.length, "Missing colors");
+        for (uint256 i; i < cells.length; ++i) {
+            uint16 cell = cells[i];
+            require(cell < area, "Outside the board");
+            paint(uint8(cell % width), uint8(cell / width), colors[i]);
+        }
     }
 
     function restore() external {

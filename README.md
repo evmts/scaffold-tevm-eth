@@ -20,6 +20,12 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on
 3. Click **Paint pixel**. The selected cell turns violet. Expect **1 edit**, block #3 and a **Painted** row. Open the row to see the decoded input, artist, coordinates, gas and receipt.
 4. Refresh the page to see the same board. Choose **Restore snapshot** and confirm. The cell, edit count and block height return to their original values.
 
+### Draw a batch
+
+Pick a swatch, then drag across the board. Each stroke adds to a local draft. Repainting a cell replaces its previous color. Use the eyedropper or Alt-click to sample a color, and use the eraser to paint the background. **Clear** is undoable. The board remembers up to 100 strokes until you confirm the transaction or reload the page.
+
+With the board focused, move with the arrow keys, paint with Space or Enter, undo with Z, and redo with Shift-Z. Simulate as often as you like. A single cell calls `paint`. Multiple cells call `paintBatch`, which emits an event per cell and reverts the whole batch on error. If the draft is empty, **Paint pixel** uses the current X, Y and color.
+
 If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefile support, install with `bun install --frozen-lockfile --backend=hardlink`. If ZEVM reports a missing native binding, install on the target architecture with optional packages enabled.
 
 ## Generate a project with Smithers
@@ -110,6 +116,9 @@ The app's separate `/api` route permits local mutations. Keep this loopback serv
 | `bun run compile` | Force regeneration with native solc 0.8.30 |
 | `bun run verify` | Build, typecheck and run both test suites |
 | `bun run test` | Run native chain, HTTP and client tests |
+| `bun run test:browser` | Run a fresh ZEVM node and drive Chrome at five screen widths |
+
+The browser checks use an isolated temporary profile. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width or `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.
 
 This is the initial version. There is no earlier state format to migrate. For future upgrades, save local work, stop the server, update the checkout, reinstall with the frozen lockfile, and run verification plus the first-run steps. Revert to the previous revision and its lockfile to recover the previous code. Chain state and snapshots expire on restart. Theme and selected address persist in browser storage. Stop with Ctrl-C, clear site data to forget those preferences, and remove generated `dist` and `node_modules` directories for a clean reinstall.
 
