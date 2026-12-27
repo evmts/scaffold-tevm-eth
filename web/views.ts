@@ -24,10 +24,18 @@ const colors = [
 export const color = (i: number) => "#" + colors[i][1]
 const palette = [13,10,9,8,7,6,5,3,12,11,2,0,1,14,4,15]
 
+const avatarPalettes = [
+  ["#c1e9fc", "#87b9ff", "#344784", "#4e7cd8"],
+  ["#c9fae4", "#61d5c9", "#086960", "#21ac91"],
+  ["#ffe6ba", "#faac83", "#c0386c", "#fa7784"],
+  ["#e0d3ff", "#ed98c5", "#7645fa", "#9f81ff"]
+]
+
 export function avatar(address: string) {
+  const shades = avatarPalettes[parseInt(address[2], 16) % avatarPalettes.length]
   const squares = Array.from({ length: 25 }, (_, i) => {
     const nibble = parseInt(address[2 + Math.floor(i / 5) * 3 + Math.abs(2 - i % 5)], 16)
-    return `<i style="background:${["#e0d3ff", "#ed98c5", "#7645fa", "#9f81ff"][nibble % 4]}"></i>`
+    return `<i style="background:${shades[nibble % 4]}"></i>`
   })
   return `<span class="avatar" aria-hidden="true">${squares.join("")}</span>`
 }
@@ -59,7 +67,7 @@ export const activity = (transactions: Activity[], compact = false) => `<section
   ${compact ? `<a href="#search">View explorer ${icon("arrow", 15)}</a>` : ""}</div>
   <div class="table-scroll"><table><thead><tr><th>Action</th><th>Transaction</th><th class="wide">From</th><th class="wide">Gas used</th><th>Block</th><th>Status</th></tr></thead>
   <tbody>${transactions.map(tx => `<tr>
-    <td><button class="plain tx" data-query="${tx.hash}"><span class="tx-icon">${icon(tx.kind === "Deploy" ? "block" : tx.kind === "Transfer" ? "send" : "code", 16)}</span>${esc(tx.events[0]?.eventName ?? tx.kind)} ${esc(tx.contract ?? "")}</button></td>
+    <td><button class="plain tx" data-query="${tx.hash}"><span class="tx-icon">${icon(tx.kind === "Deploy" ? "block" : tx.kind === "Transfer" ? "send" : "code", 16)}</span>${esc(tx.events[0]?.eventName ?? tx.kind)} ${esc(tx.contract ?? "")}${tx.events.length > 1 ? `<small class="count">×${tx.events.length}</small>` : ""}</button></td>
     <td><button class="plain link mono" data-query="${tx.hash}">${short(tx.hash)}${icon("up", 13)}</button></td>
     <td class="wide"><button class="plain mono" data-query="${tx.from}">${short(tx.from)}</button></td>
     <td class="wide mono">${tx.gas.toLocaleString("en-US")}</td>

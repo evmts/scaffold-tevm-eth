@@ -3,6 +3,7 @@ import { Hex } from "@tevm/voltaire/Hex"
 import { Effect, Schedule, Schema, Stream } from "effect"
 import { Abi, Address } from "voltaire-effect/primitives"
 import type { Command } from "../src/inputs.ts"
+import type { Inspection } from "../src/history.ts"
 import type { State } from "../src/studio.ts"
 import type { ContractName } from "../src/deploy.ts"
 import type { artifacts } from "../src/generated.ts"
@@ -69,9 +70,15 @@ export const decodeInput = (abi: AbiInput, input: CallData) =>
 
 export const inspectTransaction = (session: Session, query: string) => Effect.gen(function* () {
   const { result } = yield* command(session, { _tag: "Inspect", query })
-  const tx = (result as { transaction?: { to: string | null, input: CallData } }).transaction
+  const value = result as Inspection
+  if ("balanceWei" in value) return { type: "account" as const, value }
+  if (!("transaction" in value)) return { type: "block" as const, value }
+  const tx = value.transaction
   const target = session.contracts.find(contract => contract.address === tx?.to)
-  if (!target || !tx) return result
-  const call = yield* decodeInput(target.abi, tx.input).pipe(Effect.orElseSucceed(() => undefined))
-  return { call, ...result as object }
+  const call = target && tx
+    ? yield* decodeInput(target.abi, tx.input).pipe(Effect.orElseSucceed(() => undefined))
+    : undefined
+  return { type: "receipt" as const, value, call }
 })
+
+export type Detail = Effect.Effect.Success<ReturnType<typeof inspectTransaction>>

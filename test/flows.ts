@@ -16,15 +16,17 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   const key = async (key: string, code: string, modifiers = 0) => {
     for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { key, code, type, modifiers })
   }
+  const capture = async (page: string, width: number) => {
+    if (!process.env.SCREENSHOTS) return
+    const screenshot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
+    await Bun.write(`${process.env.SCREENSHOTS}/${page}-${width}.png`, Buffer.from(screenshot.data, "base64"))
+  }
   const layout = async (page: string) => {
     for (const width of [320, 390, 768, 1024, 1440]) {
       await viewport(width, 920)
       const [actual, available] = await evaluate<number[]>("[document.documentElement.scrollWidth,document.documentElement.clientWidth]")
       assert.equal(actual, available, `Horizontal page overflow on ${page} at ${width}px`)
-      if (process.env.SCREENSHOTS) {
-        const screenshot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
-        await Bun.write(`${process.env.SCREENSHOTS}/${page}-${width}.png`, Buffer.from(screenshot.data, "base64"))
-      }
+      await capture(page, width)
     }
   }
   await send("Runtime.enable")
@@ -68,8 +70,40 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await wait("document.querySelector('#draft').hidden")
   await check(".block", "#3")
   await click(".tx")
-  await check("dialog", "paintBatch")
+  await check("dialog", "PixelBoard.paintBatch")
+  await check("dialog", "Decoded input")
+  await check("dialog", "cells")
+  await check("dialog", "colors")
+  const permalink = await evaluate<string>("document.querySelector('.permalink').dataset.copy")
+  assert.ok(permalink.startsWith(url.href + "#search/0x"))
+  await capture("receipt", 1440)
+  await viewport(320, 800)
+  await capture("receipt", 320)
+  const fits = async () => assert.ok(await evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth"), "Dialog overflow")
+  await fits()
+  await click('dialog [data-pane="Events"]')
+  await check("dialog", "Painted")
+  await capture("logs", 320)
+  await fits()
+  assert.equal(await evaluate("document.querySelectorAll('dialog article').length"), 6)
+  await click('dialog [data-pane="Raw JSON"]')
+  await check("dialog pre", '"status": "0x1"')
+  await click('dialog [data-pane="Overview"]')
+  await click('dialog [data-query="3"]')
+  await check("dialog", "Block #3")
+  await action("previous")
+  await check("dialog", "PixelBoard.paintBatch")
+  await click('dialog .party [data-query]')
+  await check("dialog", "Address details")
+  await check("dialog", "Balance")
+  await fits()
+  await viewport(1440, 920)
   await action("close")
+  await send("Page.navigate", { url: permalink })
+  await check("dialog", "PixelBoard.paintBatch")
+  await action("close")
+  await click('nav a[href="#play"]')
+  await check("main", "Paint a pixel")
   await action("snapshot")
   await action("revert")
   await check(".board-info", "0 edits")

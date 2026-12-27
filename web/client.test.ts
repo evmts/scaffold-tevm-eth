@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { artifacts } from "../src/generated.ts"
 import { checksum, decodeInput } from "./client.ts"
 import { methodIndex, signature } from "./signature.ts"
+import { units } from "./details.ts"
 import { Editor } from "./editor.ts"
 import { esc, balance } from "./views.ts"
 
@@ -71,4 +72,11 @@ test("compiler selectors, nested tuple signatures and overload selection agree",
   expect(signature({ name: "mix", inputs: [{ name: "entries", type: "tuple[]", components: [
     { name: "a", type: "address" }, { name: "p", type: "tuple[2]", components: [{ name: "x", type: "bytes" }] }
   ] }] })).toBe("mix((address,(bytes)[2])[])")
+})
+
+test("show exact transaction values and gas prices without rounding", () => {
+  expect(units("0x1")).toBe("0.000000000000000001")
+  expect(units("0x77359400", 9)).toBe("2")
+  expect(units("0")).toBe("0")
+  expect(units(10000000000000000000001n)).toBe("10000.000000000000000001")
 })

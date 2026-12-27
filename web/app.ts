@@ -1,6 +1,7 @@
 import { Effect, Either, Stream } from "effect"
-import { checksum, command, contract, inspectTransaction, state, versions, type Session, type ResponseData } from "./client.ts"
+import { checksum, command, contract, inspectTransaction, state, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { avatar, balance, copy, esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
+import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
@@ -15,10 +16,11 @@ let dark = localStorage.theme === "dark", busy = false, offline = false
 const forms = new Forms()
 let timer: ReturnType<typeof setTimeout>
 
-function notice(text: string, failed = false) {
+function notice(text: string, failed = false, hash?: string) {
   clearTimeout(timer)
   toast.hidden = false
   toast.textContent = text
+  if (hash) toast.insertAdjacentHTML("beforeend", ` <button class="plain" data-query="${esc(hash)}">View ${icon("up",14)}</button>`)
   toast.className = failed ? "failure" : ""
   timer = setTimeout(() => { toast.hidden = true }, 4200)
 }
@@ -108,6 +110,7 @@ function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {
     Effect.ensuring(Effect.sync(() => {
       busy = false
       document.body.removeAttribute("aria-busy")
+      openRoute()
     }))
   ))
 }
@@ -120,7 +123,7 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
     const height = result.block ?? data.blocks[0].height
     if (result.hash) {
       if (output) output.innerHTML = `<button type="button" class="plain link" data-query="${result.hash}">${icon("check",16)}Confirmed in block #${height} · ${short(result.hash)} ${icon("up",14)}</button>`
-      else notice("Confirmed in block #" + height + " · " + short(result.hash))
+      else notice("Confirmed in block #" + height + " · " + short(result.hash), false, result.hash)
     } else if (result.trace) {
       if (output) output.innerHTML = `<span class="success">${icon("check",14)}Simulated · ${Number(result.gas).toLocaleString("en-US")} gas</span>`
       show("Simulation succeeded", `<p>No state changed. Estimated gas <strong>${Number(result.gas).toLocaleString("en-US")}</strong></p>
@@ -132,24 +135,80 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
 }
 
 const mutate = (cmd: Command) => submit(command(data, cmd), true)
-const inspect = (query: string) => run(inspectTransaction(data, query), result =>
-  show("Explorer details", `<pre>${format(result)}</pre>`))
+type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number }
+const trail: OpenDetail[] = []
+const routeQuery = () => /^#search\/(0x[\da-f]{40}(?:[\da-f]{24})?|\d{1,15})$/i.exec(location.hash)?.[1]
+let pending = routeQuery()
+
+function displayDetail(keepScroll = false) {
+  const entry = trail.at(-1)
+  if (!entry) return
+  const { query, result, pane, limit } = entry
+  const title = result.type === "receipt" ? "Transaction details" : result.type === "account" ? "Address details" : "Block details"
+  const path = location.origin + location.pathname + "#search/" + encodeURIComponent(query)
+  const top = modal.scrollTop
+  show(title, details(data, result, pane, path, trail.length > 1, limit))
+  modal.scrollTop = keepScroll ? top : 0
+  if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
+}
+
+function inspect(input: string) {
+  const query = input.trim()
+  run(inspectTransaction(data, query), result => {
+    if (!modal.open || !modal.querySelector(".inspection")) trail.length = 0
+    if (trail.length >= 12) trail.shift()
+    trail.push({ query, result, pane: "Overview", limit: 20 })
+    toast.hidden = true
+    displayDetail()
+  })
+}
+
+function openRoute() {
+  if (data && pending && !busy) {
+    const query = pending
+    pending = undefined
+    inspect(query)
+  }
+}
 const switchAccount = (address: string) => run(checksum(address), useAddress)
 
 document.addEventListener("click", event => {
   const button = (event.target as Element).closest("button")
   if (!button || !data || busy) return
   const d = button.dataset
-  if (d.copy) return run(Effect.tryPromise(() => navigator.clipboard.writeText(d.copy!)), () => notice("Copied to clipboard"))
+  const clipboard = d.action === "copy-raw" ? modal.querySelector(".raw")?.textContent : d.copy
+  if (clipboard != null) return run(Effect.tryPromise(() => navigator.clipboard.writeText(clipboard)), () => {
+    if (!modal.open) return notice("Copied to clipboard")
+    modal.querySelector(".copied")?.remove()
+    const confirmation = document.createElement("span")
+    confirmation.className = "copied"
+    confirmation.role = "status"
+    confirmation.textContent = "Copied"
+    modal.querySelector(".section-title")?.append(confirmation)
+    setTimeout(() => confirmation.remove(), 1800)
+  })
   if (d.user) return switchAccount(d.user)
   if (d.query) return inspect(d.query)
+  const detail = trail.at(-1)
+  if (d.pane && detail) {
+    detail.pane = d.pane as Pane
+    displayDetail()
+    return
+  }
   if (editor.drawing || editor.action(d)) return
   if (d.tab || d.contract) {
+    if (modal.open) modal.close()
     const { name } = route(location.hash, data)
     location.hash = "code/" + (d.contract ?? name) + "/" + (d.tab?.toLowerCase() ?? "read")
     return
   }
   switch (d.action) {
+    case "previous":
+      trail.pop()
+      return displayDetail()
+    case "more-logs":
+      if (detail) detail.limit += 20
+      return displayDetail(true)
     case "me": {
       const field = button.parentElement!.querySelector("input")!
       field.value = from
@@ -221,9 +280,17 @@ document.addEventListener("input", e => {
 })
 window.addEventListener("hashchange", () => {
   toast.hidden = true
+  if (modal.open) modal.close()
+  pending = routeQuery()
   if (data) render()
+  openRoute()
 })
-modal.addEventListener("close", () => { if (!modal.open) modal.replaceChildren() })
+modal.addEventListener("close", () => {
+  if (modal.open) return
+  modal.replaceChildren()
+  if (trail.length && routeQuery() && !pending) history.replaceState(null, "", "#search")
+  trail.length = 0
+})
 modal.addEventListener("click", event => { if (event.target !== modal) return
   const { left, top, right, bottom } = modal.getBoundingClientRect()
   if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) modal.close() })

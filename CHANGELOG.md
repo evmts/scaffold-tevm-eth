@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added linked transaction, address and block views with exact fees, decoded parameters, paged events, raw JSON and copyable links.
+
 - Added compiler selectors, NatSpec hints, exact overload selection, contract URLs, block-specific read results and inline errors. Preserve drafts and text selections on live updates.
 
 - Reject stale browser commands after reload. Exercise the HTTP handler with a closed Smithers sandbox and repeat the suite over loopback.

@@ -319,3 +319,50 @@ button:disabled, button:disabled:hover { opacity: .42; cursor: default; backgrou
   .history .section-title h2 { font-size: 15px; gap: 6px }
   .history .section-title a { gap: 3px; white-space: nowrap }
 }
+
+/* Inspector */
+dialog:has(.inspection) { max-width: min(590px, 94vw) }
+dialog > .section-title { position: relative }
+dialog .copied { position: absolute; right: 38px; background: var(--positive); color: var(--green); border-radius: 7px; font-size: 13px; padding: 4px 9px }
+.inspection .tabs { margin: 0 0 20px; gap: 17px }
+.inspection .tabs button.plain { font-size: 13px; padding: 10px 2px }
+.permalink { margin-left: auto }
+.detail-hero { display: flex; align-items: center; background: var(--subtle); border-radius: 13px; padding: 16px; gap: 13px; flex-wrap: wrap }
+.detail-hero > div { flex: 1; min-width: 0 }
+.detail-hero .copy { color: var(--muted); font-size: 12px }
+.detail-hero .glyph { display: grid; place-items: center; width: 44px; height: 44px; color: var(--violet); background: var(--tint); border-radius: 12px; flex-shrink: 0 }
+.inspection h3 { margin: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 630 }
+.inspection dl { display: grid; grid-template-columns: minmax(100px, 31%) minmax(0, 1fr); margin: 20px 0 0; gap: 13px; align-items: center; font-size: 14px }
+.inspection dt { color: var(--muted); overflow-wrap: anywhere }
+.inspection dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; font-weight: 510 }
+.party { gap: 9px }
+.party .avatar { width: 21px }
+.party .mono.link { color: var(--body) }
+.party button:last-child { color: var(--muted) }
+.party button:hover { color: var(--violet) }
+.decoded, .log-list article + article { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line) }
+.decoded > button, .event-link, .log-list > button, .facts + .link { margin-top: 14px }
+.inspection h3 code, .inspection h3 small { font-size: 12px; background: var(--tint); padding: 4px 7px; border-radius: 5px; margin-left: 6px; color: var(--violet) }
+.inspection h3 small { margin: 0 8px 0 0 }
+.inspection .values { margin-top: 12px; font-size: 13px; gap: 9px; align-items: start }
+.inspection .raw-copy { margin: 0 0 10px; font-size: 13px }
+.tx .count { color: var(--muted); font-size: 12px; font-weight: 550 }
+.inspection .values code { display: block; max-height: 120px; overflow: auto; white-space: pre-wrap }
+#toast button.plain { color: #cdbaff; margin-left: 6px }
+@media (max-width: 530px) {
+  .inspection .tabs { gap: 10px }
+  .inspection .tabs button.plain { font-size: 12px }
+  .inspection dl { grid-template-columns: 31% minmax(0, 1fr); gap: 11px; font-size: 13px }
+  .detail-hero { padding: 12px; gap: 8px }
+  .detail-hero .glyph { width: 32px; height: 32px; border-radius: 9px }
+  .detail-hero .glyph svg { width: 18px }
+  .detail-hero .success { padding: 5px }
+  .detail-hero .mono { font-size: 11px }
+}
+@media (max-width: 380px) {
+  .inspection .tabs { gap: 7px }
+  .inspection .tabs button.plain { padding-inline: 0 }
+  .inspection .party { gap: 6px }
+  .inspection .party .mono { font-size: 12px }
+  .detail-hero .glyph { display: none }
+}

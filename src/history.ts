@@ -53,3 +53,5 @@ export const inspect = (query: string, contracts: readonly Deployment[]) => Effe
   const address: Address = yield* validate(() => account(query))
   return { address, balanceWei: yield* getBalance(address), nonce: yield* getTransactionCount(address), code: yield* getCode(address) }
 })
+
+export type Inspection = Effect.Success<ReturnType<typeof inspect>>
