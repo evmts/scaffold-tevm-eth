@@ -9,6 +9,13 @@ import { chrome, type Chrome } from "./chrome.ts"
 
 async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL,
   report: (source: "Solidity", message?: string) => void, restart: () => void) {
+  const changeElsewhere = async (_tag: "Mine" | "Revert") => {
+    const response = await fetch(new URL("/api", url), {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ _tag })
+    })
+    assert.equal(response.status, 200)
+  }
+  const mineElsewhere = () => changeElsewhere("Mine")
   const selector = (s: string) => `document.querySelector(${JSON.stringify(s)})`
   const click = async (s: string) => {
     await wait(`${selector(s)} && !document.body.hasAttribute('aria-busy')`)
@@ -190,8 +197,21 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check("dialog", "Block " + height(1))
   assert.equal(await evaluate("location.hash"), nextLink)
   await action("close")
+  await wait("location.hash === '#search'")
+  await send("Page.navigate", { url: permalink })
+  await check("dialog", "PixelBoard.paintBatch")
+  await mineElsewhere()
+  await check(".block", height(2))
+  assert.equal(await evaluate("document.querySelector('dialog').open"), true)
+  await changeElsewhere("Revert")
+  await check(".block", height(0))
+  await wait("!document.querySelector('dialog').open && location.hash === '#search'")
   await click('nav a[href="#play"]')
   await check("main", "Paint a pixel")
+  await action("snapshot")
+  await check("main", "Restore snapshot")
+  await action("paint")
+  await check(".board-info", "1 edit")
   await action("snapshot")
   await action("revert")
   await check(".board-info", "0 edits")
@@ -210,12 +230,6 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   })()`)
   await check("body", "Outside the board")
   await check(".block", height(0))
-  const mineElsewhere = async () => {
-    const response = await fetch(new URL("/api", url), {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ _tag: "Mine" })
-    })
-    assert.equal(response.status, 200)
-  }
   const focus = async (selector: string, text: string) => {
     await wait(`document.querySelector(${JSON.stringify(selector)})`)
     await evaluate(`(() => {

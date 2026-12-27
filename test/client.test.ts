@@ -38,6 +38,39 @@ test("a typed client shares the studio chain, validation and snapshot lifecycle"
     expect(yield* board.read("edits")).toBe(initial)
   }).pipe(Effect.provide(LocalChain))))
 
+test("a rejected batch preserves the last receipt and leaves the next paint independent", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    const board = app.contract("PixelBoard", app.accounts[1])
+    const first = yield* board.write("paintBatch", [[1,29], [4,5]])
+    yield* app.run({ _tag: "Snapshot" })
+    const before = yield* app.state
+    const inspect = app.run({ _tag: "Inspect", query: first.hash })
+    const receipt = yield* inspect
+
+    // The final color is invalid after two provisional updates and events.
+    const error = yield* Effect.flip(board.write("paintBatch", [[1,447,29], [11,9,16]]))
+    expect(error.message).toContain("Unknown color")
+    const after = yield* app.state
+    expect(after.pixels).toEqual(before.pixels)
+    expect(after.edits).toBe(before.edits)
+    expect(after.blocks).toEqual(before.blocks)
+    expect(after.transactions).toEqual(before.transactions)
+    expect(after.logs.PixelBoard).toEqual(before.logs.PixelBoard)
+    expect(yield* inspect).toEqual(receipt)
+
+    const next = yield* board.write("paint", [7,3,13])
+    const later = yield* app.state
+    const expected = before.pixels.slice()
+    expected[3 * before.width + 7] = 13
+    expect(later.pixels).toEqual(expected)
+    expect(later.edits).toBe(before.edits + 1)
+    expect(later.transactions.total).toBe(before.transactions.total + 1)
+    expect(later.logs.PixelBoard.total).toBe(before.logs.PixelBoard.total + 1)
+    expect(later.logs.PixelBoard.items[0]).toMatchObject({ hash: next.hash, args: { x: 7n, y: 3n, color: 13n } })
+    expect(next.block).toBe(first.block + 1)
+  }).pipe(Effect.provide(LocalChain))))
+
 // These examples are checked by tsc and never run.
 function checkTypes(app: Effect.Success<typeof makeProject>) {
   const board = app.contract("PixelBoard")

@@ -125,6 +125,12 @@ const refresh = Effect.gen(function* () {
     location.reload()
     return
   }
+  // A restore can replace a branch at the same height. Discard its cached
+  // inspection trail, but keep the dialog open during ordinary mining.
+  if (data && next.epoch !== data.epoch && modal.open && modal.querySelector(".permalink")) {
+    modal.close()
+    notice("Snapshot restored. Reopen the explorer to inspect the current chain.")
+  }
   data = next
   connection.set("online")
   if (!from) from = (data.accounts.find(a => a.address === selected.toLowerCase()) ?? data.accounts[0]).checksum

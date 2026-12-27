@@ -14,6 +14,8 @@
 
 - Navigate colors from one tab stop, announce selected cells and preserve the active controls while mining. Expanded the mobile toolbar and added Chrome accessibility checks.
 
+- Close cached explorer details when another client restores a snapshot. Ordinary mining keeps the inspection open.
+
 - Preview ZEVM balance and storage changes, decoded events, gas, fees and the rendered board before sending. Keep a newly opened explorer link intact when the previous dialog closes late.
 
 - Preview and add Solidity contracts with native tests from the Smithers factory. Exercise history, receipts and HTTP behavior relative to the actual deployment height.
