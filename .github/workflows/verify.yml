@@ -39,16 +39,24 @@ jobs:
       - run: bun run tools:install
       - name: Check Smithers declarations and reproduce the starter
         run: bun run factory:test
-      - name: Run the uncached Smithers graph
-        run: |
-          if ! command -v bwrap >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y bubblewrap
-          fi
-          bun run ci
       - name: Verify a generated project outside this checkout
         run: |
           bun run create "$RUNNER_TEMP/tevm-example"
           cd "$RUNNER_TEMP/tevm-example"
           bun install --frozen-lockfile
           bun run verify
+      - name: Run the uncached Smithers graph
+        id: graph
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          bun run ci
+      # smithers-ci check reports target status but drops the Bun diagnostics.
+      # The graph is still a required step, even if the diagnostic run passes.
+      - name: Print confined test logs on failure
+        if: failure() && steps.graph.outcome == 'failure'
+        run: |
+          .smithers/node_modules/.bin/smithers-build test \
+            //.smithers:native //.smithers:browser //.smithers:types --no-cache --verbose
