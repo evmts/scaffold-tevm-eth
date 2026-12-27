@@ -1,0 +1,136 @@
+import {
+  AbiCodec, bindContract, estimateGas, getAccounts, getBalance, getChainId, getTransactionReceipt,
+  tevmAddBalance, tevmCall, getBlockByNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
+  withImpersonation, type Address, type Hex
+} from "@tevm/effect"
+import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
+import { Effect, Ref, Schema, Semaphore } from "effect"
+import { deploy, type Deployment } from "./deploy.ts"
+import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
+import { inspect, recent } from "./history.ts"
+
+type Call = Extract<Command, { _tag: "Call" }>
+
+function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
+  return Effect.gen(function* () {
+    const fn = contract.abi[cmd.index]
+    if (fn?.type !== "function") return yield* Effect.fail(invalid("Unknown contract method"))
+    const method = fn as Method
+    const readOnly = ["pure", "view"].includes(method.stateMutability)
+    if (readOnly !== (cmd.mode === "read")) return yield* Effect.fail(invalid("Invalid call mode"))
+    const [from, value] = yield* validate(() => [account(cmd.from), ether(cmd.value)] as const)
+    if (value && method.stateMutability !== "payable") return yield* Effect.fail(invalid("Method is not payable"))
+    const args = yield* parameters(method, cmd.args)
+    // Narrow the ABI so overloaded names resolve to the exact selected signature.
+    const abi = [fn]
+    const { address } = contract
+    const handle = bindContract({ abi, address })
+    if (readOnly) return { result: yield* handle.read(method.name, args, { from }) }
+
+    const codec = yield* AbiCodec
+    const data = yield* codec.encodeFunctionData(abi, method.name, args)
+    const tx = { from, to: address, data, value }
+    const simulation = yield* handle.write(method.name, args, { from, value, addToBlockchain: false })
+    const gas = yield* estimateGas(tx)
+    if (cmd.mode === "simulate") {
+      const trace = yield* (yield* Transport).request("debug_traceCall", [
+        { from, to: address, data, value: "0x" + value.toString(16) }, "latest", { tracer: "callTracer" }
+      ])
+      return { result: simulation.decoded, gas, trace }
+    }
+    const send = handle.write(method.name, args, { from, value, gas: gas + gas / 5n, addToBlockchain: true })
+    const { receipt } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
+    if (receipt?.status !== "0x1") return yield* Effect.fail(invalid("Transaction reverted"))
+    return { hash: receipt.transactionHash, gas: Number(receipt.gasUsed) }
+  }).pipe(Effect.catchTag("TransportError", error => {
+    if (typeof error.data !== "string" || !error.data.startsWith("0x")) return Effect.fail(invalid(error.message))
+    return decodeRevertReason(error.data as Hex, contract.abi).pipe(
+      Effect.flatMap(reason => Effect.fail(invalid(formatRevertReason(reason))))
+    )
+  }))
+}
+
+export const makeStudio = Effect.gen(function* () {
+  const chainId = Number(yield* getChainId())
+  const accounts = yield* getAccounts()
+  const contracts = yield* deploy
+  const board = bindContract(contracts.find(c => c.name === "PixelBoard")!)
+  const width = Number(yield* board.read<bigint>("width"))
+  const height = Number(yield* board.read<bigint>("height"))
+  const snapshot = yield* Ref.make<Hex | null>(null)
+  const revision = yield* Ref.make(0)
+  // Serialize the entire logical operation, including simulation, writes and snapshots.
+  const lock = yield* Semaphore.make(1)
+  const state = lock.withPermits(1)(Effect.gen(function* () {
+    const blocks = yield* recent(contracts)
+    const balances = yield* Effect.forEach(accounts, address => Effect.gen(function* () {
+      return { address, balance: String(yield* getBalance(address)) }
+    }))
+    return {
+      chainId, contracts, accounts: balances, blocks, snapshot: yield* Ref.get(snapshot),
+      revision: yield* Ref.get(revision), width, height,
+      pixels: Array.from(yield* board.read<Uint8Array>("board")),
+      edits: Number(yield* board.read<bigint>("edits"))
+    }
+  }))
+
+  const execute = (cmd: Command) => Effect.gen(function* () {
+    switch (cmd._tag) {
+      case "Call": {
+        const contract = contracts.find(c => c.name === cmd.contract)
+        if (!contract) return yield* Effect.fail(invalid("Unknown contract"))
+        return yield* invoke(cmd, contract, accounts)
+      }
+      case "Transfer": {
+        const [from, to, value] = yield* validate(() => [account(cmd.from), account(cmd.to), ether(cmd.value)] as const)
+        if (!value) return yield* Effect.fail(invalid("Enter a positive ETH amount"))
+        const gas = yield* estimateGas({ from, to, value })
+        const send = tevmCall({ from, to, value, gas: gas + gas / 5n, addToBlockchain: true })
+        const { txHash } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
+        if (!txHash || (yield* getTransactionReceipt(txHash))?.status !== "0x1") {
+          return yield* Effect.fail(invalid("Transfer failed"))
+        }
+        return { hash: txHash }
+      }
+      case "Fund":
+        yield* tevmAddBalance(yield* validate(() => account(cmd.to)), 10n ** 18n)
+        return { result: "Added 1 local ETH" }
+      case "Mine":
+        yield* tevmMine()
+        return { result: "Mined one block" }
+      case "Advance":
+        if (cmd.seconds <= 0 || cmd.seconds > 31_536_000) return yield* Effect.fail(invalid("Use 1 second to 1 year"))
+        // ZEVM's relative time offset uses wall time, which can trail the last mined block.
+        const latest = yield* getBlockByNumber("latest")
+        if (!latest) return yield* Effect.fail(invalid("No latest block"))
+        yield* tevmSetNextBlockTimestamp(BigInt(latest.timestamp) + BigInt(cmd.seconds))
+        yield* tevmMine()
+        return { result: "Advanced " + cmd.seconds + " seconds" }
+      case "Snapshot": {
+        if (yield* Ref.get(snapshot)) return yield* Effect.fail(invalid("A snapshot already exists"))
+        yield* Ref.set(snapshot, yield* tevmSnapshot())
+        return { result: "Snapshot saved" }
+      }
+      case "Revert": {
+        const id = yield* Ref.get(snapshot)
+        if (!id) return yield* Effect.fail(invalid("No snapshot to restore"))
+        if (!(yield* tevmRevert(id))) return yield* Effect.fail(invalid("Snapshot expired"))
+        yield* Ref.set(snapshot, null)
+        return { result: "Snapshot restored" }
+      }
+      case "Inspect":
+        return { result: yield* inspect(cmd.query.trim(), contracts) }
+    }
+  })
+
+  const run = (input: unknown) => lock.withPermits(1)(Effect.gen(function* () {
+    const cmd = yield* Schema.decodeUnknownEffect(Command)(input)
+    if (cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
+    return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
+  }))
+  return { state, run, revision: Ref.get(revision) }
+})
+
+export type Studio = Effect.Success<typeof makeStudio>
+export type State = Effect.Success<Studio["state"]>
+export type Activity = State["blocks"][number]["transactions"][number]

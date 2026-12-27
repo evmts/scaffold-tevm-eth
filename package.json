@@ -1,0 +1,28 @@
+{
+  "name": "scaffold-tevm-eth",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "web"
+  ],
+  "dependencies": {
+    "@evmts/zevm": "0.2.0",
+    "@tevm/effect": "2.0.1",
+    "@tevm/voltaire": "0.7.0",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.1",
+    "typescript": "5.9.3"
+  },
+  "packageManager": "bun@1.4.1",
+  "scripts": {
+    "dev": "bun src/compile.ts --if-needed && bun --watch src/server.ts --dev",
+    "start": "bun src/compile.ts --if-needed && bun src/server.ts",
+    "compile": "bun src/compile.ts",
+    "build": "bun src/compile.ts --if-needed && bun src/build.ts",
+    "check": "tsc --noEmit",
+    "test": "bun test ./test && bun test ./web/client.test.ts",
+    "verify": "bun run build && bun run check && bun run test"
+  }
+}

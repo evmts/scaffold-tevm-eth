@@ -1,0 +1,11 @@
+{
+  "name": "scaffold-ui",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@effect/platform": "0.94.5",
+    "@tevm/voltaire": "0.4.0",
+    "effect": "3.22.6",
+    "voltaire-effect": "1.0.1"
+  }
+}

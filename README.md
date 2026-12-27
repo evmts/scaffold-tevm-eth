@@ -1,0 +1,96 @@
+# Scaffold TEVM
+
+Build and inspect a local Ethereum app with Effect TS, Tevm, ZEVM and Voltaire. One Bun process serves the browser and owns the node. Start by changing a pixel, inspect its Solidity event, then roll back the whole transaction.
+
+![PixelBoard and the transaction explorer](docs/playground.png)
+
+## First run
+
+Use Bun 1.4.1, a modern browser, and a machine with a supported native ZEVM package. The development target is Apple silicon macOS. CI runs on x64 Linux. Installation needs registry access and a checkout of this repo. The examples need no RPC key, wallet extension, compiler install or account balance on a public network.
+
+```sh
+bun install --frozen-lockfile
+bun run dev
+```
+
+Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on a 28 × 16 board, and block #2.
+
+1. Click **Snapshot**. Leave the default cell and violet swatch selected.
+2. Click **Simulate**. Inspect the gas estimate and ZEVM trace. Closing the dialog leaves the edit count at zero.
+3. Click **Paint pixel**. The selected cell turns violet. Expect **1 edit**, block #3 and a **Painted** row. Open the row to see the decoded input, artist, coordinates, gas and receipt.
+4. Refresh the page to see the same board. Choose **Restore snapshot** and confirm. The cell, edit count and block height return to their original values.
+
+If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefile support, install with `bun install --frozen-lockfile --backend=hardlink`. If ZEVM reports a missing native binding, install on the target architecture with optional packages enabled.
+
+## Develop a contract
+
+Use **Debug contracts → Guestbook → Write** to call `sign` with a message and an ETH value. Look at **Events** and read `message` or `contributions`. Amounts use decimal ETH with up to 18 places. Pass integers as decimal text, bytes as 0x hex, booleans as true or false, and arrays or positional tuples as JSON arrays. Quote large integers inside JSON.
+
+To change Solidity, install the native Solidity 0.8.30 compiler as `solc` on PATH. Keep the version pinned for reproducible bytecode. Check with `solc --version`. Save this file as `contracts/Example.sol` while the dev server runs.
+
+```solidity
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+contract Example {
+    function answer() external pure returns (uint256) {
+        return 42;
+    }
+}
+```
+
+Open **Debug contracts → Example → Read**. Calling `answer` should return 42. The watcher compiles the Solidity sources together and regenerates [src/generated.ts](src/generated.ts). Every concrete contract is deployed in compiler output order. Configure constructor arguments in [src/deploy.ts](src/deploy.ts). Use unique contract names. External library linking needs a custom deploy step. Keep PixelBoard in place until you replace the board reads in [src/studio.ts](src/studio.ts) and the example in [web/app.ts](web/app.ts).
+
+Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
+
+## Write your own app
+
+[web/client.ts](web/client.ts) exposes Effects for state, typed contract and method selection, simulation, writes, transaction inspection, and a version stream. For example, run this in the web workspace.
+
+```ts
+import { Effect } from "effect"
+import { contract, state } from "./client.ts"
+
+const paint = Effect.gen(function* () {
+  const session = yield* state
+  const board = contract(session, "PixelBoard", session.accounts[0].address)
+  const args = ["0", "0", "7"]
+  const preview = yield* board.simulate("paint", args)
+  const receipt = yield* board.write("paint", args)
+  const pixel = yield* board.read("pixel", ["0", "0"])
+  return { gas: preview.gas, hash: receipt.hash, color: pixel.result }
+})
+```
+
+A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer lists the last 30 blocks. Look up older blocks or transactions directly by number or transaction hash. Address searches show balance in wei, nonce and code.
+
+- **Server** — Effect 4, [@tevm/effect](https://github.com/evmts/tevm-effect), native [@evmts/zevm](https://github.com/evmts/zevm), and Tevm's Voltaire ABI layer. Effects own the engine lifecycle and serialize changes. Writes simulate before submission. Tests use the real engine.
+- **Browser** — Effect 3 and [voltaire-effect](https://github.com/evmts/voltaire) for EIP-55 addresses and calldata decoding. Bun isolates the workspaces because the two published Effect adapters require different major versions. Only JSON and TypeScript types cross that boundary.
+- **Tooling** — Bun serves and bundles vanilla DOM and canvas code. TypeScript and Bun types are dev tools. The direct runtime dependencies come from Tevm and Effect. Upstream packages bring their own transitive dependencies. No Foundry, Hardhat, Wagmi, viem or ethers in the lockfile.
+
+## Local chain
+
+Chain ID 900 runs in memory. **ZEVM Local** exposes mining, time travel and one active snapshot. The wallet offers ten funded accounts, transfers, a 1 ETH faucet and scoped impersonation. **Use browser wallet** requests an address only. The local node impersonates that address. It never asks for a signature or sends a transaction to another network. Fund a new alias before sending.
+
+The read-only JSON-RPC endpoint accepts single requests for common Ethereum queries. For example, this returns chain ID `0x384`.
+
+```sh
+curl -s http://127.0.0.1:5173/rpc -H 'content-type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
+```
+
+The app's separate `/api` route permits local mutations. Keep this loopback service private. Any local process with access can change the dev chain. Never enter a private key. This starter does not publish contracts or sign transactions on public networks.
+
+## Commands and maintenance
+
+| Command | Result |
+| --- | --- |
+| `bun run dev` | Compile changed sources, deploy, serve and watch |
+| `bun run start` | Build and run the same app without watching |
+| `bun run compile` | Force regeneration with native solc 0.8.30 |
+| `bun run verify` | Build, typecheck and run both test suites |
+| `bun run test` | Run native chain, HTTP and client tests |
+
+This is the initial version. There is no earlier state format to migrate. For future upgrades, save local work, stop the server, update the checkout, reinstall with the frozen lockfile, and run verification plus the first-run steps. Revert to the previous revision and its lockfile to recover the previous code. Chain state and snapshots expire on restart. Theme and selected address persist in browser storage. Stop with Ctrl-C, clear site data to forget those preferences, and remove generated `dist` and `node_modules` directories for a clean reinstall.
+
+See the [changelog](CHANGELOG.md). Inspired by [Scaffold-ETH 2](https://github.com/scaffold-eth/scaffold-eth-2).
