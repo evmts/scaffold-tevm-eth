@@ -163,7 +163,7 @@ export const makeStudio = Effect.gen(function* () {
     if (cmd._tag === "Quote" || cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
     return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
-  return { state: stateFor(), stateFor, run, revision: Ref.get(revision) }
+  return { state: stateFor(), stateFor, run, revision: Ref.get(revision), accounts, contracts }
 })
 
 export type Studio = Effect.Success<typeof makeStudio>

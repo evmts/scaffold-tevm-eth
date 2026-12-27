@@ -1,4 +1,4 @@
-import type { Parameter } from "../src/inputs.ts"
+import type { Parameter } from "./inputs.ts"
 
 type FunctionItem = { name: string, inputs: readonly Parameter[] }
 

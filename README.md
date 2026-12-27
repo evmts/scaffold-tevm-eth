@@ -109,6 +109,33 @@ Open **Debug contracts → Example → Read**. Calling `answer` should return 42
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
 
+## Run a native Effect script
+
+Run `bun run demo` to deploy into a fresh in-memory ZEVM, simulate a guestbook entry, send one wei and read back the message. The command prints JSON with the sender, transaction hash, confirmed block, gas estimate, gas used and decoded event. It requires no running server or wallet keys. The browser's local session stays separate.
+
+Use [src/demo.ts](src/demo.ts) as a starting point or save a file alongside it.
+
+```ts
+import { Effect } from "effect"
+import { makeProject } from "./client.ts"
+import { LocalChain } from "./stack.ts"
+
+const program = Effect.gen(function* () {
+  const app = yield* makeProject
+  const board = app.contract("PixelBoard", app.accounts[1])
+  const preview = yield* board.simulate("paint", [0, 0, 7])
+  const receipt = yield* board.write("paint", [0, 0, 7])
+  const color = yield* board.read("pixel", [0, 0])
+  return { estimate: preview.gas, hash: receipt.hash, color }
+})
+
+console.log(await Effect.runPromise(program.pipe(Effect.provide(LocalChain))))
+```
+
+The generated ABI determines available methods, arguments, payable options and results. Use the full Solidity signature for overloads. The native client accepts safe integer numbers or `bigint`, addresses and byte strings as 0x hex, and arrays or structs as positional arrays. Integer reads return `bigint`, bytes return `Uint8Array`. Multiple results keep ABI order. For a payable method, pass `{ value: 1n }` **in wei** after the argument array.
+
+For integration tests, keep one project per chain. You can also wrap an existing studio with `project(studio)` from [src/client.ts](src/client.ts). Calls go through the same queue, validation, snapshots and simulation as browser commands. [The native tests](test/client.test.ts) show a multi-cell update and rollback.
+
 ## Quick search
 
 Press **Ctrl-K** or **⌘ K** or use the search icon. Type `Guestbook sign`, paste a selector like `0x3807467f` or look up a block with `#1`. You can also paste a full address or transaction hash. Use the arrow keys and Enter to open a result, or Escape to return to your draft.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a typed native Effect client and a runnable one-wei script. New Smithers contract tests use ABI-derived methods and values.
+
 - Filter the explorer across all pages by action and address. Filter contract logs by event name, follow an address from its details and share filtered URLs. Display exact UTC timestamps.
 
 - Search for contracts, methods, selectors, addresses, blocks and transactions from any page. Added keyboard navigation, selector URLs and per-route scroll restoration.

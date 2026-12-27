@@ -1,7 +1,7 @@
 import type { Deployment } from "../src/deploy.ts"
 import type { Session } from "./client.ts"
 import { icon, type Icon } from "./icons.ts"
-import { signature } from "./signature.ts"
+import { signature } from "../src/signature.ts"
 import { esc, short } from "./views.ts"
 
 export type Destination =

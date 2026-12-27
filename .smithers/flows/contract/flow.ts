@@ -21,7 +21,7 @@ export default Flow.make("contract", {
   success,
   error: Schema.String,
   body: Node.capture(
-    { add: add.name, implementationVersion: "contract/v1" },
+    { add: add.name, implementationVersion: "contract/v2" },
     payload => add.call(payload)
   )
 })

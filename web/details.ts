@@ -1,7 +1,7 @@
 import type { Detail, Session } from "./client.ts"
 import { units } from "../src/units.ts"
 import { icon, type Icon } from "./icons.ts"
-import { signature } from "./signature.ts"
+import { signature } from "../src/signature.ts"
 import { avatar, copy, esc, format, short } from "./views.ts"
 
 export type Pane = "Overview" | "Events" | "Raw JSON"

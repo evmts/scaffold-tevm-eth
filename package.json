@@ -20,6 +20,7 @@
     "dev": "bun --watch src/server.ts --dev",
     "start": "bun src/compile.ts --if-needed && bun src/server.ts",
     "compile": "bun src/compile.ts",
+    "demo": "bun src/compile.ts --if-needed && bun src/demo.ts",
     "build": "bun src/compile.ts --if-needed && bun src/build.ts",
     "check": "tsc --noEmit",
     "test": "bun test ./test && bun test ./web/client.test.ts",

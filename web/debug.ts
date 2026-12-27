@@ -2,7 +2,7 @@ import type { Method, Parameter } from "../src/inputs.ts"
 import type { Session } from "./client.ts"
 import { pager, type Pages } from "./history.ts"
 import { icon } from "./icons.ts"
-import { signature, solidityType } from "./signature.ts"
+import { signature, solidityType } from "../src/signature.ts"
 import { copy, esc, filterSelect, filterTools, format, heading, short, utc } from "./views.ts"
 
 import type { Deployment } from "../src/deploy.ts"

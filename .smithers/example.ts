@@ -24,20 +24,21 @@ contract ${name} {
 const test = (name: string) => `import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { LocalChain } from "../src/stack.ts"
-import { makeStudio } from "../src/studio.ts"
+import { makeProject } from "../src/client.ts"
 
 test("${name} previews without mining and emits the new count", () =>
   Effect.runPromise(Effect.gen(function* () {
-    const { run, state } = yield* makeStudio
-    const before = yield* state
-    const contract = before.contracts.find(c => c.name === "${name}")!
-    const index = contract.abi.findIndex(f => f.type === "function" && f.name === "increase")
-    const from = before.accounts[1].address
-    const call = { _tag: "Call", contract: contract.name, from, index, args: ["5"], value: "0" }
-    expect(yield* run({ ...call, mode: "simulate" })).toMatchObject({ result: 5n })
-    expect((yield* state).blocks).toEqual(before.blocks)
-    yield* run({ ...call, mode: "write" })
-    const after = yield* state
+    const app = yield* makeProject
+    const before = yield* app.state
+    const from = app.accounts[1]
+    const counter = app.contract("${name}", from)
+    const preview = yield* counter.simulate("increase", [5n])
+    expect(preview.result).toBe(5n)
+    expect((yield* app.state).blocks).toEqual(before.blocks)
+    yield* counter.write("increase", [5n])
+    const count: bigint = yield* counter.read("count")
+    expect(count).toBe(5n)
+    const after = yield* app.state
     expect(after.logs.${name}.items[0]).toMatchObject({
       eventName: "Increased", args: { sender: from, amount: 5n, total: 5n }
     })

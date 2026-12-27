@@ -1,4 +1,4 @@
-import { methodIndex } from "./signature.ts"
+import { methodIndex } from "../src/signature.ts"
 import { Effect, Schedule, Stream } from "effect"
 import type { Command } from "../src/inputs.ts"
 import type { BuildIssue } from "../src/server.ts"
@@ -6,16 +6,10 @@ import type { Simulation } from "../src/simulation.ts"
 import type { Inspection } from "../src/history.ts"
 import type { State } from "../src/studio.ts"
 import type { ContractName } from "../src/deploy.ts"
-import type { artifacts } from "../src/generated.ts"
+import type { ReadName, WriteName } from "../src/client.ts"
 
 export type Session = State & { session: string }
 export type ResponseData = { hash?: string, block?: number, gas?: string | number, result?: unknown, trace?: unknown, simulation?: Simulation }
-type FunctionItem<N extends ContractName> = Extract<typeof artifacts[N]["abi"][number], { type: "function" }>
-type BareName<N extends ContractName, M extends "read" | "write"> = Extract<FunctionItem<N>,
-  { stateMutability: M extends "read" ? "pure" | "view" : "nonpayable" | "payable" }>["name"]
-
-type Name<N extends ContractName, M extends "read" | "write"> = BareName<N, M> |
-  Extract<keyof typeof artifacts[N]["selectors"], `${BareName<N, M>}(${string})`>
 
 // Load the browser-side Voltaire Effect codecs on first use. The initial
 // wallet label is already checksummed by the local Tevm server.
@@ -59,9 +53,9 @@ export function contract<N extends ContractName>(session: Session, name: N, from
     )
   return {
     ...deployment,
-    read: (method: Name<N, "read">, args: string[] = []) => call("read", method, args, "0"),
-    simulate: (method: Name<N, "write">, args: string[] = [], value = "0") => call("simulate", method, args, value),
-    write: (method: Name<N, "write">, args: string[] = [], value = "0") => call("write", method, args, value),
+    read: (method: ReadName<N>, args: string[] = []) => call("read", method, args, "0"),
+    simulate: (method: WriteName<N>, args: string[] = [], value = "0") => call("simulate", method, args, value),
+    write: (method: WriteName<N>, args: string[] = [], value = "0") => call("write", method, args, value),
     events: session.logs[name].items
   }
 }
