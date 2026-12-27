@@ -12,6 +12,11 @@ const json = (data: unknown, status = 200) => new Response(JSON.stringify(data, 
 ), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } })
 
 const assets = new Map([["/", "index.html"], ["/app.js", "app.js"], ["/style.css", "style.css"]])
+const chunk = /^\/chunk-[a-z0-9]{8,32}\.js$/
+const acceptsGzip = (request: Request) => (request.headers.get("accept-encoding") ?? "").split(",")
+  .some(token => /^gzip(?:\s*;\s*q=[01](?:\.\d+)?)?$/i.test(token.trim()) &&
+    !/q=0(?:\.0+)?\s*$/i.test(token))
+
 const readMethods = new Set([
   "eth_chainId", "eth_blockNumber", "eth_getBalance", "eth_getCode", "eth_getStorageAt",
   "eth_getBlockByNumber", "eth_getBlockByHash", "eth_getTransactionByHash", "eth_getTransactionReceipt",
@@ -36,16 +41,23 @@ export const application = Effect.gen(function* () {
     if (!["localhost", "127.0.0.1"].includes(url.hostname) || (origin && origin !== url.origin)) {
       return new Response("Local requests only", { status: 403 })
     }
-    const file = assets.get(url.pathname)
+    const hashed = chunk.test(url.pathname)
+    const file = hashed ? url.pathname.slice(1) : assets.get(url.pathname)
     if (req.method === "GET" && file) {
       const asset = Bun.file("dist/" + file)
       if (!(yield* Effect.promise(() => asset.exists()))) {
+        if (hashed) return new Response("Not found", { status: 404 })
         return new Response(problems.get("Browser") ?? "Building the app. Refresh in a moment.", {
           status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" }
         })
       }
-      return new Response(asset, { headers: {
-        "cache-control": "no-store", "x-content-type-options": "nosniff",
+      const compressed = Bun.file("dist/" + file + ".gz")
+      const gzip = acceptsGzip(req) && (yield* Effect.promise(() => compressed.exists()))
+      return new Response(gzip ? compressed : asset, { headers: {
+        "content-type": asset.type, "vary": "Accept-Encoding",
+        ...(gzip ? { "content-encoding": "gzip" } : {}),
+        "cache-control": hashed ? "private, max-age=86400, immutable" : "no-store",
+        "x-content-type-options": "nosniff",
         "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
       } })
     }

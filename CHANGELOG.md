@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Load browser codecs on demand and serve compressed assets. Check the actual first-load script count and size in Chrome.
+
 - Surface compiler errors without discarding the last successful build. Keep drafts visible on disconnect and session change. Added a real development server recovery test.
 
 - Show exact balances for local aliases and accounts. Added transfer review, fee caps, ETH and wei conversion, a Max button and storage recovery.

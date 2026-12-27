@@ -1,7 +1,5 @@
 import { methodIndex } from "./signature.ts"
-import { Hex } from "@tevm/voltaire/Hex"
-import { Effect, Schedule, Schema, Stream } from "effect"
-import { Abi, Address } from "voltaire-effect/primitives"
+import { Effect, Schedule, Stream } from "effect"
 import type { Command } from "../src/inputs.ts"
 import type { BuildIssue } from "../src/server.ts"
 import type { Inspection } from "../src/history.ts"
@@ -18,15 +16,15 @@ type BareName<N extends ContractName, M extends "read" | "write"> = Extract<Func
 type Name<N extends ContractName, M extends "read" | "write"> = BareName<N, M> |
   Extract<keyof typeof artifacts[N]["selectors"], `${BareName<N, M>}(${string})`>
 
-export const checksum = (address: string) => {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return Effect.fail(Error("Invalid Ethereum address"))
-  return Address.from(address).pipe(
-    Effect.flatMap(Schema.encode(Address.Checksummed)),
-    Effect.mapError(() => Error("Invalid Ethereum address")),
-    Effect.flatMap(checked => /[a-f]/.test(address) && /[A-F]/.test(address) && checked !== address
-      ? Effect.fail(Error("Invalid address checksum")) : Effect.succeed(checked))
-  )
-}
+// Load the browser-side Voltaire Effect codecs on first use. The initial
+// wallet label is already checksummed by the local Tevm server.
+const codecs = Effect.tryPromise({
+  try: () => import("./codec.ts"),
+  catch: () => Error("Could not load the Voltaire codecs. Reload and try again.")
+})
+export const checksum = (address: string) => codecs.pipe(Effect.flatMap(m => m.checksum(address)))
+export const decodeInput = (...args: Parameters<typeof import("./codec.ts").decodeInput>) =>
+  codecs.pipe(Effect.flatMap(m => m.decodeInput(...args)))
 
 const request = <A>(url: string, command?: Command, session?: string) => Effect.tryPromise({
   try: async signal => {
@@ -66,15 +64,6 @@ export function contract<N extends ContractName>(session: Session, name: N, from
     events: session.logs[name].items
   }
 }
-
-// Use the browser's Voltaire codec to inspect actual calldata, independent of the form.
-type AbiInput = Parameters<typeof Abi.decodeFunction>[0]
-type CallData = `0x${string}`
-export const decodeInput = (abi: AbiInput, input: CallData) =>
-  Effect.try(() => Hex.from(input)).pipe(
-    Effect.flatMap(bytes => Abi.decodeFunction(abi, bytes)),
-    Effect.map(({ name, params }) => ({ method: name, params }))
-  )
 
 export const inspectTransaction = (session: Session, query: string) => Effect.gen(function* () {
   const { result } = yield* command(session, { _tag: "Inspect", query })

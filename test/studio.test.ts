@@ -111,7 +111,7 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const payment = { from: alias, to: s.accounts[3].address }
     yield* run({ _tag: "Fund", to: alias })
     const wallet = yield* stateFor(alias)
-    expect(wallet.accounts.at(-1)).toEqual({ address: alias, alias: true, balance: "1000000000000000000" })
+    expect(wallet.accounts.at(-1)).toMatchObject({ address: alias, checksum: alias, alias: true, balance: "1000000000000000000" })
     expect((yield* state).accounts).toHaveLength(s.accounts.length)
     const preview = yield* run({ _tag: "Quote", ...payment, value: "max" })
     const { value, fee } = (preview as { result: { value: bigint, fee: bigint } }).result

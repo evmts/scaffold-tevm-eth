@@ -3,6 +3,7 @@ import {
   tevmAddBalance, tevmCall, getBlockByNumber, getBlockNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
   withImpersonation, type Address, type Hex
 } from "@tevm/effect"
+import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Ref, Schema, Semaphore } from "effect"
 import { deploy, type Deployment } from "./deploy.ts"
@@ -95,7 +96,10 @@ export const makeStudio = Effect.gen(function* () {
     const wallets = selected && !accounts.includes(selected) ? [...accounts, selected] : accounts
     const latest = yield* history.state
     const balances = yield* Effect.forEach(wallets, address => Effect.gen(function* () {
-      return { address, balance: String(yield* getBalance(address)), alias: !accounts.includes(address) }
+      return {
+        address, balance: String(yield* getBalance(address)), alias: !accounts.includes(address),
+        checksum: VoltaireAddress.toChecksummed(VoltaireAddress.from(address))
+      }
     }))
     return {
       chainId, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),

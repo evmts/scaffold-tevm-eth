@@ -1,5 +1,5 @@
 import { Effect, Either, Stream } from "effect"
-import { checksum, command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
+import { command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
@@ -84,8 +84,11 @@ function render(update = false) {
 }
 
 const refresh = Effect.gen(function* () {
-  const selected = from || (yield* checksum(preference("account")).pipe(Effect.orElseSucceed(() => "")))
-  const next = yield* stateFor(selected)
+  const selected = from || preference("account")
+  const candidate = /^0x[0-9a-fA-F]{40}$/.test(selected) ? selected : ""
+  const next = yield* stateFor(candidate).pipe(
+    Effect.catchIf(error => !from && !!candidate && error.message === "Invalid address checksum", () => stateFor())
+  )
   if (data && data.session !== next.session) {
     if (forms.edited || editor.hasDraft || modal.querySelector("form")) {
       connection.set("changed")
@@ -97,7 +100,7 @@ const refresh = Effect.gen(function* () {
   data = next
   pages.update(data)
   connection.set("online")
-  if (!from) from = selected || (yield* checksum(data.accounts[0].address))
+  if (!from) from = (data.accounts.find(a => a.address === selected.toLowerCase()) ?? data.accounts[0]).checksum
   render(true)
 })
 
