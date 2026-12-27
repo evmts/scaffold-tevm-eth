@@ -49,6 +49,7 @@ export const navigation = (page: string, user: string, dark: boolean) => {
     <a href="#play" class="brand">${logo}<span>Scaffold <b>TEVM</b></span></a>
     <nav aria-label="Workspace">${tabs.map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
     <div class="row user">
+      <button class="plain quick" data-action="quick" aria-label="Quick search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Quick search">${icon("search",17)}<kbd>${navigator.userAgent.includes("Macintosh") ? "⌘" : "Ctrl"} K</kbd></button>
       <button class="plain network" data-action="network"><i class="dot"></i>ZEVM Local ${icon("down", 14)}</button>
       <button data-action="wallet" class="account" aria-label="Local wallet for ${esc(short(user))}">${avatar(user)}<span class="mono">${short(user)}</span>${icon("down", 14)}</button>
       ${tool(dark ? "sun" : "moon", "Toggle theme", "theme")}

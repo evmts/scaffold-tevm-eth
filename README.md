@@ -109,6 +109,12 @@ Open **Debug contracts → Example → Read**. Calling `answer` should return 42
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
 
+## Quick search
+
+Press **Ctrl-K** or **⌘ K** or use the search icon. Type `Guestbook sign`, paste a selector like `0x3807467f` or look up a block with `#1`. You can also paste a full address or transaction hash. Use the arrow keys and Enter to open a result, or Escape to return to your draft.
+
+Opening a method focuses its form without sending a transaction. Its URL includes the contract, tab and compiler selector, so you can share a specific overload. For example, [open the paint form](http://127.0.0.1:5173/#code/PixelBoard/write/0x3807467f).
+
 ## Work with a contract
 
 Open **Debug contracts** and choose a deployment. Each function shows the Solidity signature and the selector emitted by solc. Click the selector to copy it. Add `/// @notice` comments above your functions to display instructions beside their arguments. Pass arrays and tuples as JSON arrays in ABI order. Quote integers outside JavaScript's safe range.

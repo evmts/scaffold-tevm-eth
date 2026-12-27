@@ -41,6 +41,7 @@ export const web = [
   "web/client.test.ts",
   "web/client.ts",
   "web/codec.ts",
+  "web/commands.ts",
   "web/connection.ts",
   "web/debug.ts",
   "web/details.ts",

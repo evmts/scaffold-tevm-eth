@@ -1,6 +1,7 @@
 import { Effect, Either, Stream } from "effect"
 import { command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
+import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
@@ -176,6 +177,11 @@ type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number }
 const trail: OpenDetail[] = []
 const routeQuery = () => /^#search\/(0x[\da-f]{40}(?:[\da-f]{24})?|\d{1,15})$/i.exec(location.hash)?.[1]
 let pending = routeQuery()
+const selectorRoute = () => /^#code\/[^/]+\/(?:read|write)\/(0x[0-9a-f]{8})$/i.exec(location.hash)?.[1].toLowerCase()
+let jump = selectorRoute()
+let displayed = location.hash
+const scroll = new Map<string, number>()
+history.scrollRestoration = "manual"
 // A native dialog's close event may arrive after navigation. Only clear
 // the permalink which actually opened this inspection.
 let dialogRoute: string | undefined
@@ -208,12 +214,54 @@ function inspect(input: string, linked = false) {
 }
 
 function openRoute() {
+  if (data && jump && !busy) {
+    const [_, name] = location.hash.split("/")
+    const target = data.contracts.some(c => c.name === name) &&
+      document.querySelector<HTMLFormElement>(`form[data-selector="${jump}"]`)
+    jump = undefined
+    if (target) {
+      target.scrollIntoView({ block: "center" })
+      target.focus({ preventScroll: true })
+    } else notice("Method unavailable in this deployment", true)
+  }
   if (data && pending && !busy) {
     const query = pending
     pending = undefined
     inspect(query, true)
   }
 }
+function navigate(destination: Destination) {
+  if (busy || !data) return
+  modal.close()
+  if ("action" in destination) {
+    $(`header [data-action="${destination.action}"]`).click()
+    return
+  }
+  const path = "query" in destination ? "search/" + destination.query : destination.route
+  if (location.hash !== "#" + path) {
+    location.hash = path
+    return
+  }
+  pending = routeQuery()
+  jump = selectorRoute()
+  if (!pending && !jump) { window.scrollTo(0, 0); $("main").focus() }
+  openRoute()
+}
+
+function launch() {
+  if (!data || busy || editor.drawing || modal.open || connection.blocked) return
+  show("Quick search", launcher)
+  quickSearch($(".launcher"), data, navigate)
+}
+
+document.addEventListener("keydown", event => {
+  if (event.key.toLowerCase() !== "k" || !((event.ctrlKey || event.metaKey) && !event.altKey) || event.isComposing) return
+  event.preventDefault()
+  if (event.repeat) return
+  if (modal.querySelector(".launcher")) modal.close()
+  else launch()
+})
+
 const switchAccount = (address: string) => run(selectWallet(address), useAddress)
 
 function pay(form: HTMLFormElement, max = false) {
@@ -278,6 +326,7 @@ document.addEventListener("click", event => {
     return
   }
   switch (d.action) {
+    case "quick": return launch()
     case "previous":
       trail.pop()
       return displayDetail()
@@ -361,12 +410,17 @@ window.addEventListener("hashchange", () => {
   toast.hidden = true
   if (modal.open) modal.close()
   pending = routeQuery()
+  jump = selectorRoute()
+  scroll.set(displayed, window.scrollY)
+  if (scroll.size > 100) scroll.delete(scroll.keys().next().value!)
+  displayed = location.hash
   if (data) {
     const focus = document.activeElement
     const active = focus?.matches("[data-tab]") ? '[data-tab][aria-pressed="true"]' :
       focus?.matches("[data-contract]") ? '[data-contract][aria-pressed="true"]' :
       focus?.matches("nav a, a.brand") ? "main" : undefined
     render()
+    if (!jump) window.scrollTo(0, scroll.get(displayed) ?? 0)
     if (active) document.querySelector<HTMLElement>(active)?.focus({ preventScroll: true })
   }
   openRoute()
@@ -374,7 +428,10 @@ window.addEventListener("hashchange", () => {
 modal.addEventListener("close", () => {
   if (modal.open) return
   modal.replaceChildren()
-  if (dialogRoute && routeQuery() === dialogRoute && !pending) history.replaceState(null, "", "#search")
+  if (dialogRoute && routeQuery() === dialogRoute && !pending) {
+    history.replaceState(null, "", "#search")
+    displayed = "#search"
+  }
   dialogRoute = undefined
   trail.length = 0
 })

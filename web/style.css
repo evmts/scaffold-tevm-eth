@@ -474,3 +474,36 @@ input::placeholder { color: var(--muted); opacity: 1 }
   .palette button { min-height: 26px }
   .user .tool { min-width: 34px }
 }
+
+.quick.plain { color: var(--muted); min-width: 34px; min-height: 38px; padding: 7px; gap: 6px }
+.quick.plain:hover { background: var(--subtle) }
+kbd { font-family: inherit; font-size: 12px; font-weight: 520; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); background: var(--card); box-shadow: 0 1px var(--line) }
+dialog:has(.launcher) { max-width: min(560px,94vw) }
+.launcher label { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; color: var(--muted) }
+.launcher label:focus-within { border-color: var(--violet); box-shadow: 0 0 0 3px var(--tint); color: var(--violet) }
+.launcher input { margin: 0; border: none; padding: 9px 0; color: var(--ink); outline: none; min-height: 48px }
+.launcher ul { list-style: none; margin: 14px -6px; padding: 0 6px; height: min(340px, 45dvh); overflow: auto; scrollbar-width: thin; overscroll-behavior: contain }
+.launcher li { display: flex; align-items: center; gap: 12px; color: var(--body); padding: 9px 12px; cursor: pointer; border-radius: 10px }
+.launcher li:hover { background: var(--subtle) }
+.launcher li[aria-selected=true] { background: var(--tint); color: var(--violet) }
+.launcher .symbol { display: grid; place-items: center; width: 34px; flex-shrink: 0; height: 34px; background: var(--subtle); border-radius: 9px }
+.launcher li[aria-selected=true] .symbol { background: var(--card) }
+.launcher strong { font-size: 14px; font-weight: 600; display: block; overflow-wrap: anywhere }
+.launcher small { display: block; font-size: 12px; color: var(--muted) }
+.launcher li > svg { margin-left: auto }
+.launcher footer { display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted) }
+.launcher footer kbd { margin: 0 3px }
+.launcher .missing { display: grid; place-items: center; align-content: center; text-align: center; padding-inline: 10%; height: min(340px, 45dvh); margin: 14px auto }
+.launcher .missing > svg { margin-bottom: 10px; color: var(--violet) }
+.launcher .missing p { margin: 5px 0 }
+.method:focus { outline: 2px solid var(--violet); outline-offset: 6px; border-radius: 6px }
+@media (max-width: 1120px) { .quick kbd { display: none } }
+@media (max-width: 1000px) { .user .network { display: none } }
+@media (max-width: 530px) {
+  .launcher footer span + span { display: none }
+  .launcher li { padding: 9px; gap: 9px }
+  .launcher input { font-size: 16px }
+  .user { gap: 3px }
+  .user .quick { min-height: 40px }
+}
+@media (max-width: 389px) { .account .mono { display: none } }

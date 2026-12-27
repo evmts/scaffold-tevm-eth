@@ -44,7 +44,7 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
   const actions = read ? `<button class="read" name="mode" value="read">${icon("run", 14)}Read</button>` :
     `<button name="mode" value="simulate">${icon("run", 14)}Simulate</button>
     <button class="primary" name="mode" value="write">${icon("send", 15)}Write</button>`
-  return `<form data-index="${index}" data-key="${esc(c.name + "/" + sig)}" class="method${fields.length ? "" : " simple"}">
+  return `<form data-selector="${esc(selector ?? "")}" tabindex="-1" aria-label="${esc(c.name + "." + sig)}" data-index="${index}" data-key="${esc(c.name + "/" + sig)}" class="method${fields.length ? "" : " simple"}">
     <div class="function-info">
       <div class="signature"><h3>${esc(fn.name)}<span>${esc(sig.slice(fn.name.length))}</span></h3>
         ${payable ? '<span class="payable">Payable</span>' : ""}

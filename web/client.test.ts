@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { artifacts } from "../src/generated.ts"
 import { checksum, decodeInput } from "./client.ts"
+import { choices } from "./commands.ts"
 import { methodIndex, signature } from "./signature.ts"
 import { units } from "../src/units.ts"
 import { convert } from "./wallet.ts"
@@ -91,4 +92,17 @@ test("ETH and wei round-trip exactly, and dust never looks empty", () => {
   expect(balance("1")).toBe("1 wei")
   for (const input of ["-1","1.1","1e6","hello"]) expect(() => convert(input, "wei")).toThrow()
   expect(() => convert("1.0000000000000000001", "ETH")).toThrow()
+})
+
+test("quick search recognizes typed selectors, complete hashes and exact addresses", () => {
+  const address = "0x1111111111111111111111111111111111111111" as const
+  const hash = "0x" + "ab".repeat(32) as `0x${string}`
+  const data = { contracts: [{ ...artifacts.PixelBoard, name: "PixelBoard" as const, address, hash }] }
+  expect(choices(data, "#0")[0].destination).toEqual({ query: "0" })
+  expect(choices(data, "  " + hash + " ")[0].destination).toEqual({ query: hash })
+  expect(choices(data, address)[0].destination).toEqual({ query: address })
+  expect(choices(data, "0x3807467F")[0].destination).toEqual({ route: "code/PixelBoard/write/0x3807467f" })
+  expect(choices(data, "board write paintbatch")[0].title).toContain("paintBatch")
+  expect(choices(data, "paint")[0].title).toBe("PixelBoard.paint(uint8,uint8,uint8)")
+  expect(choices(data, "<input>")).toEqual([])
 })

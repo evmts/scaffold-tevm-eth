@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search for contracts, methods, selectors, addresses, blocks and transactions from any page. Added keyboard navigation, selector URLs and per-route scroll restoration.
+
 - Switch text and background colors together so controls keep their contrast through theme changes.
 
 - Navigate colors from one tab stop, announce selected cells and preserve the active controls while mining. Expanded the mobile toolbar and added Chrome accessibility checks.

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert"
 import { Effect } from "effect"
 import { serve } from "../src/server.ts"
+import type { Deployment } from "../src/deploy.ts"
 import type { State } from "../src/studio.ts"
 import { LocalChain } from "../src/stack.ts"
 import { accessibility } from "./accessibility.ts"
@@ -259,7 +260,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await action("snapshot")
   await check("main", "Restore snapshot")
   const session = await (await fetch(new URL("/api/state", url))).json() as State
-  const guestbook = session.contracts.find(c => c.name === "Guestbook")!
+  const guestbook: Deployment = session.contracts.find(c => c.name === "Guestbook")!
   const index = guestbook.abi.findIndex(f => f.type === "function" && f.name === "sign")
   for (let i = 0; i < 13; ++i) {
     const response = await fetch(new URL("/api", url), {
@@ -292,6 +293,51 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await wait("document.querySelectorAll('.event').length === 1")
   await check(".details", "Hello ∆")
   console.log("PASS  stable transaction, block and log pages, then canonical history on rollback")
+  await wait("!document.body.hasAttribute('aria-busy')")
+  await key("k", "KeyK", 2)
+  await wait("document.activeElement.matches('.launcher input')")
+  await accessibility({ send, evaluate }, "quick search")
+  await capture("search", 1440)
+  await key("ArrowDown", "ArrowDown")
+  await wait("document.activeElement.getAttribute('aria-activedescendant') === 'match-1'")
+  await key("ArrowUp", "ArrowUp")
+  await wait("document.activeElement.getAttribute('aria-activedescendant') === 'match-0'")
+  const searchFor = async (input: string) => {
+    await evaluate(`(() => {
+      const field = document.querySelector(".launcher input")
+      field.value = ${JSON.stringify(input)}
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })()`)
+  }
+  await searchFor("No method <img>")
+  await check("dialog", "Nothing matched")
+  assert.equal(await evaluate("document.querySelectorAll('dialog img').length"), 0)
+  await searchFor("guestbook sign")
+  await check("[role=option]", "Guestbook.sign(string)")
+  await key("Enter", "Enter")
+  await wait("document.activeElement.matches('.method') && location.hash.startsWith('#code/Guestbook/write/0x')")
+  assert.equal(await evaluate("document.querySelector('[aria-label=note]').value"), "Hello ∆")
+  const methodURL = await evaluate<string>("location.hash")
+  assert.equal(methodURL, "#code/Guestbook/write/" + guestbook.selectors["sign(string)"])
+  await viewport(320, 780)
+  await action("quick")
+  await searchFor("paint")
+  await check("#matches [aria-selected=true]", "PixelBoard.paint(")
+  await capture("search", 320)
+  await accessibility({ send, evaluate }, "mobile quick search")
+  await fits()
+  await searchFor("#1")
+  await click("#matches li")
+  await check("dialog", "Block #1")
+  await action("close")
+  await wait("location.hash === '#search'")
+  await action("quick")
+  await searchFor(guestbook.selectors["sign(string)"])
+  await click("#matches li")
+  await wait("document.activeElement.matches('.method')")
+  assert.equal(await evaluate("location.hash"), methodURL)
+  await check(".block", height(4))
+  console.log("PASS  keyboard quick search, selector links, retained inputs and block lookup without submitting")
   await action("theme")
   await wait("document.documentElement.classList.contains('dark')")
   await accessibility({ send, evaluate }, "theme-switch")
