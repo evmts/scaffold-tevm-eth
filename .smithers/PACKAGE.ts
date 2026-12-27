@@ -25,7 +25,7 @@ const http = S.Bun.Test({
   files: ["./test/api.test.ts"], data: [...shared, ...server, ...tests]
 }).provide(install)
 const browser = S.Bun.Test({
-  files: ["./web/client.test.ts"], data: [...shared, ...client, ...server]
+  files: ["./web/client.test.ts", "./web/provider.test.ts"], data: [...shared, ...client, ...server]
 }).provide(install)
 const doctor = S.Shell.Test({
   bin: S.PackageManager.bin, args: ["run", "doctor", "--json"],
