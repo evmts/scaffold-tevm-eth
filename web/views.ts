@@ -13,7 +13,7 @@ export const balance = (wei: string) => {
   const decimals = String(amount % 10n ** 18n).padStart(18, "0").slice(0, 4).replace(/0+$/, "")
   return (amount / 10n ** 18n).toLocaleString("en-US") + (decimals ? "." + decimals : "") + " ETH"
 }
-export const copy = (address: string) => `<button class="plain mono copy" data-copy="${esc(address)}" title="Copy ${esc(address)}">${short(esc(address))} ${icon("copy", 14)}</button>`
+export const copy = (address: string) => `<button class="plain mono copy" data-copy="${esc(address)}" aria-label="Copy ${esc(address)}" title="Copy ${esc(address)}">${short(esc(address))} ${icon("copy", 14)}</button>`
 export const tool = (name: Icon, label: string, action: string) =>
   `<button class="plain tool" data-action="${action}" title="${label}" aria-label="${label}">${icon(name)}</button>`
 
@@ -24,6 +24,7 @@ const colors = [
   ["Pink", "ED5BB4"], ["Red", "FF5B65"], ["Slate", "9199B4"], ["Black", "171824"]
 ]
 export const color = (i: number) => "#" + colors[i][1]
+export const colorName = (i: number) => colors[i][0]
 const palette = [13,10,9,8,7,6,5,3,12,11,2,0,1,14,4,15]
 
 const avatarPalettes = [
@@ -46,7 +47,7 @@ export const navigation = (page: string, user: string, dark: boolean) => {
   const tabs = [["play", "Playground"], ["code", "Debug contracts"], ["search", "Explorer"]] as const
   return `<div class="bar">
     <a href="#play" class="brand">${logo}<span>Scaffold <b>TEVM</b></span></a>
-    <nav>${tabs.map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
+    <nav aria-label="Workspace">${tabs.map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
     <div class="row user">
       <button class="plain network" data-action="network"><i class="dot"></i>ZEVM Local ${icon("down", 14)}</button>
       <button data-action="wallet" class="account" aria-label="Local wallet for ${esc(short(user))}">${avatar(user)}<span class="mono">${short(user)}</span>${icon("down", 14)}</button>
@@ -84,10 +85,11 @@ export function playground(s: Session, account: string, x: number, y: number, se
     <div class="workspace">
       <section class="card board">
         <div class="section-title"><div class="row"><h2>PixelBoard</h2>${copy(contract.address)}</div>
-        <div class="row tools">${tool("undo", "Undo stroke", "undo")}${tool("redo", "Redo stroke", "redo")}<i></i>${tool("sample", "Pick a color", "sample")}${tool("erase", "Erase to mist", "erase")}<i></i>${tool("grid", "Toggle grid", "grid")}${tool("expand", "Enlarge board", "expand")}</div></div>
-        <canvas width="1400" height="800" aria-label="PixelBoard. Drag to draw, or move with arrow keys and press Space to paint. Press Z to undo." tabindex="0"></canvas>
+        <div class="row tools" role="group" aria-label="Drawing tools">${tool("undo", "Undo stroke", "undo")}${tool("redo", "Redo stroke", "redo")}<i></i>${tool("sample", "Pick a color", "sample")}${tool("erase", "Erase to mist", "erase")}<i></i>${tool("grid", "Toggle grid", "grid")}${tool("expand", "Enlarge board", "expand")}</div></div>
+        <div id="cell-description" class="sr-only" role="status" aria-atomic="true"></div>
+        <canvas aria-describedby="cell-description" width="1400" height="800" aria-label="PixelBoard. Drag to draw, or move with arrow keys and press Space to paint. Press Z to undo, Shift Z to redo, or Alt Space to sample." tabindex="0"></canvas>
         <div class="board-info"><span id="draft" hidden><strong aria-live="polite"></strong><button class="plain link" data-action="clear">Clear</button></span><span id="position">${icon("cross", 15)}<span id="cursor">${s.width} × ${s.height} pixels</span></span>
-        <span><i class="dot"></i>Onchain <b>·</b> ${s.edits} edit${s.edits === 1 ? "" : "s"}</span></div>
+        <span id="onchain"><i class="dot"></i>Onchain <b>·</b> ${s.edits} edit${s.edits === 1 ? "" : "s"}</span></div>
       </section>
       <section class="card panel">
         <h2>${icon("brush", 21)} Paint a pixel</h2>
@@ -95,7 +97,8 @@ export function playground(s: Session, account: string, x: number, y: number, se
         <div class="field-head">Coordinates</div>
         <div class="coords">${["x", "y"].map((key, i) => `<label>${key.toUpperCase()}<input type="number" id="${key}" min="0" max="${(i ? s.height : s.width)-1}" value="${i ? y : x}" required></label>`).join("")}</div>
         <div class="field-head">Color <span class="mono" id="hex">${color(selected)}</span></div>
-        <div class="palette">${palette.map(i => `<button style="--swatch:${color(i)};color:${[3,4,5,7,12,13,14,15].includes(i) ? "white" : "#29194c"}" title="${colors[i][0]}" aria-label="${colors[i][0]}" aria-pressed="${selected === i}" data-color="${i}">${icon("check", 22)}</button>`).join("")}</div>
+        <div class="palette" role="group" aria-label="Paint color" aria-describedby="palette-help">${palette.map(i => `<button style="--swatch:${color(i)};color:${[3,4,5,15].includes(i) ? "white" : "#29194c"}" tabindex="${selected === i ? 0 : -1}" title="${colors[i][0]}" aria-label="${colors[i][0]}" aria-pressed="${selected === i}" data-color="${i}">${icon("check", 22)}</button>`).join("")}</div>
+        <span class="sr-only" id="palette-help">Use arrow keys to select a color. Home and End move to the first and last swatches.</span>
         <div class="panel-bottom">
           <div class="funds"><button class="plain" data-action="wallet">${icon("wallet",16)}${funds ? balance(funds.balance) : "Local alias"}</button>
           <button class="plain link" data-action="fund">${icon("drop",15)}Faucet</button></div>

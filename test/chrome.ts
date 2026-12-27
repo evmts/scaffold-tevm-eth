@@ -90,7 +90,9 @@ export const chrome = Effect.gen(function* () {
       await Bun.sleep(50)
     }
     throw Error("Chrome stopped before opening a tab")
-  }).pipe(Effect.timeout("30 seconds"))
+  // Launching the browser on a busy developer machine can take longer
+  // than a page load. Keep this deadline separate from interaction timeouts.
+  }).pipe(Effect.timeout("75 seconds"))
   const socket = yield* Effect.acquireRelease(
     Effect.sync(() => new WebSocket(url)), socket => Effect.sync(() => socket.close())
   )

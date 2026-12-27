@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { serve } from "../src/server.ts"
 import type { State } from "../src/studio.ts"
 import { LocalChain } from "../src/stack.ts"
+import { accessibility } from "./accessibility.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 
 async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL,
@@ -16,7 +17,10 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   const check = (s: string, text: string) =>
     wait(`${selector(s)}?.innerText.includes(${JSON.stringify(text)})`)
   const key = async (key: string, code: string, modifiers = 0) => {
-    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { key, code, type, modifiers })
+    const windowsVirtualKeyCode = key === "Enter" ? 13 : key === "Escape" ? 27 : key === "Tab" ? 9 : undefined
+    for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", {
+      key, code, type, modifiers, windowsVirtualKeyCode, text: key === "Enter" && type === "keyDown" ? "\r" : undefined
+    })
   }
   const capture = async (page: string, width: number) => {
     if (!process.env.SCREENSHOTS) return
@@ -28,6 +32,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
       await viewport(width, 920)
       const [actual, available] = await evaluate<number[]>("[document.documentElement.scrollWidth,document.documentElement.clientWidth]")
       assert.equal(actual, available, `Horizontal page overflow on ${page} at ${width}px`)
+      if (width === 320 || width === 1440) await accessibility({ send, evaluate }, page + "-" + width)
       await capture(page, width)
     }
   }
@@ -64,9 +69,25 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   assert.equal((await script.arrayBuffer()).byteLength, resources[0].bytes)
   assert.equal((await fetch(new URL("chunk-00000000.js", url))).status, 404)
   await layout("playground")
+  await evaluate("document.querySelector('.skip').focus()")
+  await key("Enter", "Enter")
+  await wait("document.activeElement === document.querySelector('main')")
+  await evaluate("document.querySelector('.palette [aria-pressed=true]').focus()")
+  await key("Home", "Home")
+  await wait("document.activeElement.title === 'Red'")
+  await key("ArrowDown", "ArrowDown")
+  await wait("document.activeElement.title === 'Pink'")
+  await key("ArrowUp", "ArrowUp")
+  await key("ArrowRight", "ArrowRight")
+  await wait("document.activeElement.title === 'Orange'")
   await action("snapshot")
   await check("main", "Restore snapshot")
+  assert.equal(await evaluate("document.activeElement.title"), "Orange")
+  assert.equal(await evaluate(`document.querySelectorAll('.palette [tabindex="0"]').length`), 1)
+  await key("Tab", "Tab")
+  await wait("document.activeElement.dataset.action === 'wallet'")
   await click('[data-color="7"]')
+  await evaluate("window.scrollTo(0,0)")
   const r = await evaluate<{ x: number, y: number, width: number, height: number }>("document.querySelector('canvas').getBoundingClientRect().toJSON()")
   const point = (type: string, column: number) => send("Input.dispatchMouseEvent", {
     type, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1,
@@ -84,6 +105,8 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await key("ArrowRight", "ArrowRight")
   await key(" ", "Space")
   await check("#draft", "6 pixels")
+  await wait("document.querySelector('#cell-description').textContent.includes('Column 5, row 0')")
+  await wait("document.querySelector('#cell-description').textContent.includes('Draft Teal')")
   await viewport(320, 840)
   assert.ok(await evaluate("document.querySelector('.send').scrollWidth <= document.querySelector('.send').clientWidth"))
   await viewport(1440, 920)
@@ -99,6 +122,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check("dialog", "Estimated fee")
   await capture("simulation", 1440)
   await viewport(320, 800)
+  await accessibility({ send, evaluate }, "simulation")
   await capture("simulation", 320)
   await fits()
   await click('dialog [data-preview="Changes"]')
@@ -122,6 +146,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check(".block", height(1))
   await click(".tx")
   await check("dialog", "PixelBoard.paintBatch")
+  await accessibility({ send, evaluate }, "receipt")
   await check("dialog", "Decoded input")
   await check("dialog", "cells")
   await check("dialog", "colors")
@@ -280,6 +305,13 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
       input.dispatchEvent(new Event("input", { bubbles: true }))
     })()`)
   }
+  await accessibility({ send, evaluate }, "playground-dark")
+  await wait("!document.body.hasAttribute('aria-busy')")
+  await evaluate("document.querySelector('header .account').focus()")
+  await key("Enter", "Enter")
+  await check("dialog", "Funded accounts")
+  await key("Escape", "Escape")
+  await wait("!document.querySelector('dialog').open && document.activeElement.matches('header .account')")
   await action("wallet")
   await check("dialog", "Funded accounts")
   await fill("#alias input", "0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
@@ -294,6 +326,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check(".funds", "1 ETH")
   await action("wallet")
   await fits()
+  await accessibility({ send, evaluate }, "wallet")
   await capture("wallet", 320)
   await action("transfer")
   await fill("#transfer input[name=to]", session.accounts[4].address)
@@ -311,6 +344,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await click("#transfer [type=submit]")
   await check(".quote", "Total up to 1 ETH")
   await fits()
+  await accessibility({ send, evaluate }, "transfer")
   await capture("transfer", 320)
   await click("#transfer [type=submit]")
   await check("#toast", "Sent local ETH")

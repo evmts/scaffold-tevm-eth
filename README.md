@@ -24,7 +24,9 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on
 
 Pick a swatch, then drag across the board. Each stroke adds to a local draft. Repainting a cell replaces its previous color. Use the eyedropper or Alt-click to sample a color, and use the eraser to paint the background. **Clear** is undoable. The board remembers up to 100 strokes until you confirm the transaction or reload the page.
 
-With the board focused, move with the arrow keys, paint with Space or Enter, undo with Z, and redo with Shift-Z. Simulate as often as you like. A single cell calls `paint`. Multiple cells call `paintBatch`, which emits an event per cell and reverts the whole batch on error. If the draft is empty, **Paint pixel** uses the current X, Y and color.
+With the board focused, move with the arrow keys, paint with Space or Enter, sample with Alt-Space, undo with Z, and redo with Shift-Z. The screen reader status includes the coordinates, original color, draft and brush. Tab to the palette once, then use arrow keys to change colors. Home and End jump to the first and last colors.
+
+Simulate as often as you like. A single cell calls `paint`. Multiple cells call `paintBatch`, which emits an event per cell and reverts the whole batch on error. If the draft is empty, **Paint pixel** uses the current X, Y and color.
 
 If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefile support, install with `bun install --frozen-lockfile --backend=hardlink`. If ZEVM reports a missing native binding, install on the target architecture with optional packages enabled.
 
@@ -167,7 +169,7 @@ The app's separate `/api` route permits local mutations. Browser commands send t
 | `bun run test:dev` | Exercise compilation, hot reload and recovery in an isolated copy with solc 0.8.30 |
 | `bun run test:browser` | Run a fresh ZEVM node and drive Chrome at five screen widths |
 
-The browser checks use an isolated temporary profile. They measure the initial layout shift and JavaScript payload. The server sends precompressed assets to gzip clients and loads the browser Voltaire codecs only for address validation or calldata decoding. Run `bun run build` for the raw and compressed sizes of each output. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width or `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.
+The browser checks use an isolated temporary profile. They measure the initial layout shift and JavaScript payload. They also inspect Chrome's accessibility tree for unnamed controls, check rendered target sizes and solid text contrast, and exercise keyboard focus through live updates. These checks cover the tested views and interactions. They do not establish accessibility conformance. The server sends precompressed assets to gzip clients and loads the browser Voltaire codecs only for address validation or calldata decoding. Run `bun run build` for the raw and compressed sizes of each output. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width or `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.
 
 This is the initial version. There is no earlier state format to migrate. For future upgrades, save local work, stop the server, update the checkout, reinstall with the frozen lockfile, and run verification plus the first-run steps. Revert to the previous revision and its lockfile to recover the previous code. Chain state and snapshots expire on restart. Theme and selected address persist in browser storage. Stop with Ctrl-C, clear site data to forget those preferences, and remove generated `dist` and `node_modules` directories for a clean reinstall.
 

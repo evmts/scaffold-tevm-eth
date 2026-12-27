@@ -61,17 +61,41 @@ function network() {
 function render(update = false) {
   const { page, name, tab } = route(location.hash, data)
   const main = $("main")
+  document.title = (page === "code" ? name + " · " + tab : page === "search" ? "Explorer" : "Playground") + " · Scaffold TEVM"
   // Live changes must not replace the form node under the user's cursor.
   if (update && main.querySelector(".heading")) {
-    if (page === "code" && main.querySelector(".debug") && tab !== "Events") {
-      $(".heading").outerHTML = heading(data, "Debug contracts")
-      return
-    }
-    if (page === "search" && main.querySelector("#lookup")) {
-      const fresh = document.createElement("template")
+    const fresh = document.createElement("template")
+    if (page === "play" && main.querySelector(".board")) {
+      fresh.innerHTML = editor.view(data, from)
+      editor.update()
+    } else if (page === "code" && main.querySelector(".debug")) {
+      fresh.innerHTML = tab === "Events" ? debug(data, name, tab, pages) : heading(data, "Debug contracts")
+    } else if (page === "search" && main.querySelector("#lookup")) {
       fresh.innerHTML = explorer(data, pages)
-      const previous = main.querySelectorAll(".heading, .history")
-      fresh.content.querySelectorAll(".heading, .history").forEach((node, i) => previous[i].replaceWith(node))
+    }
+    if (fresh.content.childElementCount) {
+      for (const selector of [".block", ".actions [data-action=snapshot]", "#onchain", ".funds [data-action=wallet]"]) {
+        const next = fresh.content.querySelector<HTMLElement>(selector)
+        const current = main.querySelector<HTMLElement>(selector)
+        if (!next || !current) continue
+        if (selector === ".block") current.dataset.query = next.dataset.query
+        if (current.innerHTML !== next.innerHTML) current.replaceChildren(...next.childNodes)
+      }
+      const previous = main.querySelectorAll(".history, .details")
+      fresh.content.querySelectorAll(".history, .details").forEach((node, i) => {
+        const old = previous[i]
+        if (old.isEqualNode(node)) return
+        const selected = document.activeElement
+        const focused = selected instanceof HTMLButtonElement && old.contains(selected) ? selected : null
+        const left = old.querySelector(".table-scroll")?.scrollLeft
+        old.replaceWith(node)
+        if (left) node.querySelector(".table-scroll")?.scrollTo(left, 0)
+        if (focused) {
+          const target = [...node.querySelectorAll("button")].find(b =>
+            b.className === focused.className && JSON.stringify(b.dataset) === JSON.stringify(focused.dataset))
+          target?.focus({ preventScroll: true })
+        }
+      })
       return
     }
   }
@@ -337,7 +361,14 @@ window.addEventListener("hashchange", () => {
   toast.hidden = true
   if (modal.open) modal.close()
   pending = routeQuery()
-  if (data) render()
+  if (data) {
+    const focus = document.activeElement
+    const active = focus?.matches("[data-tab]") ? '[data-tab][aria-pressed="true"]' :
+      focus?.matches("[data-contract]") ? '[data-contract][aria-pressed="true"]' :
+      focus?.matches("nav a, a.brand") ? "main" : undefined
+    render()
+    if (active) document.querySelector<HTMLElement>(active)?.focus({ preventScroll: true })
+  }
   openRoute()
 })
 modal.addEventListener("close", () => {

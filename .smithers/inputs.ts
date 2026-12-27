@@ -25,6 +25,7 @@ export const src = [
   "src/units.ts"
 ] as const
 export const test = [
+  "test/accessibility.ts",
   "test/api.test.ts",
   "test/chrome.ts",
   "test/flows.ts",

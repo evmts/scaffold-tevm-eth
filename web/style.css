@@ -64,7 +64,7 @@ nav a[aria-current] { border-color: var(--violet); font-weight: 600 }
 main { max-width: 1168px; margin: 0 auto; padding: 39px 30px 72px }
 .heading { margin-bottom: 25px }
 .heading > .row:first-child { gap: 18px }
-.heading .block { font-size: 13px; color: var(--muted); gap: 6px; padding: 4px 0 3px 17px; border-left: 1px solid var(--line); border-radius: 0; font-weight: 475 }
+.heading .block { min-height: 28px; font-size: 13px; color: var(--muted); gap: 6px; padding: 4px 0 3px 17px; border-left: 1px solid var(--line); border-radius: 0; font-weight: 475 }
 .actions { gap: 10px }
 .actions .tool { background: var(--card); border: 1px solid var(--line); height: 39px; width: 40px; color: var(--body); border-radius: 10px; box-shadow: var(--shade) }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shade); min-width: 0 }
@@ -446,4 +446,31 @@ main:focus { outline: none }
   .preview .facts { grid-template-columns: 98px minmax(0, 1fr) }
   .preview .tabs { gap: 5px }
   .preview .tabs button.plain { font-size: 11px }
+}
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; white-space: nowrap; clip-path: inset(50%); border: 0 }
+:focus-visible { outline-color: var(--violet) }
+.palette button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px }
+button.plain:is(.copy, .link, .selector), .funds button, .pager button.plain, .history a, .user .network { min-height: 26px }
+.inspection .party button, .inspection .tabs button, .actions button, .history td button { min-width: 26px; min-height: 26px }
+input::placeholder { color: var(--muted); opacity: 1 }
+@media (max-width: 760px) {
+  .actions button, .actions .tool, .tabs button.plain, .user .tool, .user .account { min-height: 40px }
+  .funds button, button.plain:is(.link, .selector), .pager button.plain, .history a { min-height: 34px }
+  .history td button.plain { min-height: 32px; min-width: 27px }
+  .amount input, .coords input, input, select { font-size: 16px }
+}
+@media (max-width: 545px) {
+  .board .section-title { flex-direction: column; align-items: stretch; gap: 6px }
+  .board .section-title > .row:first-child { justify-content: space-between }
+  .board .section-title .copy { font-size: 12px; gap: 6px; padding: 5px 8px }
+  .board .tools { justify-content: space-between; gap: 0 }
+  .board .tools .tool { width: 15%; height: 38px }
+  .board .tools i { display: block; margin: 0 }
+  .board .tools .tool svg { width: 17px }
+  .board { padding-top: 14px }
+  .actions button { padding-inline: 9px }
+  .board-info { min-height: 28px }
+  .palette button { min-height: 26px }
+  .user .tool { min-width: 34px }
 }

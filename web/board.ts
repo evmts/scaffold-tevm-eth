@@ -1,5 +1,5 @@
 import { Editor } from "./editor.ts"
-import { color, draw, playground } from "./views.ts"
+import { color, colorName, draw, playground } from "./views.ts"
 import type { Session } from "./client.ts"
 
 export class Board {
@@ -33,8 +33,18 @@ export class Board {
     draw(canvas, this.data, this.x, this.y, this.grid, this.editor.cells)
   }
 
+  private describe() {
+    const index = this.y * this.data.width + this.x
+    const draft = this.editor.cells.get(index)
+    const staged = draft === undefined ? "" : " Draft " + colorName(draft) + "."
+    const text = `Column ${this.x}, row ${this.y}. Onchain ${colorName(this.data.pixels[index])}.${staged} Brush ${colorName(this.selected)}.`
+    const status = this.element("#cell-description")
+    if (status.textContent !== text) status.textContent = text
+  }
+
   private repaint() {
     this.preview(this.canvas)
+    if (!this.drawing) this.describe()
     const count = this.editor.cells.size
     this.element("#position").hidden = count > 0
     this.element("#draft").hidden = !count
@@ -60,8 +70,11 @@ export class Board {
   private choose(value: number) {
     this.sample = false
     this.selected = value
-    this.root.querySelectorAll<HTMLButtonElement>("[data-color]").forEach(el =>
-      el.setAttribute("aria-pressed", String(value === Number(el.dataset.color))))
+    this.root.querySelectorAll<HTMLButtonElement>("[data-color]").forEach(el => {
+      const current = value === Number(el.dataset.color)
+      el.setAttribute("aria-pressed", String(current))
+      el.tabIndex = current ? 0 : -1
+    })
     this.element("#hex").textContent = color(value)
   }
 
@@ -91,6 +104,11 @@ export class Board {
 
   detach() {
     this.editor.finish()
+  }
+
+  update() {
+    this.preview(this.canvas)
+    this.describe()
   }
 
   attach(root: HTMLElement, locked: () => boolean) {
@@ -154,6 +172,25 @@ export class Board {
       } else return
       e.preventDefault()
       this.repaint()
+    }
+    const palette = this.element(".palette")
+    const swatches = Array.from(palette.querySelectorAll<HTMLButtonElement>("[data-color]"))
+    palette.onkeydown = e => {
+      if (locked() || this.drawing || e.altKey || e.metaKey || e.ctrlKey) return
+      const i = swatches.indexOf(e.target as HTMLButtonElement)
+      if (i < 0) return
+      const end = swatches.length - 1
+      const column = getComputedStyle(palette).gridTemplateColumns.split(" ").length
+      const next = new Map([
+        ["ArrowRight", i + 1], ["ArrowLeft", i - 1], ["ArrowUp", i - column],
+        ["ArrowDown", i + column], ["Home", 0], ["End", end]
+      ]).get(e.key)
+      if (next === undefined) return
+      e.preventDefault()
+      const chosen = swatches[(next + swatches.length) % swatches.length]
+      this.choose(Number(chosen.dataset.color))
+      this.repaint()
+      chosen.focus()
     }
     for (const key of ["x","y"]) {
       const input = this.element<HTMLInputElement>("#" + key)
