@@ -1,8 +1,9 @@
 import {
-  AbiCodec, getBalance, getBlockByNumber, getBlockNumber, getCode, getTransactionByHash,
+  AbiCodec, getBalance, getBlockByHash, getBlockByNumber, getBlockNumber, getCode, getTransactionByHash,
   getTransactionCount, getTransactionReceipt, type Address, type Hex, type LogObject
 } from "@tevm/effect"
 import { Effect } from "effect"
+import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import type { Deployment } from "./deploy.ts"
 import { account, invalid, validate, type Command } from "./inputs.ts"
 
@@ -153,16 +154,26 @@ export type HistoryResult = Effect.Success<ReturnType<ReturnType<typeof makeHist
 
 export const inspect = (query: string, contracts: readonly Deployment[]) => Effect.gen(function* () {
   if (/^0x[0-9a-f]{64}$/i.test(query)) {
-    const hash = query as Hex
-    return { ...yield* transaction(hash, contracts), transaction: yield* getTransactionByHash(hash) }
+    const hash = query.toLowerCase() as Hex
+    const tx = yield* getTransactionByHash(hash)
+    if (tx) return { ...yield* transaction(hash, contracts), transaction: tx }
+    const block = yield* getBlockByHash(hash, true)
+    if (!block) return yield* Effect.fail(invalid("Transaction or block not found"))
+    return block
   }
-  if (/^\d{1,15}$/.test(query)) {
-    const block = yield* getBlockByNumber(BigInt(query), true)
+  if (/^#?\d{1,15}$/.test(query)) {
+    const block = yield* getBlockByNumber(BigInt(query.replace(/^#/, "")), true)
     if (!block) return yield* Effect.fail(invalid("Block not found"))
     return block
   }
+  if (!/^0x[0-9a-fA-F]{40}$/.test(query)) {
+    return yield* Effect.fail(invalid("Enter a block number, 20-byte address or 32-byte hash"))
+  }
   const address: Address = yield* validate(() => account(query))
-  return { address, balanceWei: yield* getBalance(address), nonce: yield* getTransactionCount(address), code: yield* getCode(address) }
+  return {
+    address, checksum: VoltaireAddress.toChecksummed(VoltaireAddress.from(address)),
+    balanceWei: yield* getBalance(address), nonce: yield* getTransactionCount(address), code: yield* getCode(address)
+  }
 })
 
 export type Inspection = Effect.Success<ReturnType<typeof inspect>>

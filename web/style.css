@@ -188,8 +188,14 @@ aside button > svg:last-child { opacity: .6 }
 .details article { padding-block: 18px }
 .details article pre { margin-top: 8px }
 .empty { padding: 20px }
-#lookup { display: flex }
+#lookup > .row { display: flex }
+#lookup input[aria-invalid] { border-color: var(--bad); outline-color: var(--bad) }
+#lookup-message:not(:empty) { display: block; margin-top: 8px; color: var(--bad); font-size: 14px; overflow-wrap: anywhere }
 #lookup button { min-height: 44px }
+@media (max-width: 445px) {
+  #lookup button { min-width: 44px; padding: 8px }
+  #lookup button span { display: none }
+}
 @media (max-width: 1050px) {
   .bar { padding: 0 24px }
   nav { gap: 17px }

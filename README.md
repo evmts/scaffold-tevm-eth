@@ -183,7 +183,7 @@ const paint = Effect.gen(function* () {
 })
 ```
 
-An overloaded method needs its full canonical signature, as in `board.write("paint(uint8,uint8,uint8)", args)`. A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer pages through transactions and blocks independently. Empty blocks never push transactions off the first page. The Events tab follows logs from the emitting contract. New activity keeps older pages in place. Restoring a snapshot drops the discarded branch and returns to the first page. Other tabs close open explorer details when they detect the restore. You can also look up a block or transaction directly by number or hash. Address searches show balance, nonce and bytecode size. Open a receipt to check gas, fee, decoded input and emitted events. Jump to a related block or account and use the back arrow to return. Copy a direct explorer link or choose **Raw JSON** to see the complete payload. Links refer to the current in-memory chain.
+An overloaded method needs its full canonical signature, as in `board.write("paint(uint8,uint8,uint8)", args)`. A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer pages through transactions and blocks independently. Empty blocks never push transactions off the first page. The Events tab follows logs from the emitting contract. New activity keeps older pages in place. Restoring a snapshot drops the discarded branch and returns to the first page. Other tabs close open explorer details when they detect the restore. Look up a block by number, `#1` or hash. A transaction hash opens its receipt. Search by a deployed contract name or address to see its EIP-55 checksum, balance, nonce and bytecode size. Open a receipt to check gas, fee, decoded input and emitted events. Jump to a related block or account and use the back arrow to return. Copy a direct explorer link or choose **Raw JSON** to see the complete payload. Links refer to the current in-memory chain.
 
 ### Find an older transaction
 
@@ -199,11 +199,12 @@ Chain ID 900 runs in memory. **ZEVM Local** exposes mining, time travel and one 
 
 Open the local wallet for an exact ETH balance. The transfer form switches between ETH and wei without floating point. Enter a recipient, then select **Max** to reserve the network fee for an account transfer. For contracts, enter an explicit amount. Review the recipient, gas limit, gas price and total before sending. Editing either field clears the quote. A fee above the reviewed cap requires a fresh quote. Browser storage holds only your theme and selected address. The app still works if storage is blocked.
 
-The read-only JSON-RPC endpoint accepts single requests for common Ethereum queries. For example, this returns chain ID `0x384`.
+The read-only JSON-RPC 2.0 endpoint accepts single requests or batches of up to 64. A batch shares one view of the chain, so another tab cannot mine between reads. Use positional parameters and string or integer request IDs. A call without an ID is a notification, and a request containing only notifications returns HTTP 204. The [method list](src/rpc.ts) includes fee history, calls, estimates, accounts, blocks, logs and receipts. This example returns chain ID `0x384` and the current block number.
 
 ```sh
 curl -s http://127.0.0.1:5173/rpc -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}'
+  -d '[{"jsonrpc":"2.0","id":"chain","method":"eth_chainId","params":[]},
+       {"jsonrpc":"2.0","id":"height","method":"eth_blockNumber","params":[]}]'
 ```
 
 The app's separate `/api` route permits local mutations. Browser commands send the session from `/api/state` in a quoted `If-Match` header. The server rejects requests from stale tabs with HTTP 412 and browser commands missing that header with 428. A command-line client without an Origin may omit the header. Keep this loopback service private. Any local process with access can change the dev chain. Never enter a private key. This starter does not publish contracts or sign transactions on public networks.

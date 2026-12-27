@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Search by deployed contract name, block hash or number. Show the full checksummed address and keep invalid input editable. Batch read-only JSON-RPC requests against one chain state.
+
 - Check the native runtime and isolated workspace installations with `bun run doctor`. Added a Smithers CI target and a GitHub summary of contract signatures, creation bytecode and initial asset sizes.
 
 - Add a typed native Effect client and a runnable one-wei script. New Smithers contract tests use ABI-derived methods and values.

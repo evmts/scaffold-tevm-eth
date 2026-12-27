@@ -23,6 +23,7 @@ export const src = [
   "src/history.ts",
   "src/inputs.ts",
   "src/report.ts",
+  "src/rpc.ts",
   "src/server.ts",
   "src/signature.ts",
   "src/simulation.ts",

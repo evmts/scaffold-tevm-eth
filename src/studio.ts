@@ -10,6 +10,7 @@ import { deploy, type Deployment } from "./deploy.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
 import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
+import { readRpc } from "./rpc.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
 
@@ -163,7 +164,8 @@ export const makeStudio = Effect.gen(function* () {
     if (cmd._tag === "Quote" || cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
     return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
-  return { state: stateFor(), stateFor, run, revision: Ref.get(revision), accounts, contracts }
+  const rpc = (body: unknown) => lock.withPermits(1)(readRpc(body))
+  return { state: stateFor(), stateFor, run, revision: Ref.get(revision), accounts, contracts, rpc }
 })
 
 export type Studio = Effect.Success<typeof makeStudio>

@@ -40,7 +40,7 @@ export function choices(data: Pick<Session, "contracts">, input: string): Choice
   const match = /^#?(\d{1,15})$/.exec(query)?.[1]
   if (match || /^0x[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(query)) {
     const id = match ?? input.trim()
-    const title = match ? "Block #" + match : query.length === 42 ? "Address" : "Transaction"
+    const title = match ? "Block #" + match : query.length === 42 ? "Address" : "Transaction or block"
     return [{ title, caption: match ? "Explorer" : short(id), glyph: "search", destination: { query: id } }]
   }
   const tokens = query.split(/\s+/)

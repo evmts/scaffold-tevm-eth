@@ -172,12 +172,20 @@ export function explorer(s: Session, pages: Pages) {
   const transactions = pages.transactions(s)
   const blocks = pages.blocks(s)
   return `${heading(s,"Explorer")}
-    <form id="lookup" class="row"><input name="query" aria-label="Block, address or transaction" placeholder="Block number, address or transaction hash" required><button class="primary">${icon("search")}Search</button></form>
+    <form id="lookup">
+      <div class="row"><input name="query" aria-label="Contract name, block, address or transaction hash"
+        list="deployments" autocomplete="off" spellcheck="false" aria-describedby="lookup-message"
+        placeholder="Address, name, hash or #" required>
+        <button class="primary" aria-label="Search">${icon("search")}<span>Search</span></button></div>
+      <datalist id="deployments">${s.contracts.map(c =>
+        `<option value="${esc(c.name)}">${short(c.address)}</option>`).join("")}</datalist>
+      <output id="lookup-message" aria-live="polite"></output>
+    </form>
     ${activity(transactions.items, false, pager("transactions", transactions, transactions.total),
       transactionFilters(s, pages, transactions.total), pages.error || pages.pending ? "" : "No matching transactions.")}
     <section class="card history blocks"><div class="section-title"><h2>${icon("layers")}Blocks</h2></div>
     <div class="table-scroll"><table><thead><tr><th>Block</th><th>Hash</th><th>Time</th><th>Gas used</th><th>Transactions</th></tr></thead>
     <tbody>${blocks.items.map(b => `<tr><td><button class="plain link" data-query="${b.height}">#${b.height}</button></td>
-    <td class="mono">${short(b.hash)}</td><td>${utc(b.timestamp)}</td>
+    <td><button class="plain mono" title="Inspect block by hash" data-query="${b.hash}">${short(b.hash)}</button></td><td>${utc(b.timestamp)}</td>
     <td>${b.gas.toLocaleString("en-US")}</td><td>${b.transactionCount}</td></tr>`).join("")}</tbody></table></div>${pager("blocks", blocks, s.blocks[0].height + 1)}</section>`
 }

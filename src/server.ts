@@ -1,5 +1,5 @@
 import { watch } from "node:fs"
-import { Transport } from "@tevm/effect"
+import { parseError } from "./rpc.ts"
 import { Cause, Effect, Semaphore } from "effect"
 import { LocalChain } from "./stack.ts"
 import { makeStudio } from "./studio.ts"
@@ -17,17 +17,10 @@ const acceptsGzip = (request: Request) => (request.headers.get("accept-encoding"
   .some(token => /^gzip(?:\s*;\s*q=[01](?:\.\d+)?)?$/i.test(token.trim()) &&
     !/q=0(?:\.0+)?\s*$/i.test(token))
 
-const readMethods = new Set([
-  "eth_chainId", "eth_blockNumber", "eth_getBalance", "eth_getCode", "eth_getStorageAt",
-  "eth_getBlockByNumber", "eth_getBlockByHash", "eth_getTransactionByHash", "eth_getTransactionReceipt",
-  "eth_getTransactionCount", "eth_getLogs", "eth_call", "eth_estimateGas", "eth_gasPrice"
-])
-
 export type BuildIssue = { source: "Solidity" | "Browser", message: string }
 
 export const application = Effect.gen(function* () {
   const studio = yield* makeStudio
-  const transport = yield* Transport
   const context = yield* Effect.context<Effect.Services<typeof studio.state>>()
   let session = crypto.randomUUID()
   const problems = new Map<BuildIssue["source"], string>()
@@ -71,6 +64,15 @@ export const application = Effect.gen(function* () {
     })
     if (req.method !== "POST") return new Response("Not found", { status: 404 })
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return new Response(null, { status: 415 })
+    if (url.pathname === "/rpc") {
+      return yield* Effect.tryPromise(() => req.json()).pipe(
+        Effect.flatMap(studio.rpc),
+        Effect.match({
+          onFailure: () => json(parseError),
+          onSuccess: reply => reply === undefined ? new Response(null, { status: 204 }) : json(reply)
+        })
+      )
+    }
     const body = yield* Effect.tryPromise({ try: () => req.json(), catch: () => Error("Invalid JSON") })
     if (url.pathname === "/api") {
       const expected = req.headers.get("if-match")
@@ -79,13 +81,6 @@ export const application = Effect.gen(function* () {
         return json({ error: "Local session changed. Reload before sending another command." }, 412)
       }
       return json(yield* studio.run(body))
-    }
-    if (url.pathname === "/rpc") {
-      const rpc = body as { method?: string, id?: unknown } | null
-      if (!rpc?.method || !readMethods.has(rpc.method)) {
-        return json({ jsonrpc: "2.0", id: rpc?.id ?? null, error: { code: -32601, message: "Read-only RPC" } })
-      }
-      return new Response(yield* transport.rpc(JSON.stringify(body)), { headers: { "content-type": "application/json" } })
     }
     return new Response("Not found", { status: 404 })
   })

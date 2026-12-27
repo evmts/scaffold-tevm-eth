@@ -71,12 +71,13 @@ function receipt(s: Session, d: Receipt) {
 }
 
 function account(s: Session, d: Extract<Detail, { type: "account" }>) {
-  const { address, balanceWei, nonce, code } = d.value
+  const { address, checksum, balanceWei, nonce, code } = d.value
   if (!address || balanceWei === undefined || nonce === undefined) return "<p>Address unavailable.</p>"
   const contract = s.contracts.find(c => c.address === address)
   const size = code ? Math.max(0, (code.length - 2) / 2) : 0
-  return `${hero(size ? "block" : "wallet", contract?.name ?? (size ? "Contract" : "Account"), address, avatar(address))}
+  return `${hero(size ? "block" : "wallet", contract?.name ?? (size ? "Contract" : "Account"), checksum, avatar(address))}
     <dl class="facts">
+      ${pair("Address", `<code>${esc(checksum)}</code>`)}
       ${pair("Balance", ether(balanceWei))}
       ${pair("Wei", number(balanceWei))}
       ${pair("Nonce", number(nonce))}

@@ -205,10 +205,23 @@ function displayDetail(keepScroll = false) {
   if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
 }
 
-function inspect(input: string, linked = false) {
-  const query = input.trim()
-  run(inspectTransaction(data, query), result => {
-    if (linked && routeQuery() !== query) return
+function inspect(input: string, linked = false, lookup?: HTMLFormElement) {
+  const text = input.trim().replace(/^#(?=\d+$)/, "")
+  const query = data.contracts.find(c => c.name === text)?.address ?? text
+  const field = lookup?.querySelector("input")
+  const message = lookup?.querySelector("output")
+  const task = inspectTransaction(data, query)
+  const current = () => !field || (field.isConnected && field.value === input)
+  const search = field && message ? task.pipe(Effect.catchAll(error => Effect.sync(() => {
+    if (!current()) return
+    field.setAttribute("aria-invalid", "true")
+    message.textContent = error.message
+    field.focus({ preventScroll: true })
+  }))) : task
+  run(search, result => {
+    if (!result || !current() || (linked && routeQuery() !== query)) return
+    field?.removeAttribute("aria-invalid")
+    message?.replaceChildren()
     if (!modal.open || !modal.querySelector(".inspection")) {
       trail.length = 0
       dialogRoute = linked ? query : undefined
@@ -406,7 +419,7 @@ document.addEventListener("submit", event => {
     case "advance": return mutate({ _tag: "Advance", seconds: Number(get("seconds")) })
     case "transfer": return pay(form)
     case "alias": return switchAccount(get("address"))
-    case "lookup": return inspect(get("query"))
+    case "lookup": return inspect(get("query"), false, form)
   }
   const mode = get("mode") as "read" | "write" | "simulate"
   submit(command(data, { _tag: "Call", from, mode, contract: route(location.hash, data).name, index: Number(form.dataset.index),
@@ -414,6 +427,12 @@ document.addEventListener("submit", event => {
 })
 
 document.addEventListener("input", e => {
+  const lookup = (e.target as Element).closest<HTMLInputElement>("#lookup input")
+  if (lookup) {
+    lookup.removeAttribute("aria-invalid")
+    lookup.form?.querySelector("output")?.replaceChildren()
+    return
+  }
   const transfer = (e.target as Element).closest<HTMLFormElement>("#transfer")
   if (transfer) return clearQuote(transfer)
   const form = (e.target as Element).closest("form.method")
