@@ -6,7 +6,7 @@ import { showSimulation } from "./simulation.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
-import { Pages } from "./history.ts"
+import { Pages, filterLink } from "./history.ts"
 import { Connection } from "./connection.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
@@ -42,7 +42,6 @@ function useAddress({ address, session }: { address: string, session: Session })
   if (from !== address) forms.clearResults()
   from = address
   data = session
-  pages.update(data)
   preference("account", from)
   modal.close()
   render()
@@ -60,6 +59,7 @@ function network() {
 }
 
 function render(update = false) {
+  pages.update(data, location.hash)
   const { page, name, tab } = route(location.hash, data)
   const main = $("main")
   document.title = (page === "code" ? name + " · " + tab : page === "search" ? "Explorer" : "Playground") + " · Scaffold TEVM"
@@ -87,13 +87,15 @@ function render(update = false) {
         const old = previous[i]
         if (old.isEqualNode(node)) return
         const selected = document.activeElement
-        const focused = selected instanceof HTMLButtonElement && old.contains(selected) ? selected : null
+        const focused = (selected instanceof HTMLButtonElement || selected instanceof HTMLSelectElement) && old.contains(selected) ? selected : null
         const left = old.querySelector(".table-scroll")?.scrollLeft
         old.replaceWith(node)
         if (left) node.querySelector(".table-scroll")?.scrollTo(left, 0)
         if (focused) {
-          const target = [...node.querySelectorAll("button")].find(b =>
-            b.className === focused.className && JSON.stringify(b.dataset) === JSON.stringify(focused.dataset))
+          const target = [...node.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")].find(b =>
+            b.tagName === focused.tagName && b.name === focused.name &&
+            (b instanceof HTMLSelectElement || b.className === focused.className) &&
+            JSON.stringify(b.dataset) === JSON.stringify(focused.dataset))
           target?.focus({ preventScroll: true })
         }
       })
@@ -124,7 +126,6 @@ const refresh = Effect.gen(function* () {
     return
   }
   data = next
-  pages.update(data)
   connection.set("online")
   if (!from) from = (data.accounts.find(a => a.address === selected.toLowerCase()) ?? data.accounts[0]).checksum
   render(true)
@@ -229,6 +230,10 @@ function openRoute() {
     pending = undefined
     inspect(query, true)
   }
+  if (data && !busy) {
+    const load = pages.load(data)
+    if (load) run(load, () => render(true))
+  }
 }
 function navigate(destination: Destination) {
   if (busy || !data) return
@@ -281,6 +286,7 @@ document.addEventListener("click", event => {
     $("main").focus()
     return
   }
+  if ((event.target as Element).closest(".address-links a")) modal.close()
   const button = (event.target as Element).closest("button")
   if (!button || busy) return
   const d = button.dataset
@@ -327,6 +333,7 @@ document.addEventListener("click", event => {
   }
   switch (d.action) {
     case "quick": return launch()
+    case "retry-history": pages.retry(); return openRoute()
     case "previous":
       trail.pop()
       return displayDetail()
@@ -406,11 +413,17 @@ document.addEventListener("input", e => {
   const form = (e.target as Element).closest("form.method")
   if (form) form.querySelector("output")?.replaceChildren()
 })
+document.addEventListener("change", e => {
+  const select = (e.target as Element).closest<HTMLSelectElement>(".filters select")
+  if (select) location.hash = filterLink(select)
+})
+
 window.addEventListener("hashchange", () => {
   toast.hidden = true
   if (modal.open) modal.close()
   pending = routeQuery()
   jump = selectorRoute()
+  const filtering = displayed.split("?")[0] === location.hash.split("?")[0]
   scroll.set(displayed, window.scrollY)
   if (scroll.size > 100) scroll.delete(scroll.keys().next().value!)
   displayed = location.hash
@@ -419,8 +432,8 @@ window.addEventListener("hashchange", () => {
     const active = focus?.matches("[data-tab]") ? '[data-tab][aria-pressed="true"]' :
       focus?.matches("[data-contract]") ? '[data-contract][aria-pressed="true"]' :
       focus?.matches("nav a, a.brand") ? "main" : undefined
-    render()
-    if (!jump) window.scrollTo(0, scroll.get(displayed) ?? 0)
+    render(filtering)
+    if (!jump && !filtering) window.scrollTo(0, scroll.get(displayed) ?? 0)
     if (active) document.querySelector<HTMLElement>(active)?.focus({ preventScroll: true })
   }
   openRoute()

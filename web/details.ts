@@ -83,7 +83,9 @@ function account(s: Session, d: Extract<Detail, { type: "account" }>) {
       ${pair("Bytecode", number(size) + " bytes")}
       ${contract ? pair("Deployment", link(contract.hash)) : ""}
     </dl>
-    ${contract ? `<button class="plain link" data-contract="${esc(contract.name)}">Debug contract ${icon("arrow",15)}</button>` : ""}`
+    <div class="address-links"><a href="#search?address=${address}">View transactions ${icon("arrow",15)}</a>
+      ${contract ? `<button class="plain link" data-contract="${esc(contract.name)}">Debug contract ${icon("arrow",15)}</button>` : ""}
+    </div>`
 }
 
 function block(d: Extract<Detail, { type: "block" }>) {

@@ -23,7 +23,9 @@ export const Command = Schema.TaggedUnion({
   Revert: {},
   History: {
     list: Schema.Literals(["blocks", "transactions", "events"]), contract: Schema.String,
-    cursor: Schema.String, epoch: Schema.Int
+    cursor: Schema.String, epoch: Schema.Int,
+    kind: Schema.optional(Schema.Literals(["Deploy", "Call", "Transfer"])),
+    address: Schema.optional(Schema.String), event: Schema.optional(Schema.String)
   },
   Inspect: { query: Schema.String }
 })

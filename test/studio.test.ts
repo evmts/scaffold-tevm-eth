@@ -165,7 +165,24 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(latest.logs.PixelBoard.total).toBe(25)
     const history = (list: string, cursor: string, epoch = latest.epoch) =>
       ({ _tag: "History", list, cursor, epoch, contract: "PixelBoard" })
+    const address = s.contracts.find(c => c.name === "Guestbook")!.address
+    const calls = { ...history("transactions", ""), address, kind: "Call" }
+    const filtered = yield* run(calls)
+    const cursor = (filtered as { result: { page: { next: string } } }).result.page.next
+    expect(typeof cursor).toBe("string")
+    expect(filtered).toMatchObject({ result: { page: { total: 14 } } })
+    const older = yield* run({ ...calls, cursor })
+    expect(older).toMatchObject({ result: { page: { items: [
+      { contract: "Guestbook", timestamp: expect.any(Number) }, { contract: "Guestbook" }
+    ], next: null } } })
+    expect(yield* run({ ...calls, kind: "Deploy" })).toMatchObject({ result: { page: { total: 1 } } })
+    expect(yield* run({ ...calls, kind: "Transfer" })).toMatchObject({ result: { page: { total: 0 } } })
+    yield* Effect.flip(run({ ...calls, address: "0x123" }))
+    yield* Effect.flip(run({ ...calls, kind: "Destruct" }))
     const logs = latest.logs.PixelBoard
+    const paint = { ...history("events", ""), event: "Painted" }
+    expect(yield* run(paint)).toMatchObject({ result: { page: logs } })
+    expect(yield* run({ ...paint, event: "Restored" })).toMatchObject({ result: { page: { total: 0 } } })
     const page2 = yield* run(history("events", logs.next!))
     expect(page2).toMatchObject({ result: { page: { items: Array.from({ length: 12 }, (_, i) => ({ index: 12 - i })) } } })
     expect(yield* run(history("blocks", latest.nextBlock!))).toMatchObject({ result: { list: "blocks" } })
@@ -185,6 +202,12 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(restored.logs.Guestbook.total).toBe(0)
     expect(restored.logs.PixelBoard.total).toBe(26)
     expect(restored.transactions.items[0].contract).toBe("PixelBoard")
+    expect(yield* run({ ...calls, epoch: restored.epoch })).toMatchObject({ result: { page: { total: 0 } } })
+    expect(yield* run({ ...paint, epoch: restored.epoch })).toMatchObject({ result: { page: { total: 26 } } })
+    const own = s.accounts[0].address
+    yield* run({ _tag: "Transfer", from: own, to: own, value: "0.01" })
+    expect(yield* run({ ...calls, epoch: restored.epoch, address: own, kind: "Transfer" }))
+      .toMatchObject({ result: { page: { total: 1 } } })
     expect((yield* Effect.flip(run(earlier))).message).toContain("Snapshot restored")
   }).pipe(Effect.provide(LocalChain))))
 

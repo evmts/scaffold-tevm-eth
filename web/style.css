@@ -279,7 +279,9 @@ aside button > svg:last-child { opacity: .6 }
   dialog { padding: 17px }
 }
 @media (max-width: 375px) {
-  .account .mono, nav svg { display: none }
+  .account .mono, nav svg, .actions button:not(.tool) svg { display: none }
+  .actions { width: 100% }
+  .actions button:not(.tool) { flex: 1 0 auto }
   .tools .tool { min-width: 25px }
   .tabs { gap: 10px }
   .debug aside button.plain { font-size: 13px; gap: 5px; padding: 10px 7px }
@@ -507,3 +509,36 @@ dialog:has(.launcher) { max-width: min(560px,94vw) }
   .user .quick { min-height: 40px }
 }
 @media (max-width: 389px) { .account .mono { display: none } }
+
+/* The active filters live in the URL so a copied view opens on the latest matching page. */
+.filters, .address-links { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 14px }
+.filters { padding: 15px 0; font-size: 13px }
+.history .section-title:has(.filters) { flex-wrap: wrap }
+.history .filters { flex: 1 1 auto; padding: 0 }
+.history .filters span { background: var(--subtle); border-radius: 6px; padding: 4px 8px }
+.filters span { margin-right: auto; color: var(--muted); font-variant-numeric: tabular-nums }
+.filters select {
+  background: var(--card); color: var(--body); font: inherit; min-height: 36px; padding: 6px 9px;
+  border-radius: 9px; border: 1px solid var(--line); max-width: 16rem; text-overflow: ellipsis; cursor: pointer;
+}
+.filters select.active { background: var(--tint); color: var(--violet); border-color: var(--violet) }
+.filters a { width: 35px; height: 35px; justify-content: center; border: 1px solid var(--line); border-radius: 9px }
+.filters a:hover { background: var(--tint) }
+.address-links { gap: 18px; font-weight: 550 }
+.address-links a { min-height: 34px }
+time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums }
+.history:not(.blocks) time { display: block }
+.event .section-title { flex-wrap: wrap }
+@media (max-width: 740px) {
+  .history .filters { flex-basis: 100% }
+  .history .filters span { background: none; padding: 0 }
+  .filters { gap: 7px }
+  .filters span { width: 100% }
+  .filters select { flex: 1; min-width: 0; max-width: 100%; min-height: 40px; padding-inline: 6px }
+  .filters a { width: 40px; height: 40px }
+  .history:not(.blocks) time { display: none }
+}
+@media (max-width: 390px) {
+  .filters:has(a) select { flex: auto }
+  .filters:has(a) [name=kind] { flex-basis: 100% }
+}

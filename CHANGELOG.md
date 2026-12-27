@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Filter the explorer across all pages by action and address. Filter contract logs by event name, follow an address from its details and share filtered URLs. Display exact UTC timestamps.
+
 - Search for contracts, methods, selectors, addresses, blocks and transactions from any page. Added keyboard navigation, selector URLs and per-route scroll restoration.
 
 - Switch text and background colors together so controls keep their contrast through theme changes.

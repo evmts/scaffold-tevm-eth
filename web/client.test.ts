@@ -6,8 +6,9 @@ import { choices } from "./commands.ts"
 import { methodIndex, signature } from "./signature.ts"
 import { units } from "../src/units.ts"
 import { convert } from "./wallet.ts"
+import { historyFilter } from "./history.ts"
 import { Editor } from "./editor.ts"
-import { esc, balance } from "./views.ts"
+import { esc, balance, filterSelect, utc } from "./views.ts"
 
 test("Voltaire Effect produces the EIP-55 address displayed by the wallet", async () => {
   const address = await Effect.runPromise(checksum("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"))
@@ -105,4 +106,17 @@ test("quick search recognizes typed selectors, complete hashes and exact address
   expect(choices(data, "board write paintbatch")[0].title).toContain("paintBatch")
   expect(choices(data, "paint")[0].title).toBe("PixelBoard.paint(uint8,uint8,uint8)")
   expect(choices(data, "<input>")).toEqual([])
+})
+
+test("history routes separate actions, events and inspected accounts", () => {
+  const address = "0x" + "11".repeat(20)
+  expect(historyFilter("#search?kind=Deploy&address=" + address)).toEqual({
+    list: "transactions", contract: "", address, kind: "Deploy"
+  })
+  expect(historyFilter("#search/" + address)).toBeUndefined()
+  expect(historyFilter("#code/PixelBoard/events?event=Painted")).toEqual({
+    list: "events", contract: "PixelBoard", event: "Painted"
+  })
+  expect(filterSelect("event", "All events", new Map(), "<input>")).not.toContain("<input>")
+  expect(utc(0)).toContain("1970-01-01 00:00:00 UTC")
 })

@@ -66,18 +66,51 @@ export const heading = (s: Session, title: string) => `<div class="heading">
     ${tool("sliders", "Chain controls", "network")}
   </div></div>`
 
-export const activity = (transactions: Activity[], compact = false, footer = "") => `<section class="card history">
+export function utc(timestamp: number) {
+  const date = new Date(timestamp * 1000).toISOString()
+  return `<time datetime="${date}">${date.slice(0,10)} ${date.slice(11,19)} UTC</time>`
+}
+
+export function filterSelect(name: string, label: string, options: Map<string, string>, selected?: string) {
+  if (selected && !options.has(selected)) options.set(selected, selected)
+  return `<select name="${name}" aria-label="${label}" class="${selected ? "active" : ""}">
+    <option value="">${label}</option>${Array.from(options, ([value, text]) =>
+      `<option value="${esc(value)}" ${value === selected ? "selected" : ""}>${esc(text)}</option>`).join("")}</select>`
+}
+
+export function filterTools(pages: Pages, total: number, items: string, controls: string, reset: string) {
+  const status = pages.error ? "Unavailable" : pages.pending ? "Loading…" : total.toLocaleString("en-US") + " " + items
+  return `<div class="filters">
+    <span role="status">${status}</span>${controls}
+    ${pages.filter ? `<a href="${esc(reset)}" aria-label="Clear filters" title="Clear filters">${icon("close",16)}</a>` : ""}
+  </div>${pages.error ? `<p class="empty" role="alert">${esc(pages.error)}
+    <button data-action="retry-history">Retry</button></p>` : ""}`
+}
+
+function transactionFilters(s: Session, pages: Pages, total: number) {
+  const parties = new Map<string, string>()
+  for (const contract of s.contracts) parties.set(contract.address, contract.name)
+  for (const a of s.accounts) parties.set(a.address, short(a.checksum))
+  const selected = pages.filter?.address
+  if (selected && !parties.has(selected)) parties.set(selected, short(selected))
+  const kinds = new Map([["Call", "Calls"], ["Deploy", "Deployments"], ["Transfer", "Transfers"]])
+  return filterTools(pages, total, total === 1 ? "transaction" : "transactions",
+    filterSelect("kind", "All actions", kinds, pages.filter?.kind) +
+    filterSelect("address", "All addresses", parties, selected), "#search")
+}
+
+export const activity = (transactions: Activity[], compact = false, footer = "", filters = "", empty = "No transactions yet.") => `<section class="card history">
   <div class="section-title"><h2>${icon("activity", 20)}${compact ? "Recent activity" : "Transactions"}</h2>
-  ${compact ? `<a href="#search">View explorer ${icon("arrow", 15)}</a>` : ""}</div>
+  ${compact ? `<a href="#search">View explorer ${icon("arrow", 15)}</a>` : filters}</div>
   <div class="table-scroll"><table><thead><tr><th>Action</th><th>Transaction</th><th class="wide">From</th><th class="wide">Gas used</th><th>Block</th><th>Status</th></tr></thead>
   <tbody>${transactions.map(tx => `<tr>
     <td><button class="plain tx" data-query="${tx.hash}"><span class="tx-icon">${icon(tx.kind === "Deploy" ? "block" : tx.kind === "Transfer" ? "send" : "code", 16)}</span>${esc(tx.eventName ?? tx.kind)} ${esc(tx.contract ?? "")}${tx.eventCount > 1 ? `<small class="count">×${tx.eventCount}</small>` : ""}</button></td>
-    <td><button class="plain link mono" data-query="${tx.hash}">${short(tx.hash)}${icon("up", 13)}</button></td>
+    <td><button class="plain link mono" data-query="${tx.hash}">${short(tx.hash)}${icon("up", 13)}</button>${compact ? "" : utc(tx.timestamp)}</td>
     <td class="wide"><button class="plain mono" data-query="${tx.from}">${short(tx.from)}</button></td>
     <td class="wide mono">${tx.gas.toLocaleString("en-US")}</td>
     <td><button class="plain mono" data-query="${tx.block}">#${tx.block}</button></td>
     <td><span class="${tx.ok ? "success" : "error"}">${icon(tx.ok ? "check" : "close", 13)}${tx.ok ? "Success" : "Reverted"}</span></td></tr>`).join("")}
-  </tbody></table></div>${transactions.length ? "" : '<p class="empty">No transactions yet.</p>'}${footer}</section>`
+  </tbody></table></div>${transactions.length || !empty ? "" : `<p class="empty">${empty}</p>`}${footer}</section>`
 
 export function playground(s: Session, account: string, x: number, y: number, selected: number) {
   const contract = s.contracts.find(c => c.name === "PixelBoard")!
@@ -140,10 +173,11 @@ export function explorer(s: Session, pages: Pages) {
   const blocks = pages.blocks(s)
   return `${heading(s,"Explorer")}
     <form id="lookup" class="row"><input name="query" aria-label="Block, address or transaction" placeholder="Block number, address or transaction hash" required><button class="primary">${icon("search")}Search</button></form>
-    ${activity(transactions.items, false, pager("transactions", transactions, s.transactions.total))}
+    ${activity(transactions.items, false, pager("transactions", transactions, transactions.total),
+      transactionFilters(s, pages, transactions.total), pages.error || pages.pending ? "" : "No matching transactions.")}
     <section class="card history blocks"><div class="section-title"><h2>${icon("layers")}Blocks</h2></div>
     <div class="table-scroll"><table><thead><tr><th>Block</th><th>Hash</th><th>Time</th><th>Gas used</th><th>Transactions</th></tr></thead>
     <tbody>${blocks.items.map(b => `<tr><td><button class="plain link" data-query="${b.height}">#${b.height}</button></td>
-    <td class="mono">${short(b.hash)}</td><td>${new Date(b.timestamp * 1000).toLocaleTimeString()}</td>
+    <td class="mono">${short(b.hash)}</td><td>${utc(b.timestamp)}</td>
     <td>${b.gas.toLocaleString("en-US")}</td><td>${b.transactionCount}</td></tr>`).join("")}</tbody></table></div>${pager("blocks", blocks, s.blocks[0].height + 1)}</section>`
 }

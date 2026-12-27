@@ -42,8 +42,8 @@ const transaction = (hash: Hex, contracts: readonly Deployment[]) => Effect.gen(
 })
 
 type Decoded = Effect.Success<ReturnType<typeof transaction>>["decoded"]
-export type Activity = Omit<Decoded, "events"> & { eventName?: string, eventCount: number }
-export type Log = Decoded["events"][number] & { hash: Hex, block: number, index: number }
+export type Activity = Omit<Decoded, "events"> & { timestamp: number, eventName?: string, eventCount: number }
+export type Log = Decoded["events"][number] & { hash: Hex, block: number, index: number, timestamp: number }
 export type Block = { height: number, hash: Hex, timestamp: number, gas: number, transactionCount: number }
 export type Page<T> = { items: T[], total: number, next: string | null }
 const pageSize = 12
@@ -64,25 +64,45 @@ function page<T>(rows: T[], id: (row: T) => string, cursor = ""): Page<T> {
 
 export type PageRequest = Extract<Command, { _tag: "History" }>
 
+// All lists hold references to the same rows. The empty key selects the
+// unfiltered timeline. A new filter never scans or copies the full history.
+function index<T extends { block: number }>() {
+  const lists = new Map<string, T[]>()
+  return {
+    get: (key: string) => lists.get(key) ?? [],
+    add(key: string, row: T) {
+      const list = lists.get(key)
+      if (list) list.push(row)
+      else lists.set(key, [row])
+    },
+    trim(height: number) {
+      for (const [key, list] of lists) {
+        while (list.length && list.at(-1)!.block > height) list.pop()
+        if (!list.length) lists.delete(key)
+      }
+    }
+  }
+}
+
 // The studio lock is the sole writer. A block becomes visible only after
 // every receipt has decoded. Reverts trim all three indexes before reuse.
 export function makeHistory(contracts: readonly Deployment[]) {
   const blocks: Block[] = []
-  const transactions: Activity[] = []
-  const events = new Map<string, Log[]>(contracts.map(c => [c.name, []]))
+  const transactions = index<Activity>()
+  const events = index<Log>()
   let epoch = 0
   const blockPage = (cursor?: string) => page(blocks, row => row.hash, cursor)
-  const transactionPage = (cursor?: string) => page(transactions, row => row.hash, cursor)
-  const eventPage = (name: string, cursor?: string) => {
-    const list = events.get(name)
-    if (!list) throw invalid("Unknown contract")
-    return page(list, row => row.hash + "-" + row.index, cursor)
+  const transactionPage = (cursor?: string, address?: string, kind = "") =>
+    page(transactions.get((address ? account(address) : "") + kind), row => row.hash, cursor)
+  const eventPage = (name: string, cursor?: string, event = "") => {
+    if (!contracts.some(c => c.name === name)) throw invalid("Unknown contract")
+    return page(events.get(name + "/" + event), row => row.hash + "-" + row.index, cursor)
   }
   const trim = (height: number) => {
     epoch++
     if (blocks.length > height + 1) blocks.length = height + 1
-    while (transactions.length && transactions.at(-1)!.block > height) transactions.pop()
-    for (const list of events.values()) while (list.length && list.at(-1)!.block > height) list.pop()
+    transactions.trim(height)
+    events.trim(height)
   }
   const sync = Effect.gen(function* () {
     const head = Number(yield* getBlockNumber())
@@ -93,9 +113,18 @@ export function makeHistory(contracts: readonly Deployment[]) {
       const receipts = yield* Effect.forEach(b.transactions, hash => transaction(hash, contracts))
       for (const { decoded } of receipts) {
         const { events: logs, ...tx } = decoded
-        transactions.push({ ...tx, eventName: logs[0]?.eventName, eventCount: logs.length })
+        const timestamp = Number(b.timestamp)
+        const activity = { ...tx, eventName: logs[0]?.eventName, eventCount: logs.length, timestamp }
+        // Count a transfer to oneself exactly once.
+        for (const key of new Set(["", tx.from.toLowerCase(), tx.to?.toLowerCase() ?? ""])) {
+          transactions.add(key, activity)
+          transactions.add(key + tx.kind, activity)
+        }
         logs.forEach((entry, index) => {
-          if (entry.emitter) events.get(entry.emitter)?.push({ ...entry, hash: tx.hash, block: tx.block, index })
+          if (!entry.emitter) return
+          const row = { ...entry, hash: tx.hash, block: tx.block, index, timestamp }
+          events.add(entry.emitter + "/", row)
+          events.add(entry.emitter + "/" + entry.eventName, row)
         })
       }
       blocks.push({ height, hash: b.hash, gas: Number(b.gasUsed), timestamp: Number(b.timestamp), transactionCount: receipts.length })
@@ -113,8 +142,8 @@ export function makeHistory(contracts: readonly Deployment[]) {
     if (epoch !== request.epoch) throw invalid("Snapshot restored. Return to the latest page.")
     switch (request.list) {
       case "blocks": return { list: request.list, page: blockPage(request.cursor) }
-      case "transactions": return { list: request.list, page: transactionPage(request.cursor) }
-      case "events": return { list: request.list, page: eventPage(request.contract, request.cursor) }
+      case "transactions": return { list: request.list, page: transactionPage(request.cursor, request.address, request.kind) }
+      case "events": return { list: request.list, page: eventPage(request.contract, request.cursor, request.event) }
     }
   })))
   return { state, read, trim }

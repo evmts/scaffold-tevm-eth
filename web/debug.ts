@@ -3,13 +3,13 @@ import type { Session } from "./client.ts"
 import { pager, type Pages } from "./history.ts"
 import { icon } from "./icons.ts"
 import { signature, solidityType } from "./signature.ts"
-import { copy, esc, format, heading, short } from "./views.ts"
+import { copy, esc, filterSelect, filterTools, format, heading, short, utc } from "./views.ts"
 
 import type { Deployment } from "../src/deploy.ts"
 const tabs = ["Read", "Write", "Events", "ABI"]
 
 export function route(hash: string, data: Session) {
-  const [page, name, kind] = hash.slice(1).split("/")
+  const [page, name, kind] = hash.slice(1).split("?")[0].split("/")
   return {
     page: page === "code" || page === "search" ? page : "play",
     name: data.contracts.find(c => c.name === name)?.name ?? "PixelBoard",
@@ -63,11 +63,17 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
 
 function eventList(s: Session, name: string, pages: Pages) {
   const logs = pages.events(s, name)
-  if (!logs.items.length) return '<p class="empty">No events emitted by this contract.</p>'
-  return logs.items.map(e => `<article class="event">
+  const options = new Map<string, string>()
+  for (const item of s.contracts.find(c => c.name === name)!.abi) {
+    if (item.type === "event") options.set(item.name, item.name)
+  }
+  const filters = filterTools(pages, logs.total, logs.total === 1 ? "event" : "events",
+    filterSelect("event", "All events", options, pages.filter?.event), "#code/" + name + "/events")
+  if (!logs.items.length) return filters + (pages.pending || pages.error ? "" : '<p class="empty">No matching events.</p>')
+  return filters + logs.items.map(e => `<article class="event">
     <div class="section-title"><h3>${esc(e.eventName)} <small>Log ${e.index}</small></h3>
       <button class="plain link mono" data-query="${e.hash}">#${e.block} · ${short(e.hash)} ${icon("up",13)}</button>
-    </div><pre>${format(e.args)}</pre></article>`).join("") + pager("events", logs, s.logs[name].total)
+    </div>${utc(e.timestamp)}<pre>${format(e.args)}</pre></article>`).join("") + pager("events", logs, logs.total)
 }
 
 export function debug(s: Session, name: string, tab: string, pages: Pages) {
