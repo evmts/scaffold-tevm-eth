@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Switch text and background colors together so controls keep their contrast through theme changes.
+
 - Navigate colors from one tab stop, announce selected cells and preserve the active controls while mining. Expanded the mobile toolbar and added Chrome accessibility checks.
 
 - Preview ZEVM balance and storage changes, decoded events, gas, fees and the rendered board before sending. Keep a newly opened explorer link intact when the previous dialog closes late.

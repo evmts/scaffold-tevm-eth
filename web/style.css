@@ -15,7 +15,7 @@
 }
 body, h1, h2, h3, p, pre { margin: 0 }
 button, input { font: inherit; color: inherit }
-button, a { -webkit-tap-highlight-color: transparent; transition: background .12s, color .12s, border-color .12s }
+button, a { -webkit-tap-highlight-color: transparent; transition: border-color .12s }
 a { color: var(--violet); text-decoration: none }
 button, a, .row, h2, .section-title, .board-info, .board-info > span, .funds, .field-head, .success, .error {
   display: inline-flex; align-items: center; gap: 8px;

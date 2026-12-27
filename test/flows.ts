@@ -294,6 +294,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   console.log("PASS  stable transaction, block and log pages, then canonical history on rollback")
   await action("theme")
   await wait("document.documentElement.classList.contains('dark')")
+  await accessibility({ send, evaluate }, "theme-switch")
   await click('nav a[href="#play"]')
   await viewport(320, 850)
   await check("main", "Paint a pixel")
