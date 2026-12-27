@@ -27,10 +27,15 @@ const http = S.Bun.Test({
 const browser = S.Bun.Test({
   files: ["./web/client.test.ts"], data: [...shared, ...client, ...server]
 }).provide(install)
+const doctor = S.Shell.Test({
+  bin: S.PackageManager.bin, args: ["run", "doctor", "--json"],
+  data: [...data, S.file("//package.json"), S.nodeModules("//.")]
+}).provide(install)
+
 const types = S.Shell.Test({
   bin: S.PackageManager.bin, args: ["run", "check"],
   data: [...data, S.file("//package.json"), S.nodeModules("//.")]
 }).provide(install)
 
 const projection = S.FactoryProjection({ summary: "Check the factory and starter guide against FACTORY.ts." })
-export const Package = S.Package({ targets: { install, bundle, native, http, browser, types, projection } })
+export const Package = S.Package({ targets: { install, doctor, bundle, native, http, browser, types, projection } })

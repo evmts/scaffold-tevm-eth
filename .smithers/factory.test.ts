@@ -18,6 +18,10 @@ function verifyWorkflow(source: string, jobs: string[]) {
   const workflow = JSON.parse(data)
   assert.deepEqual(workflow.permissions, { contents: "read" })
   assert.deepEqual(Object.keys(workflow.jobs), jobs)
+  const steps = workflow.jobs.scaffold.steps
+  assert.ok(steps.some((step: { run?: string }) => step.run?.includes("bun run doctor --compiler")))
+  assert.ok(steps.some((step: { run?: string }) => step.run?.includes("GITHUB_STEP_SUMMARY")))
+  assert.equal(steps[0].with["fetch-depth"], 2)
   for (const job of jobs) {
     const steps = workflow.jobs[job].steps
     assert.ok(steps.some((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@")))

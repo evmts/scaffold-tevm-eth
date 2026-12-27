@@ -6,10 +6,11 @@ Build and inspect a local Ethereum app with Effect TS, Tevm, ZEVM and Voltaire. 
 
 ## First run
 
-Use Bun 1.4.1, a modern browser, and a machine with a supported native ZEVM package. The development target is Apple silicon macOS. CI runs on x64 Linux. Installation needs registry access and a checkout of this repo. The examples need no RPC key, wallet extension, compiler install or account balance on a public network.
+Use Bun 1.4.1, a modern browser, and a machine with a supported native ZEVM package. The examples run in an isolated Linux x64 Cloudflare Sandbox with a native ZEVM binding. CI also runs on x64 Linux. Installation needs registry access and a checkout of this repo. The examples need no RPC key, wallet extension, compiler install or account balance on a public network.
 
 ```sh
 bun install --frozen-lockfile
+bun run doctor
 bun run dev
 ```
 
@@ -19,6 +20,14 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on
 2. Click **Simulate**. Compare the two boards and inspect the gas estimate. **Changes** shows balance and storage differences. **Events** shows the decoded logs. **Trace** opens the ZEVM call tree. Closing the dialog leaves the edit count at zero.
 3. Click **Paint pixel**. The selected cell turns violet. Expect **1 edit**, block #3 and a **Painted** row. Open the row to see the decoded input, artist, coordinates, gas and receipt.
 4. Refresh the page to see the same board. Choose **Restore snapshot** and confirm. The cell, edit count and block height return to their original values.
+
+### Check your setup
+
+`bun run doctor` checks Bun, both workspace installs, the lockfile, Solidity inputs and a fresh ZEVM chain. The probe runs without deploying contracts, starting a server or modifying the project. You can run it before installing dependencies to see the missing install step. It exits with status 1 if a check fails.
+
+- Use `bun run doctor --json` for a machine-readable report.
+- Use `bun run doctor --compiler` before editing Solidity. The ordinary check accepts matching generated artifacts without a compiler.
+- After a Solidity edit, run `bun run compile` to refresh [the checked-in artifacts](src/generated.ts). CI regenerates and compares them.
 
 ### Draw a batch
 
@@ -36,6 +45,7 @@ The optional developer tools use Node 26 and Bun 1.4.1. They have a separate loc
 
 ```sh
 bun run tools:install
+bun run doctor --factory
 bun run create ../my-app
 cd ../my-app
 bun install --frozen-lockfile
@@ -82,7 +92,7 @@ The generator registers the pair in `.smithers/additions.json` for CI and future
 
 ### Check the factory
 
-In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, UI bundle, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
 
 See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
 
@@ -108,6 +118,10 @@ contract Example {
 Open **Debug contracts → Example → Read**. Calling `answer` should return 42. The watcher compiles the Solidity sources together and regenerates [src/generated.ts](src/generated.ts). Every concrete contract is deployed in compiler output order. Configure constructor arguments in [src/deploy.ts](src/deploy.ts). Use unique contract names. External library linking needs a custom deploy step. Keep PixelBoard in place until you replace the board reads in [src/studio.ts](src/studio.ts) and the example in [web/app.ts](web/app.ts).
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
+
+### Compare contract changes
+
+Run `bun run build` and then `bun run report` for the same Markdown summary that appears in GitHub Actions. It shows creation bytecode size, added and removed function signatures and initial browser asset sizes. The comparison uses the first parent of the checked-out commit. A shallow or generated project with no parent still gets current sizes. This report covers function signatures only. Review events, return types, mutability and storage changes separately.
 
 ## Run a native Effect script
 

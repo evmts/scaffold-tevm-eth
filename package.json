@@ -18,6 +18,8 @@
   "packageManager": "bun@1.4.1",
   "scripts": {
     "dev": "bun --watch src/server.ts --dev",
+    "doctor": "bun --no-install src/doctor.ts",
+    "report": "bun src/report.ts",
     "start": "bun src/compile.ts --if-needed && bun src/server.ts",
     "compile": "bun src/compile.ts",
     "demo": "bun src/compile.ts --if-needed && bun src/demo.ts",
