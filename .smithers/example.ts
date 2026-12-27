@@ -2,7 +2,7 @@ import { closeSync, fstatSync, lstatSync, openSync, readFileSync, renameSync, un
 import { join } from "node:path"
 import { isContractName, names } from "./inputs.ts"
 
-const counter = (name: string) => `// SPDX-License-Identifier: MIT
+export const counter = (name: string) => `// SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
 contract ${name} {
@@ -21,7 +21,7 @@ contract ${name} {
 }
 `
 
-const test = (name: string) => `import { expect, test } from "bun:test"
+export const counterTest = (name: string) => `import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { LocalChain } from "../src/stack.ts"
 import { makeProject } from "../src/client.ts"
@@ -76,7 +76,7 @@ export function example(root: string, name: string, preview: boolean) {
     const temporary = registry + ".lock"
     reserve(temporary, JSON.stringify([...entries, name].sort(), null, 2) + "\n")
     reserve(join(root, create[0]), counter(name))
-    reserve(join(root, create[1]), test(name))
+    reserve(join(root, create[1]), counterTest(name))
     if (!readFileSync(registry).equals(original)) throw Error("Contract registry changed, try again.")
     renameSync(temporary, registry)
     return receipt

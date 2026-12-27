@@ -6,7 +6,7 @@ import { reviewProject } from "../../project.ts"
 const payload = { destination: Schema.String }
 const paths = Schema.Array(Schema.String)
 const success = Schema.Struct({
-  directory: Schema.String, name: Schema.String, profile: Schema.Literals(["full", "app"]),
+  directory: Schema.String, name: Schema.String, profile: Schema.Literals(["full", "app", "minimal"]),
   unchanged: Schema.Number, local: paths, updates: paths, conflicts: paths,
   added: paths, deleted: paths, retired: paths
 })
@@ -20,7 +20,7 @@ export default Flow.make("review", {
   success,
   error: Schema.String,
   body: Node.capture(
-    { inspect: inspect.name, implementationVersion: "review/v1" },
+    { inspect: inspect.name, implementationVersion: "review/v2" },
     payload => inspect.call(payload)
   )
 })

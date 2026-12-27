@@ -1,0 +1,20 @@
+import { Effect } from "effect"
+import { makeProject } from "./client.ts"
+import { LocalChain } from "./stack.ts"
+
+export const demo = Effect.gen(function* () {
+  const app = yield* makeProject
+  const counter = app.contract("Counter", app.accounts[1])
+  const preview = yield* counter.simulate("increase", [5n])
+  const receipt = yield* counter.write("increase", [5n])
+  const count = yield* counter.read("count")
+  return {
+    address: counter.address, count: String(count), gasEstimate: String(preview.gas),
+    ...receipt, event: (yield* app.state).logs.Counter.items[0].eventName
+  }
+})
+
+if (import.meta.main) await Effect.runPromise(demo.pipe(
+  Effect.provide(LocalChain),
+  Effect.tap(result => Effect.sync(() => console.log(JSON.stringify(result, null, 2))))
+))

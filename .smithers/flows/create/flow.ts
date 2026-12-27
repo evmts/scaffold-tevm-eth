@@ -3,7 +3,7 @@ import { Node } from "@smthrs/plan"
 import { Effect, Layer, Schema } from "effect"
 import { prepare, writeProject } from "../../project.ts"
 
-const profile = Schema.Literals(["full", "app"])
+const profile = Schema.Literals(["full", "app", "minimal"])
 const payload = { destination: Schema.String, profile }
 const success = Schema.Struct({ directory: Schema.String, profile, files: Schema.Number, digest: Schema.String })
 
@@ -23,11 +23,11 @@ export default Flow.make("create", {
   capabilities: ["fs:read:**", "fs:write:**"],
   effects: { reads: ["**"], writes: ["**"], mode: "expected", onConflict: "serialize", tier: "irreversible" },
   // The factory projection statically reads the public input schema.
-  payload: { destination: Schema.String, profile: Schema.Literals(["full", "app"]) },
+  payload: { destination: Schema.String, profile: Schema.Literals(["full", "app", "minimal"]) },
   success,
   error: Schema.String,
   body: Node.capture(
-    { prepare: prepareProject.name, write: write.name, implementationVersion: "starter/v2" },
+    { prepare: prepareProject.name, write: write.name, implementationVersion: "starter/v3" },
     payload => Node.andThen(prepareProject.call(payload), write.call(payload))
   )
 })

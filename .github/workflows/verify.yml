@@ -81,6 +81,19 @@ jobs:
           bun install --frozen-lockfile
           bun run doctor --json
           bun run verify
+      - name: Exercise a Counter project without the demo contracts
+        run: |
+          bun run create "$RUNNER_TEMP/single" --profile minimal
+          bun run factory:review "$RUNNER_TEMP/single"
+          cd "$RUNNER_TEMP/single"
+          bun install --frozen-lockfile
+          bun run doctor
+          bun run verify
+          bun run demo
+          bun run test:browser
+          cp src/generated.ts "$RUNNER_TEMP/counter.ts"
+          PATH="$RUNNER_TEMP:$PATH" bun run compile
+          cmp "$RUNNER_TEMP/counter.ts" src/generated.ts
       - name: Run the uncached Smithers graph
         id: graph
         run: |

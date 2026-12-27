@@ -40,7 +40,7 @@ function verifyWorkflow(source: string, jobs: string[]) {
 test("projected Smithers flows expose their typed inputs", () => {
   const flow = (id: string) => JSON.parse(readFileSync(".smithers/factory.json", "utf8"))
     .flows.find((f: { id: string }) => f.id === id)
-  assert.deepEqual(flow("create").inputSchema.schema.properties.profile.enum, ["full", "app"])
+  assert.deepEqual(flow("create").inputSchema.schema.properties.profile.enum, ["full", "app", "minimal"])
   for (const name of ["create", "review"]) {
     assert.equal(flow(name).inputSchema.schema.properties.destination.type, "string")
   }
@@ -208,4 +208,25 @@ test("contract generation preserves the project on collisions, invalid paths and
   symlinkSync(parent, join(directory, "contracts"), "dir")
   assert.match(String(await fail(name)), /Unsafe project directory/)
   assert.deepEqual(readFileSync(registry), original)
+})
+
+test("minimal profile starts from one Counter and tracks its generated files for upgrades", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-minimal-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const destination = join(parent, "my-counter")
+  const result = await Effect.runPromise(createProject(destination, "minimal"))
+  const file = (path: string) => join(destination, path)
+  const read = (path: string) => readFileSync(file(path), "utf8")
+  assert.equal(result.profile, "minimal")
+  assert.ok(!existsSync(file(".smithers")))
+  assert.ok(!existsSync(file("contracts/Guestbook.sol")))
+  assert.ok(!existsSync(file("contracts/PixelBoard.sol")))
+  assert.match(read("contracts/Counter.sol"), /contract Counter/)
+  assert.match(read("test/Counter.test.ts"), /app.contract\("Counter"/)
+  assert.doesNotMatch(read("src/generated.ts") + read("README.md"), /PixelBoard|Guestbook/)
+  verifyWorkflow(read(".github/workflows/verify.yml"), ["scaffold"])
+  const initial = await Effect.runPromise(review(destination))
+  assert.equal(initial.unchanged + 1, result.files)
+  writeFileSync(file("contracts/Counter.sol"), read("contracts/Counter.sol") + "// edited\n")
+  assert.deepEqual((await Effect.runPromise(review(destination))).local, ["contracts/Counter.sol"])
 })

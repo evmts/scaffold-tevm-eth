@@ -1,0 +1,20 @@
+import { expect, test } from "bun:test"
+import { Effect } from "effect"
+import { checksum } from "./client.ts"
+import { choices } from "./commands.ts"
+import { artifacts } from "../src/generated.ts"
+import { esc } from "./views.ts"
+
+test("quick search opens the deployed Counter by selector", () => {
+  const address = "0x1111111111111111111111111111111111111111"
+  const data = { width: 0, contracts: [{ ...artifacts.Counter, name: "Counter" as const, address: address as `0x${string}`, hash: "0x00" as const }] }
+  const selector = artifacts.Counter.selectors["increase(uint256)"]
+  expect(choices(data, selector)[0].destination).toEqual({ route: "code/Counter/write/" + selector })
+  expect(choices(data, "").some(c => c.title === "Playground")).toBe(false)
+})
+
+test("validate checksums and escape dynamic labels", async () => {
+  const address = "0x52908400098527886e0f7030069857d2e4169ee7"
+  expect(await Effect.runPromise(checksum(address))).toBe("0x52908400098527886E0F7030069857D2E4169EE7")
+  expect(esc("<tag>")).toBe("&lt;tag&gt;")
+})

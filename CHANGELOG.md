@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add `bun run create ../my-app --profile minimal` with a single Counter, a typed script, browser and native checks and a dedicated first-run guide.
+
 - Configure ordered deployments, constructor references, sender and wei in `contracts/deploy.json`. Test changes on an isolated ZEVM before replacing live artifacts. Support Debug as the home page and empty local chains.
 
 - Clear invalidated reads, receipts, previews and transfer quotes on snapshot restore while retaining drafts and focus.

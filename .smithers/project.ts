@@ -1,11 +1,23 @@
 import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, realpathSync, lstatSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
-import { contracts, src, test, web } from "./inputs.ts"
+import { contracts, contractTests, src, test, web } from "./inputs.ts"
+import { counter, counterTest } from "./example.ts"
+
+// Keep one Counter template for both the contract flow and minimal projects.
+// The compiled ABI and the browser journeys are checked against it in CI.
+const minimal = new Map([
+  ["README.md", ".smithers/minimal/README.md"],
+  ["src/generated.ts", ".smithers/minimal/generated.ts.fixture"],
+  ["src/demo.ts", ".smithers/minimal/demo.ts.fixture"],
+  ["test/flows.ts", ".smithers/minimal/flows.ts.fixture"],
+  ["web/client.test.ts", ".smithers/minimal/client.test.ts.fixture"]
+])
+const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter.test.ts", counterTest]])
 
 // This reviewed list is the only source of output files. Never copy an entire checkout.
 export const template = [
-  ...contracts, ...src, ...test, ...web,
+  ...contracts, ...src, ...test, ...web, ...minimal.values(),
   "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
   "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
@@ -17,11 +29,24 @@ export const template = [
 
 const root = realpathSync(join(import.meta.dirname, ".."))
 
-export type Profile = "full" | "app"
+export type Profile = "full" | "app" | "minimal"
 const lock = ".scaffold-tevm.json"
 const hash = (content: Buffer) => createHash("sha256").update(content).digest("hex")
 const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
-const inputs = (profile: Profile) => profile === "app" ? template.filter(f => !f.startsWith(".smithers/")) : template
+function inputs(profile: Profile) {
+  if (profile === "full") return template
+  const app = template.filter(f => !f.startsWith(".smithers/"))
+  if (profile === "app") return app
+  const omit = new Set(["docs/playground.png", "docs/quality.md", "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
+    ...contractTests, ...contracts.filter(file => file.endsWith(".sol"))])
+  return [...app.filter(file => !omit.has(file)), ...exampleFiles.keys()].sort()
+}
+
+function sourceFor(file: string, profile: Profile) {
+  if (profile !== "minimal") return file
+  if (exampleFiles.has(file)) return ".smithers/example.ts"
+  return minimal.get(file) ?? file
+}
 
 export function prepare(destination: string, profile: Profile) {
   const path = resolve(destination)
@@ -29,7 +54,7 @@ export function prepare(destination: string, profile: Profile) {
   if (!validName(slug)) throw Error("Use a lowercase project name with letters, digits and dashes.")
   const target = join(realpathSync(dirname(path)), slug)
   if (lstatSync(target, { throwIfNoEntry: false })) throw Error("Destination already exists. Choose a new directory.")
-  for (const file of inputs(profile)) checkSource(file)
+  for (const file of inputs(profile)) checkSource(sourceFor(file, profile))
   return target
 }
 
@@ -40,8 +65,12 @@ function checkSource(file: string) {
 }
 
 function render(file: string, name: string, profile: Profile) {
-  const input = readFileSync(checkSource(file))
-  if (profile === "app") {
+  if (profile === "minimal") {
+    const renderExample = exampleFiles.get(file)
+    if (renderExample) return Buffer.from(renderExample("Counter"))
+  }
+  const input = readFileSync(checkSource(sourceFor(file, profile)))
+  if (profile !== "full") {
     if (file === "package.json") {
       const pkg = JSON.parse(input.toString())
       pkg.name = name
@@ -55,7 +84,7 @@ function render(file: string, name: string, profile: Profile) {
       if (!tools) throw Error("Missing Smithers job in the template")
       return Buffer.from(checks.trimEnd() + "\n")
     }
-    if (file === "README.md") {
+    if (profile === "app" && file === "README.md") {
       const doc = input.toString()
       const start = doc.indexOf("## Generate a project with Smithers")
       const end = doc.indexOf("## Develop a contract")
@@ -132,7 +161,7 @@ export function reviewProject(destination: string) {
   const raw = existing(directory, lock)
   if (!raw) throw Error("No .scaffold-tevm.json in " + directory)
   const { version, name, profile, files } = JSON.parse(raw.toString())
-  if (version !== 1 || typeof name !== "string" || !validName(name) || !["full", "app"].includes(profile)
+  if (version !== 1 || typeof name !== "string" || !validName(name) || !["full", "app", "minimal"].includes(profile)
     || !files || typeof files !== "object" || Array.isArray(files)
     || !Object.values(files).every(v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v))) {
     throw Error("Invalid starter manifest")

@@ -45,10 +45,13 @@ export async function exercise(url: URL, request: (req: Request) => Promise<Resp
     accounts: { address: string, checksum: string }[]
   }
   const { session, blocks, contracts, accounts } = await state()
-  const board = contracts.find(c => c.name === "PixelBoard")!
-  expect(await rpcBody(read("eth_call", "width", {
-    from: accounts[0].checksum, to: board.address, data: board.selectors["width()"]
-  }, "latest"))).toEqual({ jsonrpc: "2.0", id: "width", result: "0x" + (28).toString(16).padStart(64, "0") })
+  const board = contracts.find(c => c.name === "PixelBoard")
+  const example = board ?? contracts.find(c => c.name === "Counter")
+  if (example) {
+    expect(await rpcBody(read("eth_call", "initial", {
+      from: accounts[0].checksum, to: example.address, data: example.selectors[board ? "width()" : "count()"]
+    }, "latest"))).toEqual({ jsonrpc: "2.0", id: "initial", result: "0x" + (board ? 28 : 0).toString(16).padStart(64, "0") })
+  }
   const { address, checksum } = accounts[0]
   expect(await (await send("/api", { _tag: "Inspect", query: address })).json())
     .toMatchObject({ result: { address, checksum } })

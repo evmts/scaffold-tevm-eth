@@ -1,0 +1,48 @@
+import { strict as assert } from "node:assert"
+import { Effect } from "effect"
+import { serve } from "../src/server.ts"
+import { LocalChain } from "../src/stack.ts"
+import { chrome } from "./chrome.ts"
+
+const main = Effect.gen(function* () {
+  const { server } = yield* serve(0)
+  const { send, evaluate, wait, viewport, errors } = yield* chrome
+  yield* Effect.tryPromise(async () => {
+    await send("Page.enable")
+    await send("Runtime.enable")
+    await send("Page.navigate", { url: server.url.href })
+    const click = async (selector: string) => {
+      const node = `document.querySelector(${JSON.stringify(selector)})`
+      await wait(`${node} && !document.body.hasAttribute('aria-busy')`)
+      await evaluate(`${node}.click()`)
+    }
+    await wait("document.querySelector('.contract-title h2')?.textContent === 'Counter'")
+    assert.equal(await evaluate("document.querySelectorAll('nav a').length"), 2)
+    await click('.method [value="read"]')
+    await wait("document.querySelector('output pre')?.textContent === '0'")
+    await viewport(320, 850)
+    await click('[data-tab="Write"]')
+    await wait("document.querySelector('.method input')")
+    await evaluate("document.querySelector('.method input').value = '5'")
+    await click('.method [value="simulate"]')
+    await wait("document.querySelector('dialog')?.innerText.includes('Counter.increase')")
+    await click('dialog [data-action="close"]')
+    await click('.method [value="write"]')
+    await wait("document.querySelector('.method output')?.innerText.includes('Confirmed')")
+    await click('[data-tab="Events"]')
+    await wait("document.querySelector('.event')?.innerText.includes('Increased')")
+    assert.ok(await evaluate("document.body.scrollWidth <= document.documentElement.clientWidth"))
+    await click('.event button[data-query]')
+    await wait("document.querySelector('dialog')?.innerText.includes('Counter.increase')")
+    await click('dialog [data-action="close"]')
+    await viewport(1440, 900)
+    await click('[data-tab="Read"]')
+    await click('.method [value="read"]')
+    await wait("document.querySelector('output pre')?.textContent === '5'")
+    await click('nav a[href="#search"]')
+    await wait("document.querySelector('.history')?.innerText.includes('Increased')")
+    assert.deepEqual(errors, [])
+    console.log("PASS  Counter read, simulation, write, decoded event, receipt and explorer")
+  })
+})
+await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))

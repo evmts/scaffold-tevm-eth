@@ -44,14 +44,26 @@ export const versions = Stream.repeatEffectWithSchedule(
   Schedule.spaced("1 second")
 )
 
+// The optional playground is selected by its runtime ABI. Its presence
+// must never be a type requirement for projects using a different contract.
+export function methodCall(session: Session, name: string, from: string, mode: "read" | "write" | "simulate",
+  method: string, args: string[], value = "0") {
+  return Effect.try({
+    try() {
+      const deployment = session.contracts.find(c => c.name === name)
+      if (!deployment) throw Error(name + " is not deployed. Check contracts/deploy.json.")
+      return methodIndex(deployment.abi, method)
+    },
+    catch: cause => cause as Error
+  }).pipe(Effect.flatMap(index => command(session, { _tag: "Call", contract: name, from, mode, args, value, index })))
+}
+
 // Typed contract names and methods come from the generated Solidity artifacts.
 export function contract<N extends ContractName>(session: Session, name: N, from: string) {
   const deployment = session.contracts.find(c => c.name === name)
   if (!deployment) throw Error(name + " is not deployed. Check contracts/deploy.json.")
   const call = (mode: "read" | "write" | "simulate", method: string, args: string[], value: string) =>
-    Effect.try({ try: () => methodIndex(deployment.abi, method), catch: cause => cause as Error }).pipe(
-      Effect.flatMap(index => command(session, { _tag: "Call", contract: name, from, mode, args, value, index }))
-    )
+    methodCall(session, name, from, mode, method, args, value)
   return {
     ...deployment,
     read: (method: ReadName<N>, args: string[] = []) => call("read", method, args, "0"),

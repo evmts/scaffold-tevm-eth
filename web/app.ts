@@ -1,5 +1,5 @@
 import { Effect, Either, Stream } from "effect"
-import { command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
+import { command, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
@@ -399,12 +399,10 @@ document.addEventListener("click", event => {
       return
     case "paint":
     case "simulate": {
-      const board = contract(data, "PixelBoard", from)
       const { method, args } = editor.transaction()
       const send = d.action === "paint"
-      const task = send ? board.write(method, args).pipe(Effect.tap(() => Effect.sync(() => editor.confirmed())))
-        : board.simulate(method, args)
-      return submit(task, send)
+      const task = methodCall(data, "PixelBoard", from, send ? "write" : "simulate", method, args)
+      return submit(send ? task.pipe(Effect.tap(() => Effect.sync(() => editor.confirmed()))) : task, send)
     }
     case "mine": return mutate({ _tag: "Mine" })
     case "snapshot":

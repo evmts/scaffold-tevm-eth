@@ -56,14 +56,23 @@ Choose a new folder under an existing parent. Use a lowercase name with letters,
 
 ### Choose a profile and review upgrades
 
-The default `full` profile includes the Smithers workflows, so the new project can itself generate starters. Use `app` for a smaller standalone checkout with the same local chain, browser and direct verification, without the tooling workspace.
+Use `bun run create --help` for the available options. Every profile includes a local ZEVM node, an explorer, a debugger and its own test suite.
+
+| Profile | Contracts | Best fit |
+| --- | --- | --- |
+| `full` (default) | PixelBoard and Guestbook | Extend the Smithers factory, generate more apps or add contracts |
+| `app` | PixelBoard and Guestbook | Explore a working demo with direct checks and no tooling workspace |
+| `minimal` | Counter | Start with one contract, its typed Effect script and dedicated browser and native tests |
+
+The minimal profile opens Debug contracts. Read the count, simulate an increase of five, send it and inspect the event. The generator produces its Counter from the same source template as the contract flow. CI recompiles the Counter and compares the output byte for byte.
 
 ```sh
+bun run create ../my-counter --profile minimal
 bun run create ../my-dapp --profile app
 bun run factory:review ../my-dapp
 ```
 
-Both profiles include `.scaffold-tevm.json` with a hash for each managed file. Commit it with your app. From an updated copy of the factory, run `bun run factory:review ../my-dapp` to compare the original hashes, your files and the current template. Review reads only known starter paths. It leaves both the files and the baseline untouched. Keep the original manifest for future comparisons.
+All profiles include `.scaffold-tevm.json` with a hash for each managed file. Commit it with your app. From an updated copy of the factory, run `bun run factory:review ../my-dapp` to compare the original hashes, your files and the current template. Review reads only known starter paths. It leaves both the files and the baseline untouched. Keep the original manifest for future comparisons.
 
 | Report | Meaning |
 | --- | --- |
