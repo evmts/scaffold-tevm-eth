@@ -11,6 +11,27 @@ import { review } from "./review.ts"
 import { createProject } from "./create.ts"
 import { template } from "./project.ts"
 
+function verifyWorkflow(source: string, jobs: string[]) {
+  const data = execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text())))"],
+    { input: source, encoding: "utf8" })
+  const workflow = JSON.parse(data)
+  assert.deepEqual(workflow.permissions, { contents: "read" })
+  assert.deepEqual(Object.keys(workflow.jobs), jobs)
+  for (const job of jobs) {
+    const steps = workflow.jobs[job].steps
+    assert.ok(steps.some((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@")))
+    for (const step of steps) {
+      if (!step.uses) continue
+      assert.match(step.uses, /@[0-9a-f]{40}$/, "Pin the action to a full commit")
+      if (step.uses.startsWith("actions/checkout@")) assert.equal(step.with["persist-credentials"], false)
+      if (step.uses.startsWith("oven-sh/setup-bun@")) {
+        assert.equal("bun@" + step.with["bun-version"], JSON.parse(readFileSync("package.json", "utf8")).packageManager)
+      }
+    }
+  }
+  assert.match(source, /[0-9a-f]{64}  \$RUNNER_TEMP\/solc" \| sha256sum -c/)
+}
+
 test("projected Smithers flows expose their typed inputs", () => {
   const flow = (id: string) => JSON.parse(readFileSync(".smithers/factory.json", "utf8"))
     .flows.find((f: { id: string }) => f.id === id)
@@ -32,6 +53,7 @@ test("independent Smithers runs produce identical files without repository or lo
   const [a, b] = runs
   assert.equal(a.files, new Set(template).size + 1)
   assert.equal(a.profile, "full")
+  verifyWorkflow(readFileSync(join(a.directory, ".github/workflows/verify.yml"), "utf8"), ["scaffold", "smithers"])
   assert.equal(a.digest, b.digest)
   assert.match(a.digest, /^[0-9a-f]{64}$/)
   for (const file of template) {
@@ -75,6 +97,7 @@ test("standalone app retains direct checks without shipping automation", async t
   assert.equal(pkg.scripts.create, undefined)
   assert.ok(pkg.scripts.verify && pkg.scripts["test:browser"])
   const workflow = readFileSync(file(".github/workflows/verify.yml"), "utf8")
+  verifyWorkflow(workflow, ["scaffold"])
   assert.match(workflow, /bun run test:browser/)
   assert.doesNotMatch(workflow, /smithers:|tools:install|factory:test/)
   const report = await Effect.runPromise(review(receipt.directory))

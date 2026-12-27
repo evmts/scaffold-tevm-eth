@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pin GitHub Actions to release commits and check both generated workflows for read-only permissions, compiler integrity and Bun version alignment.
+
 - Load browser codecs on demand and serve compressed assets. Check the actual first-load script count and size in Chrome.
 
 - Surface compiler errors without discarding the last successful build. Keep drafts visible on disconnect and session change. Added a real development server recovery test.
