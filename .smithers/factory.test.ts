@@ -1,13 +1,25 @@
 import { execFileSync } from "node:child_process"
 import { contracts, src, test as tests, web } from "./inputs.ts"
 import { strict as assert } from "node:assert"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { Effect } from "effect"
+import { review } from "./review.ts"
 import { createProject } from "./create.ts"
 import { template } from "./project.ts"
+
+test("projected Smithers flows expose their typed inputs", () => {
+  const flow = (id: string) => JSON.parse(readFileSync(".smithers/factory.json", "utf8"))
+    .flows.find((f: { id: string }) => f.id === id)
+  assert.deepEqual(flow("create").inputSchema.schema.properties.profile.enum, ["full", "app"])
+  for (const name of ["create", "review"]) {
+    assert.equal(flow(name).inputSchema.schema.properties.destination.type, "string")
+  }
+  assert.deepEqual(flow("review").capabilities, ["fs:read:**"])
+})
 
 test("independent Smithers runs produce identical files without repository or local state", async t => {
   const root = mkdtempSync(join(tmpdir(), "tevm-factory-"))
@@ -18,7 +30,8 @@ test("independent Smithers runs produce identical files without repository or lo
     runs.push(await Effect.runPromise(createProject(join(root, name, "my-app"))))
   }
   const [a, b] = runs
-  assert.equal(a.files, new Set(template).size)
+  assert.equal(a.files, new Set(template).size + 1)
+  assert.equal(a.profile, "full")
   assert.equal(a.digest, b.digest)
   assert.match(a.digest, /^[0-9a-f]{64}$/)
   for (const file of template) {
@@ -48,4 +61,64 @@ test("all tracked app inputs are in the template and Smithers checks", () => {
     .split("\0").filter(Boolean).sort()
   assert.deepEqual([...src, ...contracts, ...web, ...tests].sort(), tracked,
     "Update .smithers/inputs.ts for added or removed app files")
+})
+
+test("standalone app retains direct checks without shipping automation", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-app-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const receipt = await Effect.runPromise(createProject(join(parent, "sample"), "app"))
+  assert.equal(receipt.profile, "app")
+  const file = (path: string) => join(receipt.directory, path)
+  assert.equal(existsSync(file(".smithers")), false)
+  const pkg = JSON.parse(readFileSync(file("package.json"), "utf8"))
+  assert.equal(pkg.name, "sample")
+  assert.equal(pkg.scripts.create, undefined)
+  assert.ok(pkg.scripts.verify && pkg.scripts["test:browser"])
+  const workflow = readFileSync(file(".github/workflows/verify.yml"), "utf8")
+  assert.match(workflow, /bun run test:browser/)
+  assert.doesNotMatch(workflow, /smithers:|tools:install|factory:test/)
+  const report = await Effect.runPromise(review(receipt.directory))
+  assert.equal(report.unchanged, receipt.files - 1)
+  assert.deepEqual(report.conflicts, [])
+})
+
+test("three-way review distinguishes edits, deletions, template changes and collisions without writes", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-merge-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const { directory } = await Effect.runPromise(createProject(join(parent, "sample")))
+  const file = (path: string) => join(directory, path)
+  const manifest = file(".scaffold-tevm.json")
+  const lock = JSON.parse(readFileSync(manifest, "utf8"))
+  writeFileSync(file("README.md"), "mine")
+  writeFileSync(file("web/app.ts"), "also mine")
+  rmSync(file("test/api.test.ts"))
+  rmSync(file("web/icons.ts"))
+  delete lock.files["web/icons.ts"]
+  lock.files["web/app.ts"] = "a".repeat(64)
+  lock.files["CHANGELOG.md"] = createHash("sha256").update("old").digest("hex")
+  writeFileSync(file("CHANGELOG.md"), "old")
+  lock.files["retired.md"] = "b".repeat(64)
+  writeFileSync(manifest, JSON.stringify(lock))
+  const result = await Effect.runPromise(review(directory))
+  assert.deepEqual(result.local, ["README.md"])
+  assert.deepEqual(result.conflicts, ["web/app.ts"])
+  assert.deepEqual(result.updates, ["CHANGELOG.md"])
+  assert.deepEqual(result.added, ["web/icons.ts"])
+  assert.deepEqual(result.deleted, ["test/api.test.ts"])
+  assert.deepEqual(result.retired, ["retired.md"])
+  assert.equal(readFileSync(file("web/app.ts"), "utf8"), "also mine")
+  assert.equal(readFileSync(file("CHANGELOG.md"), "utf8"), "old")
+  assert.equal(readFileSync(manifest, "utf8"), JSON.stringify(lock))
+})
+
+test("review refuses malformed manifests and symlinked inputs", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-unsafe-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const { directory } = await Effect.runPromise(createProject(join(parent, "sample")))
+  const failure = () => Effect.runPromise(Effect.flip(review(directory)))
+  rmSync(join(directory,"web"), { recursive: true })
+  symlinkSync(parent, join(directory, "web"), "dir")
+  assert.match(String(await failure()), /Unsafe project path/)
+  writeFileSync(join(directory,".scaffold-tevm.json"), "{}")
+  assert.match(String(await failure()), /Invalid starter manifest/)
 })

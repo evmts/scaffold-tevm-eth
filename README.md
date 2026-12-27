@@ -42,6 +42,27 @@ bun run dev
 
 Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. The generated app has no Git history. Set the repository URL in its `.smithers/WORKSPACE.ts` when you create a remote.
 
+### Choose a profile and review upgrades
+
+The default `full` profile includes the Smithers workflows, so the new project can itself generate starters. Use `app` for a smaller standalone checkout with the same local chain, browser and direct verification, without the tooling workspace.
+
+```sh
+bun run create ../my-dapp --profile app
+bun run factory:review ../my-dapp
+```
+
+Both profiles include `.scaffold-tevm.json` with a hash for each managed file. Commit it with your app. From an updated copy of the factory, run `bun run factory:review ../my-dapp` to compare the original hashes, your files and the current template. Review reads only known starter paths. It leaves both the files and the baseline untouched. Keep the original manifest for future comparisons.
+
+| Report | Meaning |
+| --- | --- |
+| `unchanged` | Files already match the current template |
+| `local` or `deleted` | Your checkout changed and the template stayed the same |
+| `updates` or `added` | The template changed and your copy still matches its original version, or a new file is available |
+| `conflicts` | Both sides changed the same path differently |
+| `retired` | The template no longer manages this path |
+
+To inspect an update, generate a fresh sibling copy using the same name and profile under another parent. Compare the reported paths in your editor. Review never overwrites your work or deletes retired files.
+
 ### Check the factory
 
 In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, UI bundle, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.

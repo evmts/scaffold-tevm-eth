@@ -10,26 +10,58 @@ export const template = [
   "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
   ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
-  ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts"
+  ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts",
+  ".smithers/flows/review/flow.ts", ".smithers/review.ts"
 ].sort()
 
 const root = realpathSync(join(import.meta.dirname, ".."))
 
-export function prepare(destination: string) {
+export type Profile = "full" | "app"
+const lock = ".scaffold-tevm.json"
+const hash = (content: Buffer) => createHash("sha256").update(content).digest("hex")
+const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
+const inputs = (profile: Profile) => profile === "app" ? template.filter(f => !f.startsWith(".smithers/")) : template
+
+export function prepare(destination: string, profile: Profile) {
   const path = resolve(destination)
   const slug = basename(path)
-  if (!/^[a-z][a-z0-9-]{0,62}$/.test(slug)) throw Error("Use a lowercase project name with letters, digits and dashes.")
+  if (!validName(slug)) throw Error("Use a lowercase project name with letters, digits and dashes.")
   const target = join(realpathSync(dirname(path)), slug)
   if (lstatSync(target, { throwIfNoEntry: false })) throw Error("Destination already exists. Choose a new directory.")
-  for (const file of template) {
-    const source = join(root, file)
-    if (source !== realpathSync(source) || !lstatSync(source).isFile()) throw Error("Invalid template file " + file)
-  }
+  for (const file of inputs(profile)) checkSource(file)
   return target
 }
 
-function render(file: string, name: string) {
-  const input = readFileSync(join(root, file))
+function checkSource(file: string) {
+  const source = join(root, file)
+  if (source !== realpathSync(source) || !lstatSync(source).isFile()) throw Error("Invalid template file " + file)
+  return source
+}
+
+function render(file: string, name: string, profile: Profile) {
+  const input = readFileSync(checkSource(file))
+  if (profile === "app") {
+    if (file === "package.json") {
+      const pkg = JSON.parse(input.toString())
+      pkg.name = name
+      for (const script of Object.keys(pkg.scripts)) {
+        if (script.startsWith("factory:") || ["tools:install", "ci", "create"].includes(script)) delete pkg.scripts[script]
+      }
+      return Buffer.from(JSON.stringify(pkg, null, 2) + "\n")
+    }
+    if (file === ".github/workflows/verify.yml") {
+      const [checks, tools] = input.toString().split("\n  smithers:\n")
+      if (!tools) throw Error("Missing Smithers job in the template")
+      return Buffer.from(checks.trimEnd() + "\n")
+    }
+    if (file === "README.md") {
+      const doc = input.toString()
+      const start = doc.indexOf("## Generate a project with Smithers")
+      const end = doc.indexOf("## Develop a contract")
+      if (start === -1 || end < start) throw Error("Missing starter sections")
+      return Buffer.from(doc.slice(0, start) + "This project was generated with the app profile. Keep .scaffold-tevm.json to compare it with a newer starter.\n\n" + doc.slice(end))
+    }
+  }
   if (file === "package.json" || file === "bun.lock") {
     const old = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).name
     const key = '"name": ' + JSON.stringify(old)
@@ -44,9 +76,12 @@ function render(file: string, name: string) {
   return input
 }
 
-export function writeProject(destination: string) {
-  const directory = prepare(destination)
-  const files = template.map(file => ({ file, content: render(file, basename(directory)) }))
+export function writeProject(destination: string, profile: Profile) {
+  const directory = prepare(destination, profile)
+  const name = basename(directory)
+  const files = inputs(profile).map(file => ({ file, content: render(file, name, profile) }))
+  const manifest = { version: 1, name, profile, files: Object.fromEntries(files.map(f => [f.file, hash(f.content)])) }
+  files.push({ file: lock, content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n") })
   const written: string[] = []
   const directories = new Set<string>()
   const digest = createHash("sha256")
@@ -69,10 +104,54 @@ export function writeProject(destination: string) {
       if (!readFileSync(path).equals(content)) throw Error("Content mismatch for " + file)
       digest.update(file).update("\0").update(String(content.length)).update("\0").update(content)
     }
-    return { directory, files: files.length, digest: digest.digest("hex") }
+    return { directory, profile, files: files.length, digest: digest.digest("hex") }
   } catch (error) {
     for (const path of written.reverse()) unlinkSync(path)
     for (const path of [...directories].reverse()) rmdirSync(path)
     throw error
   }
+}
+
+// Read only known starter paths. The manifest is untrusted input and never
+// supplies a filesystem path, including when a previous version retired a file.
+function existing(directory: string, file: string) {
+  let path = directory
+  const parts = file.split("/")
+  for (const [i, component] of parts.entries()) {
+    path = join(path, component)
+    const stat = lstatSync(path, { throwIfNoEntry: false })
+    if (!stat) return
+    if (i === parts.length - 1 ? !stat.isFile() : !stat.isDirectory()) throw Error("Unsafe project path " + file)
+  }
+  return readFileSync(path)
+}
+
+export function reviewProject(destination: string) {
+  const directory = realpathSync(resolve(destination))
+  const raw = existing(directory, lock)
+  if (!raw) throw Error("No .scaffold-tevm.json in " + directory)
+  const { version, name, profile, files } = JSON.parse(raw.toString())
+  if (version !== 1 || typeof name !== "string" || !validName(name) || !["full", "app"].includes(profile)
+    || !files || typeof files !== "object" || Array.isArray(files)
+    || !Object.values(files).every(v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v))) {
+    throw Error("Invalid starter manifest")
+  }
+  const changes = { local: [] as string[], updates: [] as string[], conflicts: [] as string[],
+    added: [] as string[], deleted: [] as string[], retired: [] as string[] }
+  let unchanged = 0
+  const paths = inputs(profile)
+  for (const file of paths) {
+    const previous = Object.hasOwn(files, file) ? files[file] : undefined
+    const current = existing(directory, file)
+    const upstream = hash(render(file, name, profile))
+    const local = current && hash(current)
+    if (local === upstream) unchanged++
+    else if (!previous && !current) changes.added.push(file)
+    else if (local === previous) changes.updates.push(file)
+    else if (upstream !== previous) changes.conflicts.push(file)
+    else if (!current) changes.deleted.push(file)
+    else changes.local.push(file)
+  }
+  changes.retired = Object.keys(files).filter(file => !paths.includes(file)).sort()
+  return { directory, name, profile: profile as Profile, unchanged, ...changes }
 }

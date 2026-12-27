@@ -4,13 +4,51 @@
     {
       "id": "create",
       "description": "Create an independent Scaffold TEVM checkout and verify every emitted file.",
-      "summary": "Generate and verify a clean starter directory.",
+      "summary": "Generate a full starter or a standalone app and verify every file.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/create/flow.ts",
       "capabilities": [
         "fs:read:**",
         "fs:write:**"
+      ],
+      "model": null,
+      "modelInvocable": true,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "destination": {
+              "type": "string"
+            },
+            "profile": {
+              "type": "string",
+              "enum": [
+                "full",
+                "app"
+              ]
+            }
+          },
+          "required": [
+            "destination",
+            "profile"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    },
+    {
+      "id": "review",
+      "description": "Compare a generated project with its original manifest and the current template without writing files.",
+      "summary": "Compare a generated app against its baseline and the current template without changes.",
+      "featured": false,
+      "kind": "ts",
+      "path": ".smithers/flows/review/flow.ts",
+      "capabilities": [
+        "fs:read:**"
       ],
       "model": null,
       "modelInvocable": true,

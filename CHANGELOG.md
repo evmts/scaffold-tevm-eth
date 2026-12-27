@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added the standalone app profile and a read-only Smithers review workflow that compares starter upgrades with local edits.
+
 - Indexed receipts once per block. Page through blocks, transactions and emitted logs independently, with snapshot-aware cursors.
 
 - Added linked transaction, address and block views with exact fees, decoded parameters, paged events, raw JSON and copyable links.

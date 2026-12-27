@@ -1,13 +1,20 @@
 import { Smithers as S } from "@smthrs/targets"
 
 export const factory = S.Factory({
-  flows: [S.Flow({ flow: "create", summary: "Generate and verify a clean starter directory.", featured: true })],
+  flows: [
+    S.Flow({ flow: "create", summary: "Generate a full starter or a standalone app and verify every file.", featured: true }),
+    S.Flow({ flow: "review", summary: "Compare a generated app against its baseline and the current template without changes." })
+  ],
   summary: "Build and verify an Effect-native Ethereum starter against a fresh local ZEVM chain."
 })
 
 export const home = S.Factory.Home({
   blocks: [
-    S.Home.Flows({ title: "Create a starter" }),
+    S.Home.Flows({ title: "Starter workflows" }),
+    S.Home.Text({
+      title: "Create and review",
+      text: "Run bun run create ../my-app for the full factory, or add --profile app for just the app and direct checks. Use bun run factory:review ../my-app to find local edits and upstream changes."
+    }),
     S.Home.Text({
       title: "Scaffold TEVM",
       text: "Run bun install --frozen-lockfile and bun run dev. Simulate a paint before sending it. Inspect the receipt and restore your snapshot."

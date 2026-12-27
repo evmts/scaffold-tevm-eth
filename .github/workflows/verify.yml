@@ -47,6 +47,13 @@ jobs:
           cd "$RUNNER_TEMP/tevm-example"
           bun install --frozen-lockfile
           bun run verify
+      - name: Check standalone generation and review
+        run: |
+          bun run create "$RUNNER_TEMP/standalone" --profile app
+          bun run factory:review "$RUNNER_TEMP/standalone"
+          cd "$RUNNER_TEMP/standalone"
+          bun install --frozen-lockfile
+          bun run verify
       - name: Run the uncached Smithers graph
         id: graph
         run: |

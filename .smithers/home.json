@@ -2,7 +2,12 @@
   "blocks": [
     {
       "type": "flows",
-      "title": "Create a starter"
+      "title": "Starter workflows"
+    },
+    {
+      "type": "text",
+      "title": "Create and review",
+      "text": "Run bun run create ../my-app for the full factory, or add --profile app for just the app and direct checks. Use bun run factory:review ../my-app to find local edits and upstream changes."
     },
     {
       "type": "text",
