@@ -39,7 +39,7 @@ function show(title: string, body: string) {
 
 function useAddress({ address, session }: { address: string, session: Session }) {
   if (data.session !== session.session) { location.reload(); return }
-  if (from !== address) forms.clearResults()
+  if (from !== address || data.epoch !== session.epoch) forms.clearResults()
   from = address
   data = session
   preference("account", from)
@@ -125,11 +125,17 @@ const refresh = Effect.gen(function* () {
     location.reload()
     return
   }
-  // A restore can replace a branch at the same height. Discard its cached
-  // inspection trail, but keep the dialog open during ordinary mining.
-  if (data && next.epoch !== data.epoch && modal.open && modal.querySelector(".permalink")) {
-    modal.close()
-    notice("Snapshot restored. Reopen the explorer to inspect the current chain.")
+  // A restore can replace a branch at the same height. Preserve drafts
+  // and the active field, but invalidate results from the discarded chain.
+  if (data && next.epoch !== data.epoch) {
+    forms.clearResults()
+    toast.hidden = true
+    if (modal.open) {
+      const transfer = modal.querySelector<HTMLFormElement>("#transfer")
+      if (transfer) clearQuote(transfer)
+      if (modal.querySelector(".inspection, .zoom, [data-action=revert]")) modal.close()
+    }
+    notice("Snapshot restored. Results from the previous chain were cleared.")
   }
   data = next
   connection.set("online")
@@ -137,12 +143,18 @@ const refresh = Effect.gen(function* () {
   render(true)
 })
 
-function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {}, output?: HTMLOutputElement) {
+function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {},
+  output?: HTMLOutputElement, changed?: (value: A) => boolean) {
   if (busy) return
   busy = true
   document.body.setAttribute("aria-busy", "true")
   Effect.runFork(task.pipe(
+    // A successful POST is final. Publish the hash and consume the quote
+    // before refreshing. On a failed GET only the state read may be retried.
     Effect.tap(value => Effect.sync(() => done(value))),
+    Effect.tap(value => changed?.(value) ? refresh.pipe(
+      Effect.catchAll(() => Effect.sync(() => connection.set("stale")))
+    ) : Effect.void),
     Effect.catchAllCause(cause => Effect.sync(() => {
       const message = String(cause).split("\n")[0].replace(/^Error: /, "")
       if (output) output.innerHTML = `<span class="error" role="alert">${icon("close", 15)}${esc(message)}</span>`
@@ -162,7 +174,7 @@ function run<A, E>(task: Effect.Effect<A, E>, done: (value: A) => void = () => {
 function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTMLOutputElement) {
   if (busy) return
   if (output) output.textContent = "Running…"
-  run(task.pipe(Effect.tap(() => changes ? refresh : Effect.void)), (result: ResponseData) => {
+  run(task, (result: ResponseData) => {
     modal.close()
     const height = result.block ?? data.blocks[0].height
     if (result.hash) {
@@ -174,7 +186,7 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
       showSimulation(modal, data, result, result.simulation)
     } else if (output) output.innerHTML = readResult(result.result, height)
     else notice(String(result.result))
-  }, output)
+  }, output, () => changes)
 }
 
 const mutate = (cmd: Command) => {
@@ -289,14 +301,13 @@ document.addEventListener("keydown", event => {
 const switchAccount = (address: string) => run(selectWallet(address), useAddress)
 
 function pay(form: HTMLFormElement, max = false) {
-  run(payment(data, from, form, max).pipe(
-    Effect.tap(result => result?.hash ? refresh : Effect.void)
-  ), result => {
+  run(payment(data, from, form, max), result => {
     if (result?.hash) {
+      clearQuote(form)
       modal.close()
       notice("Sent local ETH in block #" + result.block, false, result.hash)
     }
-  })
+  }, undefined, result => !!result?.hash)
 }
 
 document.addEventListener("click", event => {
@@ -310,7 +321,7 @@ document.addEventListener("click", event => {
   if (!button || busy) return
   const d = button.dataset
   if (d.action === "reload") return location.reload()
-  if (d.action === "retry") return run(refresh)
+  if (d.action === "retry") return run(refresh.pipe(Effect.catchAll(() => Effect.void)))
   if (!data) return
   const clipboard = d.action === "copy-raw" ? modal.querySelector(".raw")?.textContent : d.copy
   if (clipboard != null) return run(Effect.tryPromise(() => navigator.clipboard.writeText(clipboard)), () => {
@@ -485,6 +496,8 @@ Effect.runFork(Stream.runForEach(versions, result => Effect.sync(() => {
   connection.diagnostics(result.right.issues)
   if (busy || editor.drawing) return
   if (!data || connection.offline || data.revision !== result.right.revision || data.session !== result.right.session) {
-    run(refresh.pipe(Effect.tapError(() => Effect.sync(() => connection.set("offline")))))
+    run(refresh.pipe(Effect.catchAll(() => Effect.sync(() => {
+      if (!connection.offline) connection.set("offline")
+    }))))
   }
 })))

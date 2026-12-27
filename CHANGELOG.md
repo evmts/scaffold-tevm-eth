@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Clear invalidated reads, receipts, previews and transfer quotes on snapshot restore while retaining drafts and focus.
+
+- Show a confirmed transaction immediately and retry only the state read if the follow-up refresh fails.
+
 - Decode custom errors propagated across contracts. Check nested simulations against real receipts and exercise generated ABI types in a disposable project. Recompile changed Solidity before running tests.
 
 - Search by deployed contract name, block hash or number. Show the full checksummed address and keep invalid input editable. Batch read-only JSON-RPC requests against one chain state.

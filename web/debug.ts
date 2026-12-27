@@ -122,7 +122,9 @@ export class Forms {
   }
 
   clearResults() {
-    for (const form of this.forms.values()) form.querySelector("output")?.replaceChildren()
+    for (const form of this.forms.values()) {
+      if (form.classList.contains("method")) form.querySelector("output")?.replaceChildren()
+    }
   }
 }
 

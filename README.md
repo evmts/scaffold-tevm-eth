@@ -164,7 +164,7 @@ Open **Debug contracts** and choose a deployment. Each function shows the Solidi
 
 A simulation runs on the current local block. ZEVM's call tracer supplies the logs, including nested calls. The prestate tracer computes the change to each storage word and balance, without sending a transaction. The estimated network fee is separate. Solidity's storage layout supplies labels for fixed slots. Dynamic storage and packed fields are shown as whole hex words. This preview reflects the block shown. Re-run it after mining if the state matters.
 
-Choose **Use mine** to insert the active address. The result of a read shows the block it came from, even if another tab mines again. Simulation and validation errors appear beside the relevant method. Drafts and results survive navigation until a page reload. Switching accounts clears the results. Copy the current URL to link to a contract and tab, for example [Guestbook writes](http://127.0.0.1:5173/#code/Guestbook/write).
+Choose **Use mine** to insert the active address. The result of a read shows the block it came from, even if another tab mines again. Simulation and validation errors appear beside the relevant method. Drafts and results survive navigation until a page reload. Switching accounts or restoring a snapshot clears old results while preserving your inputs. A confirmed write stays confirmed if the next state request fails. The app retries the read automatically and pauses new writes until it catches up. Copy the current URL to link to a contract and tab, for example [Guestbook writes](http://127.0.0.1:5173/#code/Guestbook/write).
 
 ## Write your own app
 
