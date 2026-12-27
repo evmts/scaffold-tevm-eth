@@ -63,6 +63,21 @@ Both profiles include `.scaffold-tevm.json` with a hash for each managed file. C
 
 To inspect an update, generate a fresh sibling copy using the same name and profile under another parent. Compare the reported paths in your editor. Review never overwrites your work or deletes retired files.
 
+### Add a contract and its first test
+
+From a full checkout with the tools installed and native solc 0.8.30 on PATH, preview and create a counter.
+
+```sh
+bun run factory:contract Counter --dry-run
+bun run factory:contract Counter
+bun run compile
+bun run verify
+```
+
+The flow creates `contracts/Counter.sol` and `test/Counter.test.ts`. The test simulates a change without mining, sends it, then checks the indexed sender, amount and new total. Open **Debug contracts → Counter → Write**, call `increase` with 5 and inspect **Events**. A zero amount reverts. Existing files are left alone.
+
+The generator registers the pair in `.smithers/additions.json` for CI and future starters. Commit that file, the two new files and `src/generated.ts` together. If you rename or delete the pair, update the registry too. Manually added files still belong in `.smithers/inputs.ts`.
+
 ### Check the factory
 
 In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, UI bundle, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.

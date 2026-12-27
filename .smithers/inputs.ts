@@ -1,3 +1,16 @@
+import additions from "./additions.json" with { type: "json" }
+
+export const isContractName = (name: unknown): name is string =>
+  typeof name === "string" && /^[A-Z][A-Za-z0-9]{0,63}$/.test(name)
+export function names(list: unknown): string[] {
+  if (!Array.isArray(list) || !list.every(isContractName) || list.length !== new Set(list).size) {
+    throw Error("Invalid contract registry in .smithers/additions.json")
+  }
+  return list
+}
+
+const extra = names(additions)
+export const contractTests = extra.map(name => "test/" + name + ".test.ts")
 export const src = [
   "src/build.ts",
   "src/compile.ts",
@@ -17,7 +30,8 @@ export const test = [
   "test/http.ts",
   "test/loopback.test.ts",
   "test/studio.test.ts",
-  "test/watch.ts"
+  "test/watch.ts",
+  ...contractTests
 ] as const
 export const web = [
   "web/app.ts",
@@ -40,5 +54,6 @@ export const web = [
 ] as const
 export const contracts = [
   "contracts/Guestbook.sol",
-  "contracts/PixelBoard.sol"
+  "contracts/PixelBoard.sol",
+  ...extra.map(name => "contracts/" + name + ".sol")
 ] as const

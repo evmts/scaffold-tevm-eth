@@ -3,6 +3,7 @@ import { Smithers as S } from "@smthrs/targets"
 export const factory = S.Factory({
   flows: [
     S.Flow({ flow: "create", summary: "Generate a full starter or a standalone app and verify every file.", featured: true }),
+    S.Flow({ flow: "contract", summary: "Preview or add a Solidity counter, a native Effect test and Smithers CI inputs.", featured: true }),
     S.Flow({ flow: "review", summary: "Compare a generated app against its baseline and the current template without changes." })
   ],
   summary: "Build and verify an Effect-native Ethereum starter against a fresh local ZEVM chain."
@@ -14,6 +15,10 @@ export const home = S.Factory.Home({
     S.Home.Text({
       title: "Create and review",
       text: "Run bun run create ../my-app for the full factory, or add --profile app for just the app and direct checks. Use bun run factory:review ../my-app to find local edits and upstream changes."
+    }),
+    S.Home.Text({
+      title: "Add a contract",
+      text: "Run bun run factory:contract Counter --dry-run to preview paths, then remove --dry-run. Compile with solc 0.8.30 via bun run compile, then run bun run verify."
     }),
     S.Home.Text({
       title: "Scaffold TEVM",

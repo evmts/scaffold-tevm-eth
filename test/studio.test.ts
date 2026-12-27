@@ -142,7 +142,7 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     for (let i = 0; i < 35; i++) yield* run({ _tag: "Mine" })
     const latest = yield* state
     expect(latest.blocks.every(b => b.transactionCount === 0)).toBe(true)
-    expect(latest.transactions.total).toBe(17)
+    expect(latest.transactions.total).toBe(s.transactions.total + 15)
     expect(latest.transactions.items).toHaveLength(12)
     expect(latest.logs.PixelBoard.total).toBe(25)
     const history = (list: string, cursor: string, epoch = latest.epoch) =>
@@ -153,15 +153,17 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(yield* run(history("blocks", latest.nextBlock!))).toMatchObject({ result: { list: "blocks" } })
     expect((yield* state).revision).toBe(latest.revision)
     const earlier = history("transactions", latest.transactions.next!)
+    const end = s.blocks[0].height + 3
+    const items = Array.from({ length: Math.min(12, end) }, (_, i) => ({ block: end - i }))
     const old = yield* run(earlier)
-    expect(old).toMatchObject({ result: { page: { items: [5,4,3,2,1].map(block => ({ block })), next: null } } })
+    expect(old).toMatchObject({ result: { page: { items, next: end > 12 ? expect.any(String) : null } } })
     yield* run(stroke(1))
-    expect(yield* run(earlier)).toMatchObject({ result: { page: { items: [5,4,3,2,1].map(block => ({ block })) } } })
+    expect(yield* run(earlier)).toMatchObject({ result: { page: { items } } })
     yield* Effect.flip(run(history("transactions", "0.invalid")))
     yield* run({ _tag: "Revert" })
     yield* run(stroke(1))
     const restored = yield* state
-    expect(restored.transactions.total).toBe(4)
+    expect(restored.transactions.total).toBe(s.transactions.total + 2)
     expect(restored.logs.Guestbook.total).toBe(0)
     expect(restored.logs.PixelBoard.total).toBe(26)
     expect(restored.transactions.items[0].contract).toBe("PixelBoard")

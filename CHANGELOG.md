@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preview and add Solidity contracts with native tests from the Smithers factory. Exercise history, receipts and HTTP behavior relative to the actual deployment height.
+
 - Pin GitHub Actions to release commits and check both generated workflows for read-only permissions, compiler integrity and Bun version alignment.
 
 - Load browser codecs on demand and serve compressed assets. Check the actual first-load script count and size in Chrome.

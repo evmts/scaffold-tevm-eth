@@ -41,6 +41,43 @@
       "flows": []
     },
     {
+      "id": "contract",
+      "description": "Add a local Solidity counter with a native Effect test and register the files with Smithers.",
+      "summary": "Preview or add a Solidity counter, a native Effect test and Smithers CI inputs.",
+      "featured": true,
+      "kind": "ts",
+      "path": ".smithers/flows/contract/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:contracts/**",
+        "fs:write:test/**",
+        "fs:write:.smithers/additions.json*"
+      ],
+      "model": null,
+      "modelInvocable": true,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "preview": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "preview"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    },
+    {
       "id": "review",
       "description": "Compare a generated project with its original manifest and the current template without writing files.",
       "summary": "Compare a generated app against its baseline and the current template without changes.",

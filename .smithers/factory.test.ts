@@ -8,6 +8,7 @@ import { join } from "node:path"
 import { test } from "node:test"
 import { Effect } from "effect"
 import { review } from "./review.ts"
+import { addContract } from "./contract.ts"
 import { createProject } from "./create.ts"
 import { template } from "./project.ts"
 
@@ -39,6 +40,8 @@ test("projected Smithers flows expose their typed inputs", () => {
   for (const name of ["create", "review"]) {
     assert.equal(flow(name).inputSchema.schema.properties.destination.type, "string")
   }
+  assert.equal(flow("contract").inputSchema.schema.properties.preview.type, "boolean")
+  assert.equal(flow("contract").inputSchema.schema.properties.name.type, "string")
   assert.deepEqual(flow("review").capabilities, ["fs:read:**"])
 })
 
@@ -144,4 +147,58 @@ test("review refuses malformed manifests and symlinked inputs", async t => {
   assert.match(String(await failure()), /Unsafe project path/)
   writeFileSync(join(directory,".scaffold-tevm.json"), "{}")
   assert.match(String(await failure()), /Invalid starter manifest/)
+})
+
+test("contract generation previews paths, registers files once and rejects existing source", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-new-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const { directory } = await Effect.runPromise(createProject(join(parent, "sample")))
+  const file = (path: string) => join(directory, path)
+  const registry = file(".smithers/additions.json")
+  // The factory can be nested in a project that already has generated contracts.
+  const entries: string[] = JSON.parse(readFileSync(registry, "utf8"))
+  const name = "Sample" + crypto.randomUUID().replaceAll("-", "")
+  const plan = await Effect.runPromise(addContract(name, true, directory))
+  assert.deepEqual(plan.create, [`contracts/${name}.sol`, `test/${name}.test.ts`])
+  const [source, spec] = plan.create.map(file)
+  assert.equal(existsSync(source), false)
+  assert.equal(existsSync(spec), false)
+  assert.deepEqual(JSON.parse(readFileSync(registry, "utf8")), entries)
+  await Effect.runPromise(addContract(name, false, directory))
+  assert.ok(readFileSync(source, "utf8").includes("contract " + name))
+  assert.ok(readFileSync(spec, "utf8").includes("after.logs." + name))
+  assert.deepEqual(JSON.parse(readFileSync(registry, "utf8")), [...entries, name].sort())
+  writeFileSync(source, "custom work")
+  const error = await Effect.runPromise(Effect.flip(addContract(name, false, directory)))
+  assert.match(String(error), /Already registered/)
+  assert.equal(readFileSync(source, "utf8"), "custom work")
+})
+
+test("contract generation preserves the project on collisions, invalid paths and busy registry", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-reject-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const { directory } = await Effect.runPromise(createProject(join(parent, "sample")))
+  const fail = (name: string) => Effect.runPromise(Effect.flip(addContract(name, false, directory)))
+  const registry = join(directory, ".smithers/additions.json")
+  const original = readFileSync(registry)
+  const name = "Sample" + crypto.randomUUID().replaceAll("-", "")
+  const source = join(directory, "contracts", name + ".sol")
+  const spec = join(directory, "test", name + ".test.ts")
+  for (const bad of ["../Foo", "Example.sol", "abc", "123", "A".repeat(65)]) {
+    assert.match(String(await fail(bad)), /PascalCase/)
+  }
+  assert.match(String(await fail("PixelBoard")), /Already exists/)
+  writeFileSync(spec, "work in progress")
+  assert.match(String(await fail(name)), /Already exists/)
+  assert.equal(readFileSync(spec, "utf8"), "work in progress")
+  assert.equal(existsSync(source), false)
+  rmSync(spec)
+  writeFileSync(registry + ".lock", "busy")
+  assert.match(String(await fail(name)), /EEXIST/)
+  assert.equal(readFileSync(registry + ".lock", "utf8"), "busy")
+  assert.equal(existsSync(source), false)
+  rmSync(join(directory, "contracts"), { recursive: true })
+  symlinkSync(parent, join(directory, "contracts"), "dir")
+  assert.match(String(await fail(name)), /Unsafe project directory/)
+  assert.deepEqual(readFileSync(registry), original)
 })

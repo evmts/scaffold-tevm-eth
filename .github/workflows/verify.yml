@@ -14,7 +14,8 @@ jobs:
         with:
           bun-version: 1.4.1
       - run: bun install --frozen-lockfile
-      - name: Recompile with Solidity 0.8.30
+      - &solidity
+        name: Recompile with Solidity 0.8.30
         run: |
           curl -fsSL --retry 3 'https://raw.githubusercontent.com/ethereum/solc-bin/gh-pages/linux-amd64/solc-linux-amd64-v0.8.30+commit.73712a01' -o "$RUNNER_TEMP/solc"
           echo "f3e987dc6ecebd4bd350c48edcbc320b46cf9e3109bd3fc3d88f1acaf4c428f7  $RUNNER_TEMP/solc" | sha256sum -c
@@ -46,12 +47,23 @@ jobs:
       - run: bun run tools:install
       - name: Check Smithers declarations and reproduce the starter
         run: bun run factory:test
+      - *solidity
       - name: Verify a generated project outside this checkout
         run: |
           bun run create "$RUNNER_TEMP/tevm-example"
           cd "$RUNNER_TEMP/tevm-example"
           bun install --frozen-lockfile
           bun run verify
+      - name: Extend the generated project and repeat the app checks
+        run: |
+          cd "$RUNNER_TEMP/tevm-example"
+          bun run tools:install
+          name="SmokeTest$GITHUB_RUN_ID"
+          bun run factory:contract "$name" --dry-run
+          bun run factory:contract "$name"
+          PATH="$RUNNER_TEMP:$PATH" bun run compile
+          bun run verify
+          bun run test:browser
       - name: Check standalone generation and review
         run: |
           bun run create "$RUNNER_TEMP/standalone" --profile app

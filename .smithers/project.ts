@@ -11,7 +11,8 @@ export const template = [
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
   ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
   ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts",
-  ".smithers/flows/review/flow.ts", ".smithers/review.ts"
+  ".smithers/flows/review/flow.ts", ".smithers/review.ts",
+  ".smithers/contract.ts", ".smithers/additions.json", ".smithers/example.ts", ".smithers/flows/contract/flow.ts"
 ].sort()
 
 const root = realpathSync(join(import.meta.dirname, ".."))

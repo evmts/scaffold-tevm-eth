@@ -11,6 +11,11 @@
     },
     {
       "type": "text",
+      "title": "Add a contract",
+      "text": "Run bun run factory:contract Counter --dry-run to preview paths, then remove --dry-run. Compile with solc 0.8.30 via bun run compile, then run bun run verify."
+    },
+    {
+      "type": "text",
       "title": "Scaffold TEVM",
       "text": "Run bun install --frozen-lockfile and bun run dev. Simulate a paint before sending it. Inspect the receipt and restore your snapshot."
     },
