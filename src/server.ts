@@ -18,7 +18,7 @@ const readMethods = new Set([
   "eth_getTransactionCount", "eth_getLogs", "eth_call", "eth_estimateGas", "eth_gasPrice"
 ])
 
-export const serve = (port: number) => Effect.gen(function* () {
+export const application = Effect.gen(function* () {
   const studio = yield* makeStudio
   const transport = yield* Transport
   const context = yield* Effect.context<Effect.Services<typeof studio.state>>()
@@ -41,7 +41,14 @@ export const serve = (port: number) => Effect.gen(function* () {
     if (req.method !== "POST") return new Response("Not found", { status: 404 })
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return new Response(null, { status: 415 })
     const body = yield* Effect.tryPromise({ try: () => req.json(), catch: () => Error("Invalid JSON") })
-    if (url.pathname === "/api") return json(yield* studio.run(body))
+    if (url.pathname === "/api") {
+      const expected = req.headers.get("if-match")
+      if (origin && !expected) return json({ error: "Reload to connect to this session" }, 428)
+      if (expected && expected !== '"' + session + '"') {
+        return json({ error: "Local session changed. Reload before sending another command." }, 412)
+      }
+      return json(yield* studio.run(body))
+    }
     if (url.pathname === "/rpc") {
       const rpc = body as { method?: string, id?: unknown } | null
       if (!rpc?.method || !readMethods.has(rpc.method)) {
@@ -52,18 +59,21 @@ export const serve = (port: number) => Effect.gen(function* () {
     return new Response("Not found", { status: 404 })
   })
 
+  const fetch = (req: Request) => Effect.runPromise(request(req).pipe(
+    Effect.provideContext(context),
+    Effect.catch(error => Effect.succeed(json({ error: error.message }, 400))),
+    Effect.catchCause(cause => Effect.logError(Cause.pretty(cause)).pipe(Effect.as(json({ error: "Internal error" }, 500))))
+  ))
+  return { fetch, refresh: () => { session = crypto.randomUUID() } }
+})
+
+export const serve = (port: number) => Effect.gen(function* () {
+  const { fetch, refresh } = yield* application
   const server = yield* Effect.acquireRelease(
-    Effect.try(() => Bun.serve({
-      hostname: "127.0.0.1", port, maxRequestBodySize: 128 * 1024,
-      fetch: req => Effect.runPromise(request(req).pipe(
-        Effect.provideContext(context),
-        Effect.catch(error => Effect.succeed(json({ error: error.message }, 400))),
-        Effect.catchCause(cause => Effect.logError(Cause.pretty(cause)).pipe(Effect.as(json({ error: "Internal error" }, 500))))
-      ))
-    })),
+    Effect.try(() => Bun.serve({ hostname: "127.0.0.1", port, maxRequestBodySize: 128 * 1024, fetch })),
     server => Effect.promise(() => server.stop(true))
   )
-  return { server, refresh: () => { session = crypto.randomUUID() } }
+  return { server, refresh }
 })
 
 const main = Effect.gen(function* () {

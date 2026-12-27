@@ -61,4 +61,4 @@ jobs:
         if: failure() && steps.graph.outcome == 'failure'
         run: |
           .smithers/node_modules/.bin/smithers-build test \
-            //.smithers:native //.smithers:browser //.smithers:types --no-cache --verbose
+            //.smithers:native //.smithers:http //.smithers:browser //.smithers:types --no-cache --verbose

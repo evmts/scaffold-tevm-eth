@@ -13,6 +13,8 @@ export const test = [
   "test/api.test.ts",
   "test/chrome.ts",
   "test/flows.ts",
+  "test/http.ts",
+  "test/loopback.test.ts",
   "test/studio.test.ts"
 ] as const
 export const web = [

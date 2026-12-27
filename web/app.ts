@@ -106,7 +106,7 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
   })
 }
 
-const mutate = (cmd: Command) => submit(command(cmd), true)
+const mutate = (cmd: Command) => submit(command(data, cmd), true)
 const inspect = (query: string) => run(inspectTransaction(data, query), result =>
   show("Explorer details", `<pre>${format(result)}</pre>`))
 const switchAccount = (address: string) => run(checksum(address), useAddress)
@@ -176,7 +176,7 @@ document.addEventListener("submit", event => {
     case "lookup": return inspect(get("query"))
   }
   const mode = get("mode") as "read" | "write" | "simulate"
-  submit(command({ _tag: "Call", from, mode, contract: debugName, index: Number(form.dataset.index),
+  submit(command(data, { _tag: "Call", from, mode, contract: debugName, index: Number(form.dataset.index),
     args: fields.getAll("arg").map(String), value: get("value") || "0" }), mode === "write", form.querySelector("output")!)
 })
 

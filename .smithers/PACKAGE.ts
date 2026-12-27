@@ -16,8 +16,13 @@ const tests = files(test)
 const data = [...shared, ...server, ...client, ...tests]
 
 const bundle = S.Bun.Build({ script: "build", data, outDirs: ["//dist"] }).provide(install)
+// Keep the sandbox offline on both Linux and macOS. The direct job repeats
+// the HTTP assertions over a real socket and drives Chrome against the node.
 const native = S.Bun.Test({
-  files: ["./test"], data: [...shared, ...server, ...tests], sandbox: { network: "loopback" }
+  files: ["./test/studio.test.ts"], data: [...shared, ...server, ...tests]
+}).provide(install)
+const http = S.Bun.Test({
+  files: ["./test/api.test.ts"], data: [...shared, ...server, ...tests]
 }).provide(install)
 const browser = S.Bun.Test({
   files: ["./web/client.test.ts"], data: [...shared, ...client, ...server]
@@ -28,4 +33,4 @@ const types = S.Shell.Test({
 }).provide(install)
 
 const projection = S.FactoryProjection({ summary: "Check the factory and starter guide against FACTORY.ts." })
-export const Package = S.Package({ targets: { install, bundle, native, browser, types, projection } })
+export const Package = S.Package({ targets: { install, bundle, native, http, browser, types, projection } })

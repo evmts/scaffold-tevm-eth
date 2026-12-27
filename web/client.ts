@@ -17,11 +17,11 @@ export const checksum = (address: string) => Address.from(address).pipe(
   Effect.mapError(() => Error("Invalid Ethereum address"))
 )
 
-const request = <A>(url: string, command?: Command) => Effect.tryPromise({
+const request = <A>(url: string, command?: Command, session?: string) => Effect.tryPromise({
   try: async signal => {
     const response = await fetch(url, {
       signal, method: command ? "POST" : "GET",
-      headers: command ? { "content-type": "application/json" } : {},
+      headers: command ? { "content-type": "application/json", "if-match": '"' + session + '"' } : {},
       body: command && JSON.stringify(command)
     })
     const payload = await response.json()
@@ -32,7 +32,7 @@ const request = <A>(url: string, command?: Command) => Effect.tryPromise({
 }).pipe(Effect.timeout("15 seconds"))
 
 export const state = request<Session>("/api/state")
-export const command = (cmd: Command) => request<ResponseData>("/api", cmd)
+export const command = (session: Session, cmd: Command) => request<ResponseData>("/api", cmd, session.session)
 export const versions = Stream.repeatEffectWithSchedule(
   Effect.either(request<Pick<Session, "session" | "revision">>("/api/version")),
   Schedule.spaced("1 second")
@@ -42,7 +42,7 @@ export const versions = Stream.repeatEffectWithSchedule(
 export function contract<N extends ContractName>(session: Session, name: N, from: string) {
   const deployment = session.contracts.find(c => c.name === name)!
   const call = (mode: "read" | "write" | "simulate", method: string, args: string[], value: string) =>
-    command({ _tag: "Call", contract: name, from, mode, args, value,
+    command(session, { _tag: "Call", contract: name, from, mode, args, value,
       index: deployment.abi.findIndex(f => f.type === "function" && f.name === method) })
   return {
     ...deployment,
@@ -63,7 +63,7 @@ export const decodeInput = (abi: AbiInput, input: CallData) =>
   )
 
 export const inspectTransaction = (session: Session, query: string) => Effect.gen(function* () {
-  const { result } = yield* command({ _tag: "Inspect", query })
+  const { result } = yield* command(session, { _tag: "Inspect", query })
   const tx = (result as { transaction?: { to: string | null, input: CallData } }).transaction
   const target = session.contracts.find(contract => contract.address === tx?.to)
   if (!target || !tx) return result

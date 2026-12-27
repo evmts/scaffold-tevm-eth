@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reject stale browser commands after reload. Exercise the HTTP handler with a closed Smithers sandbox and repeat the suite over loopback.
+
 - Draw multi-color strokes, sample and erase pixels, undo and redo drafts, and simulate or submit the whole board in one transaction.
 - Added real Chrome checks for mouse and keyboard editing, rejected simulations, snapshot restore, theme switching and layout at five widths.
 
