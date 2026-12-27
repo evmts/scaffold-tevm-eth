@@ -7,7 +7,7 @@ import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Ref, Schema, Semaphore } from "effect"
 import { deploy, type Deployment } from "./deploy.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
-import { inspect, recent } from "./history.ts"
+import { inspect, makeHistory } from "./history.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
 
@@ -59,17 +59,18 @@ export const makeStudio = Effect.gen(function* () {
   const board = bindContract(contracts.find(c => c.name === "PixelBoard")!)
   const width = Number(yield* board.read<bigint>("width"))
   const height = Number(yield* board.read<bigint>("height"))
+  const history = makeHistory(contracts)
   const snapshot = yield* Ref.make<Hex | null>(null)
   const revision = yield* Ref.make(0)
   // Serialize the entire logical operation, including simulation, writes and snapshots.
   const lock = yield* Semaphore.make(1)
   const state = lock.withPermits(1)(Effect.gen(function* () {
-    const blocks = yield* recent(contracts)
+    const latest = yield* history.state
     const balances = yield* Effect.forEach(accounts, address => Effect.gen(function* () {
       return { address, balance: String(yield* getBalance(address)) }
     }))
     return {
-      chainId, contracts, accounts: balances, blocks, snapshot: yield* Ref.get(snapshot),
+      chainId, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),
       revision: yield* Ref.get(revision), width, height,
       pixels: Array.from(yield* board.read<Uint8Array>("board")),
       edits: Number(yield* board.read<bigint>("edits"))
@@ -116,9 +117,12 @@ export const makeStudio = Effect.gen(function* () {
         const id = yield* Ref.get(snapshot)
         if (!id) return yield* Effect.fail(invalid("No snapshot to restore"))
         if (!(yield* tevmRevert(id))) return yield* Effect.fail(invalid("Snapshot expired"))
+        history.trim(Number(yield* getBlockNumber()))
         yield* Ref.set(snapshot, null)
         return { result: "Snapshot restored" }
       }
+      case "History":
+        return { result: yield* history.read(cmd) }
       case "Inspect":
         return { result: yield* inspect(cmd.query.trim(), contracts) }
     }
@@ -126,7 +130,7 @@ export const makeStudio = Effect.gen(function* () {
 
   const run = (input: unknown) => lock.withPermits(1)(Effect.gen(function* () {
     const cmd = yield* Schema.decodeUnknownEffect(Command)(input)
-    if (cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
+    if (cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
     return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
   return { state, run, revision: Ref.get(revision) }
@@ -134,4 +138,4 @@ export const makeStudio = Effect.gen(function* () {
 
 export type Studio = Effect.Success<typeof makeStudio>
 export type State = Effect.Success<Studio["state"]>
-export type Activity = State["blocks"][number]["transactions"][number]
+export type { Activity } from "./history.ts"

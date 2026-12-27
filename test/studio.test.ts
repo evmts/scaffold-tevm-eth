@@ -27,8 +27,8 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const after = yield* studio.state
     expect(after.edits).toBe(1)
     expect(after.pixels[0]).toBe(7)
-    const tx = after.blocks[0].transactions[0]
-    expect(tx.events[0]).toMatchObject({ eventName: "Painted", args: { x: 0n, y: 0n, color: 7n, artist: paint.from } })
+    const tx = after.transactions.items[0]
+    expect(after.logs.PixelBoard.items[0]).toMatchObject({ eventName: "Painted", args: { x: 0n, y: 0n, color: 7n, artist: paint.from } })
     expect(yield* studio.run({ _tag: "Inspect", query: tx.hash })).toMatchObject({ result: { receipt: { status: "0x1" } } })
     yield* studio.run({ _tag: "Revert" })
     const restored = yield* studio.state
@@ -56,7 +56,7 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(after.blocks[0].height).toEqual(s.blocks[0].height + 1)
     expect(after.edits).toBe(3)
     expect([0,28,447].map(i => after.pixels[i])).toEqual([7,3,12])
-    const logs = after.blocks[0].transactions[0].events
+    const logs = after.logs.PixelBoard.items.slice().reverse()
     expect(logs.length).toBe(3)
     expect(logs[2]).toMatchObject({ eventName: "Painted", args: { x: 27n, y: 15n, color: 12n } })
   }).pipe(Effect.provide(LocalChain))))
@@ -69,7 +69,7 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(yield* run(sign)).toMatchObject({ block })
     expect(yield* run(call(s, "Guestbook", "message", []))).toEqual({ result: "hello ∆", block })
     expect(yield* run(call(s, "Guestbook", "contributions", [sign.from]))).toEqual({ result: 10000000000000001n, block })
-    expect((yield* state).blocks[0].transactions[0].events[0].eventName).toBe("Signed")
+    expect((yield* state).transactions.items[0].eventName).toBe("Signed")
   }).pipe(Effect.provide(LocalChain))))
 
   test("invalid ABI arguments and Solidity reverts fail before mining", () => Effect.runPromise(Effect.gen(function* () {
@@ -102,6 +102,45 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(now.timestamp).toBe(prior.timestamp + 3600)
     yield* run({ _tag: "Advance", seconds: 1 })
     expect((yield* state).blocks[0].timestamp).toBe(now.timestamp + 1)
+  }).pipe(Effect.provide(LocalChain))))
+
+  test("page through transactions and events across empty blocks and discard an old fork", () => Effect.runPromise(Effect.gen(function* () {
+    const { state, run } = yield* makeStudio
+    const s = yield* state
+    const stroke = (n: number) => call(s, "PixelBoard", "paintBatch", [
+      JSON.stringify(Array.from({ length: n }, (_, i) => i)),
+      JSON.stringify(Array.from({ length: n }, (_, i) => i % 16))
+    ], "write")
+    yield* run(stroke(25))
+    yield* run({ _tag: "Snapshot" })
+    for (let i = 0; i < 14; i++) yield* run(call(s, "Guestbook", "sign", [String(i)], "write"))
+    for (let i = 0; i < 35; i++) yield* run({ _tag: "Mine" })
+    const latest = yield* state
+    expect(latest.blocks.every(b => b.transactionCount === 0)).toBe(true)
+    expect(latest.transactions.total).toBe(17)
+    expect(latest.transactions.items).toHaveLength(12)
+    expect(latest.logs.PixelBoard.total).toBe(25)
+    const history = (list: string, cursor: string, epoch = latest.epoch) =>
+      ({ _tag: "History", list, cursor, epoch, contract: "PixelBoard" })
+    const logs = latest.logs.PixelBoard
+    const page2 = yield* run(history("events", logs.next!))
+    expect(page2).toMatchObject({ result: { page: { items: Array.from({ length: 12 }, (_, i) => ({ index: 12 - i })) } } })
+    expect(yield* run(history("blocks", latest.nextBlock!))).toMatchObject({ result: { list: "blocks" } })
+    expect((yield* state).revision).toBe(latest.revision)
+    const earlier = history("transactions", latest.transactions.next!)
+    const old = yield* run(earlier)
+    expect(old).toMatchObject({ result: { page: { items: [5,4,3,2,1].map(block => ({ block })), next: null } } })
+    yield* run(stroke(1))
+    expect(yield* run(earlier)).toMatchObject({ result: { page: { items: [5,4,3,2,1].map(block => ({ block })) } } })
+    yield* Effect.flip(run(history("transactions", "0.invalid")))
+    yield* run({ _tag: "Revert" })
+    yield* run(stroke(1))
+    const restored = yield* state
+    expect(restored.transactions.total).toBe(4)
+    expect(restored.logs.Guestbook.total).toBe(0)
+    expect(restored.logs.PixelBoard.total).toBe(26)
+    expect(restored.transactions.items[0].contract).toBe("PixelBoard")
+    expect((yield* Effect.flip(run(earlier))).message).toContain("Snapshot restored")
   }).pipe(Effect.provide(LocalChain))))
 
   test("concurrent writes are serialized on a single node", () => Effect.runPromise(Effect.gen(function* () {

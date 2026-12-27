@@ -3,6 +3,7 @@ import { checksum, command, contract, inspectTransaction, state, versions, type 
 import { avatar, balance, copy, esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
+import { Pages } from "./history.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
 import type { Command } from "../src/inputs.ts"
@@ -10,6 +11,7 @@ import type { Command } from "../src/inputs.ts"
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const modal = $<HTMLDialogElement>("dialog")
 const toast = $("#toast")
+const pages = new Pages()
 const editor = new Board()
 let data: Session, from = ""
 let dark = localStorage.theme === "dark", busy = false, offline = false
@@ -68,7 +70,7 @@ function render(update = false) {
     }
     if (page === "search" && main.querySelector("#lookup")) {
       const fresh = document.createElement("template")
-      fresh.innerHTML = explorer(data)
+      fresh.innerHTML = explorer(data, pages)
       const previous = main.querySelectorAll(".heading, .history")
       fresh.content.querySelectorAll(".heading, .history").forEach((node, i) => previous[i].replaceWith(node))
       return
@@ -77,8 +79,8 @@ function render(update = false) {
   editor.detach()
   document.documentElement.classList.toggle("dark", dark)
   $("header").innerHTML = navigation(page, from, dark)
-  main.innerHTML = page === "code" ? debug(data, name, tab) : page === "search" ?
-    explorer(data) : editor.view(data, from)
+  main.innerHTML = page === "code" ? debug(data, name, tab, pages) : page === "search" ?
+    explorer(data, pages) : editor.view(data, from)
   if (page === "play") editor.attach(main, () => busy)
   else forms.attach(main)
 }
@@ -87,6 +89,7 @@ const refresh = Effect.gen(function* () {
   const next = yield* state
   if (data && data.session !== next.session) { location.reload(); return }
   data = next
+  pages.update(data)
   if (!from) from = yield* checksum(localStorage.account || data.accounts[0].address).pipe(
     Effect.orElse(() => checksum(data.accounts[0].address))
   )
@@ -189,6 +192,15 @@ document.addEventListener("click", event => {
   })
   if (d.user) return switchAccount(d.user)
   if (d.query) return inspect(d.query)
+  if (d.page && (d.list === "transactions" || d.list === "blocks" || d.list === "events")) {
+    const list = d.list
+    const { name } = route(location.hash, data)
+    return run(pages.move(data, list, name, d.page), () => {
+      render(true)
+      const target = list === "events" ? ".details" : list === "blocks" ? ".blocks" : ".history"
+      $(target)?.scrollIntoView({ block: "start" })
+    })
+  }
   const detail = trail.at(-1)
   if (d.pane && detail) {
     detail.pane = d.pane as Pane

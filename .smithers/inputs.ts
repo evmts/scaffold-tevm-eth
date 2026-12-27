@@ -25,6 +25,7 @@ export const web = [
   "web/debug.ts",
   "web/details.ts",
   "web/editor.ts",
+  "web/history.ts",
   "web/icons.ts",
   "web/index.html",
   "web/package.json",

@@ -4,46 +4,115 @@ import {
 } from "@tevm/effect"
 import { Effect } from "effect"
 import type { Deployment } from "./deploy.ts"
-import { account, invalid, validate } from "./inputs.ts"
+import { account, invalid, validate, type Command } from "./inputs.ts"
 
-export const transaction = (hash: Hex, contracts: readonly Deployment[]) => Effect.gen(function* () {
+const transaction = (hash: Hex, contracts: readonly Deployment[]) => Effect.gen(function* () {
   const receipt = yield* getTransactionReceipt(hash)
   if (!receipt) return yield* Effect.fail(invalid("Transaction not found"))
   const target = receipt.contractAddress ?? receipt.to
   const contract = contracts.find(c => c.address === target)
   const codec = yield* AbiCodec
-  const events = yield* Effect.forEach(receipt.logs, log => {
+  const events = yield* Effect.forEach(receipt.logs, (log): Effect.Effect<{ eventName: string, args: object, emitter?: string }> => {
     const emitter = contracts.find(c => c.address === log.address)
-    if (!emitter) return Effect.succeed({ eventName: "Log", args: log })
+    if (!emitter) return Effect.succeed({ eventName: "Log", args: log, emitter: undefined })
     return codec.decodeEventLog(emitter.abi, log).pipe(
-      Effect.map(({ eventName, args }) => ({ eventName, args })),
-      Effect.orElseSucceed(() => ({ eventName: "Log", args: log }))
+      Effect.map(({ eventName, args }) => ({ eventName, args, emitter: emitter.name })),
+      Effect.orElseSucceed(() => ({ eventName: "Log", args: log, emitter: emitter.name }))
     )
   })
-  return {
+  const decoded = {
     hash, block: Number(receipt.blockNumber), gas: Number(receipt.gasUsed),
     ok: receipt.status === "0x1", from: receipt.from, to: target, contract: contract?.name,
     kind: receipt.contractAddress ? "Deploy" : contract ? "Call" : "Transfer", events
   }
+  return { decoded, receipt }
 })
 
-export const recent = (contracts: readonly Deployment[], limit = 30) => Effect.gen(function* () {
-  const head = Number(yield* getBlockNumber())
-  const heights = Array.from({ length: Math.min(head + 1, limit) }, (_, i) => BigInt(head - i))
-  return yield* Effect.forEach(heights, height => Effect.gen(function* () {
-    const block = yield* getBlockByNumber(height)
-    if (!block) return yield* Effect.fail(invalid("Missing block " + height))
+type Decoded = Effect.Success<ReturnType<typeof transaction>>["decoded"]
+export type Activity = Omit<Decoded, "events"> & { eventName?: string, eventCount: number }
+export type Log = Decoded["events"][number] & { hash: Hex, block: number, index: number }
+export type Block = { height: number, hash: Hex, timestamp: number, gas: number, transactionCount: number }
+export type Page<T> = { items: T[], total: number, next: string | null }
+const pageSize = 12
+
+// An exclusive cursor names the last item already displayed. The offset is
+// measured from genesis, so appending new items never shifts an older page.
+function page<T>(rows: T[], id: (row: T) => string, cursor = ""): Page<T> {
+  const end = cursor ? Number(cursor.split(".")[0]) : rows.length
+  if (cursor && (!Number.isSafeInteger(end) || end < 0 || end >= rows.length || cursor !== end + "." + id(rows[end]))) {
+    throw invalid("History changed. Return to the latest page.")
+  }
+  const start = Math.max(0, end - pageSize)
+  return {
+    items: rows.slice(start, end).reverse(), total: rows.length,
+    next: start > 0 ? start + "." + id(rows[start]) : null
+  }
+}
+
+export type PageRequest = Extract<Command, { _tag: "History" }>
+
+// The studio lock is the sole writer. A block becomes visible only after
+// every receipt has decoded. Reverts trim all three indexes before reuse.
+export function makeHistory(contracts: readonly Deployment[]) {
+  const blocks: Block[] = []
+  const transactions: Activity[] = []
+  const events = new Map<string, Log[]>(contracts.map(c => [c.name, []]))
+  let epoch = 0
+  const blockPage = (cursor?: string) => page(blocks, row => row.hash, cursor)
+  const transactionPage = (cursor?: string) => page(transactions, row => row.hash, cursor)
+  const eventPage = (name: string, cursor?: string) => {
+    const list = events.get(name)
+    if (!list) throw invalid("Unknown contract")
+    return page(list, row => row.hash + "-" + row.index, cursor)
+  }
+  const trim = (height: number) => {
+    epoch++
+    if (blocks.length > height + 1) blocks.length = height + 1
+    while (transactions.length && transactions.at(-1)!.block > height) transactions.pop()
+    for (const list of events.values()) while (list.length && list.at(-1)!.block > height) list.pop()
+  }
+  const sync = Effect.gen(function* () {
+    const head = Number(yield* getBlockNumber())
+    if (head + 1 < blocks.length) trim(head)
+    for (let height = blocks.length; height <= head; height++) {
+      const b = yield* getBlockByNumber(BigInt(height))
+      if (!b) return yield* Effect.fail(invalid("Missing block " + height))
+      const receipts = yield* Effect.forEach(b.transactions, hash => transaction(hash, contracts))
+      for (const { decoded } of receipts) {
+        const { events: logs, ...tx } = decoded
+        transactions.push({ ...tx, eventName: logs[0]?.eventName, eventCount: logs.length })
+        logs.forEach((entry, index) => {
+          if (entry.emitter) events.get(entry.emitter)?.push({ ...entry, hash: tx.hash, block: tx.block, index })
+        })
+      }
+      blocks.push({ height, hash: b.hash, gas: Number(b.gasUsed), timestamp: Number(b.timestamp), transactionCount: receipts.length })
+    }
+  })
+
+  const state = sync.pipe(Effect.map(() => {
+    const latest = blockPage()
     return {
-      height: Number(height), hash: block.hash, gas: Number(block.gasUsed), timestamp: Number(block.timestamp),
-      transactions: yield* Effect.forEach(block.transactions, hash => transaction(hash, contracts))
+      epoch, blocks: latest.items, nextBlock: latest.next, transactions: transactionPage(),
+      logs: Object.fromEntries(contracts.map(c => [c.name, eventPage(c.name)]))
     }
   }))
-})
+  const read = (request: PageRequest) => sync.pipe(Effect.andThen(validate(() => {
+    if (epoch !== request.epoch) throw invalid("Snapshot restored. Return to the latest page.")
+    switch (request.list) {
+      case "blocks": return { list: request.list, page: blockPage(request.cursor) }
+      case "transactions": return { list: request.list, page: transactionPage(request.cursor) }
+      case "events": return { list: request.list, page: eventPage(request.contract, request.cursor) }
+    }
+  })))
+  return { state, read, trim }
+}
+
+export type HistoryResult = Effect.Success<ReturnType<ReturnType<typeof makeHistory>["read"]>>
 
 export const inspect = (query: string, contracts: readonly Deployment[]) => Effect.gen(function* () {
   if (/^0x[0-9a-f]{64}$/i.test(query)) {
     const hash = query as Hex
-    return { decoded: yield* transaction(hash, contracts), transaction: yield* getTransactionByHash(hash), receipt: yield* getTransactionReceipt(hash) }
+    return { ...yield* transaction(hash, contracts), transaction: yield* getTransactionByHash(hash) }
   }
   if (/^\d{1,15}$/.test(query)) {
     const block = yield* getBlockByNumber(BigInt(query), true)

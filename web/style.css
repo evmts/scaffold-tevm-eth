@@ -366,3 +366,18 @@ dialog .copied { position: absolute; right: 38px; background: var(--positive); c
   .inspection .party .mono { font-size: 12px }
   .detail-hero .glyph { display: none }
 }
+
+.pager { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 14px 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px }
+.pager .row { gap: 16px }
+.pager .plain { font-size: 13px; gap: 4px }
+.pager [data-page="newer"] svg { transform: rotate(180deg) }
+.details .pager { padding-inline: 0 }
+.event .mono, .event small { font-size: 12px; font-weight: 500 }
+.event small { margin-left: 6px; color: var(--muted) }
+.history, .details { scroll-margin-top: 18px }
+@media (max-width: 530px) {
+  .pager { padding: 12px; font-size: 12px; flex-wrap: wrap }
+  .pager .row { gap: 10px }
+  .pager .plain { font-size: 12px; min-height: 30px; gap: 0 }
+  .event .section-title { flex-wrap: wrap }
+}

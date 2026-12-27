@@ -55,7 +55,7 @@ export function contract<N extends ContractName>(session: Session, name: N, from
     read: (method: Name<N, "read">, args: string[] = []) => call("read", method, args, "0"),
     simulate: (method: Name<N, "write">, args: string[] = [], value = "0") => call("simulate", method, args, value),
     write: (method: Name<N, "write">, args: string[] = [], value = "0") => call("write", method, args, value),
-    events: session.blocks.flatMap(block => block.transactions.filter(tx => tx.contract === name).flatMap(tx => tx.events))
+    events: session.logs[name].items
   }
 }
 

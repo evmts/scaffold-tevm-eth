@@ -1,5 +1,6 @@
 import type { Method, Parameter } from "../src/inputs.ts"
 import type { Session } from "./client.ts"
+import { pager, type Pages } from "./history.ts"
 import { icon } from "./icons.ts"
 import { signature, solidityType } from "./signature.ts"
 import { copy, esc, format, heading, short } from "./views.ts"
@@ -60,13 +61,16 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
   </form>`
 }
 
-function eventList(s: Session, name: string) {
-  const events = s.blocks.flatMap(b => b.transactions.filter(tx => tx.contract === name)
-    .flatMap(tx => tx.events.map(e => `<article><h3>${esc(e.eventName)} <button class="plain link" data-query="${tx.hash}">#${tx.block}</button></h3><pre>${format(e.args)}</pre></article>`)))
-  return events.join("") || '<p class="empty">No events in the last 30 blocks.</p>'
+function eventList(s: Session, name: string, pages: Pages) {
+  const logs = pages.events(s, name)
+  if (!logs.items.length) return '<p class="empty">No events emitted by this contract.</p>'
+  return logs.items.map(e => `<article class="event">
+    <div class="section-title"><h3>${esc(e.eventName)} <small>Log ${e.index}</small></h3>
+      <button class="plain link mono" data-query="${e.hash}">#${e.block} · ${short(e.hash)} ${icon("up",13)}</button>
+    </div><pre>${format(e.args)}</pre></article>`).join("") + pager("events", logs, s.logs[name].total)
 }
 
-export function debug(s: Session, name: string, tab: string) {
+export function debug(s: Session, name: string, tab: string, pages: Pages) {
   const c = s.contracts.find(c => c.name === name)!
   const methods = c.abi.flatMap((item, index) => {
     if (item.type !== "function") return []
@@ -76,7 +80,7 @@ export function debug(s: Session, name: string, tab: string) {
   })
   const content = tab === "ABI" ?
     `<div class="abi"><button class="plain link" data-copy="${esc(JSON.stringify(c.abi, null, 2))}">${icon("copy",14)}Copy ABI</button><pre>${format(c.abi)}</pre></div>` :
-    tab === "Events" ? eventList(s, name) : methods.join("") || '<p class="empty">No methods available.</p>'
+    tab === "Events" ? eventList(s, name, pages) : methods.join("") || '<p class="empty">No methods available.</p>'
   return `${heading(s,"Debug contracts")}<div class="debug">
     <aside class="card"><div class="aside-label">Deployed contracts</div>
       ${s.contracts.slice().reverse().map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">

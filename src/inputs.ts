@@ -19,6 +19,10 @@ export const Command = Schema.TaggedUnion({
   Advance: { seconds: Schema.Int },
   Snapshot: {},
   Revert: {},
+  History: {
+    list: Schema.Literals(["blocks", "transactions", "events"]), contract: Schema.String,
+    cursor: Schema.String, epoch: Schema.Int
+  },
   Inspect: { query: Schema.String }
 })
 export type Command = typeof Command.Type

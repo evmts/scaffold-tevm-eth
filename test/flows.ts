@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert"
 import { Effect } from "effect"
 import { serve } from "../src/server.ts"
+import type { State } from "../src/studio.ts"
 import { LocalChain } from "../src/stack.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 
@@ -168,6 +169,42 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check(".block", "#6")
   assert.deepEqual(await selection(), ["0x123", 1, 3])
   await layout("explorer")
+  await action("snapshot")
+  await check("main", "Restore snapshot")
+  const session = await (await fetch(new URL("/api/state", url))).json() as State
+  const guestbook = session.contracts.find(c => c.name === "Guestbook")!
+  const index = guestbook.abi.findIndex(f => f.type === "function" && f.name === "sign")
+  for (let i = 0; i < 13; ++i) {
+    const response = await fetch(new URL("/api", url), {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ _tag: "Call", contract: guestbook.name, index, from: session.accounts[0].address,
+        mode: "write", value: "0", args: ["Entry " + i] })
+    })
+    assert.equal(response.status, 200)
+  }
+  await check(".block", "#19")
+  await check(".history .pager", "1–12 of 16")
+  await click('[data-list="transactions"][data-page="older"]')
+  await check(".history .pager", "13–16 of 16")
+  await check(".history", "Deploy PixelBoard")
+  await mineElsewhere()
+  await check(".block", "#20")
+  await check(".history .pager", "13–16 of 16")
+  await click('[data-list="blocks"][data-page="older"]')
+  await check(".blocks .pager", "13–21 of 21")
+  await click('[data-list="transactions"][data-page="latest"]')
+  await check(".history .pager", "1–12 of 16")
+  await evaluate("location.hash = '#code/Guestbook/events'")
+  await check(".details .pager", "1–12 of 14")
+  await click('[data-list="events"][data-page="older"]')
+  await check(".details .pager", "13–14 of 14")
+  await check(".details", "Hello ∆")
+  await action("snapshot")
+  await action("revert")
+  await check(".block", "#6")
+  await wait("document.querySelectorAll('.event').length === 1")
+  await check(".details", "Hello ∆")
+  console.log("PASS  stable transaction, block and log pages, then canonical history on rollback")
   await action("theme")
   await wait("document.documentElement.classList.contains('dark')")
   assert.deepEqual(errors, [])

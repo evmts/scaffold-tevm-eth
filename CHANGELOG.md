@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Indexed receipts once per block. Page through blocks, transactions and emitted logs independently, with snapshot-aware cursors.
+
 - Added linked transaction, address and block views with exact fees, decoded parameters, paged events, raw JSON and copyable links.
 
 - Added compiler selectors, NatSpec hints, exact overload selection, contract URLs, block-specific read results and inline errors. Preserve drafts and text selections on live updates.

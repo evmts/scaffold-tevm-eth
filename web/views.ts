@@ -1,3 +1,4 @@
+import { pager, type Pages } from "./history.ts"
 import { icon, logo, type Icon } from "./icons.ts"
 import type { Session } from "./client.ts"
 import type { Activity } from "../src/studio.ts"
@@ -62,18 +63,18 @@ export const heading = (s: Session, title: string) => `<div class="heading">
     ${tool("sliders", "Chain controls", "network")}
   </div></div>`
 
-export const activity = (transactions: Activity[], compact = false) => `<section class="card history">
+export const activity = (transactions: Activity[], compact = false, footer = "") => `<section class="card history">
   <div class="section-title"><h2>${icon("activity", 20)}${compact ? "Recent activity" : "Transactions"}</h2>
   ${compact ? `<a href="#search">View explorer ${icon("arrow", 15)}</a>` : ""}</div>
   <div class="table-scroll"><table><thead><tr><th>Action</th><th>Transaction</th><th class="wide">From</th><th class="wide">Gas used</th><th>Block</th><th>Status</th></tr></thead>
   <tbody>${transactions.map(tx => `<tr>
-    <td><button class="plain tx" data-query="${tx.hash}"><span class="tx-icon">${icon(tx.kind === "Deploy" ? "block" : tx.kind === "Transfer" ? "send" : "code", 16)}</span>${esc(tx.events[0]?.eventName ?? tx.kind)} ${esc(tx.contract ?? "")}${tx.events.length > 1 ? `<small class="count">×${tx.events.length}</small>` : ""}</button></td>
+    <td><button class="plain tx" data-query="${tx.hash}"><span class="tx-icon">${icon(tx.kind === "Deploy" ? "block" : tx.kind === "Transfer" ? "send" : "code", 16)}</span>${esc(tx.eventName ?? tx.kind)} ${esc(tx.contract ?? "")}${tx.eventCount > 1 ? `<small class="count">×${tx.eventCount}</small>` : ""}</button></td>
     <td><button class="plain link mono" data-query="${tx.hash}">${short(tx.hash)}${icon("up", 13)}</button></td>
     <td class="wide"><button class="plain mono" data-query="${tx.from}">${short(tx.from)}</button></td>
     <td class="wide mono">${tx.gas.toLocaleString("en-US")}</td>
     <td><button class="plain mono" data-query="${tx.block}">#${tx.block}</button></td>
     <td><span class="${tx.ok ? "success" : "error"}">${icon(tx.ok ? "check" : "close", 13)}${tx.ok ? "Success" : "Reverted"}</span></td></tr>`).join("")}
-  </tbody></table></div>${transactions.length ? "" : '<p class="empty">No transactions in these blocks.</p>'}</section>`
+  </tbody></table></div>${transactions.length ? "" : '<p class="empty">No transactions yet.</p>'}${footer}</section>`
 
 export function playground(s: Session, account: string, x: number, y: number, selected: number) {
   const contract = s.contracts.find(c => c.name === "PixelBoard")!
@@ -102,7 +103,7 @@ export function playground(s: Session, account: string, x: number, y: number, se
         </div>
       </section>
     </div>
-    ${activity(s.blocks.flatMap(b => b.transactions).slice(0, 5), true)}`
+    ${activity(s.transactions.items.slice(0, 5), true)}`
 }
 
 export function draw(canvas: HTMLCanvasElement, s: Session, x: number, y: number, grid: boolean, draft: ReadonlyMap<number, number>) {
@@ -129,13 +130,15 @@ export function draw(canvas: HTMLCanvasElement, s: Session, x: number, y: number
   ctx.strokeRect(x*size+2, y*size+2, size-4, size-4)
 }
 
-export function explorer(s: Session) {
+export function explorer(s: Session, pages: Pages) {
+  const transactions = pages.transactions(s)
+  const blocks = pages.blocks(s)
   return `${heading(s,"Explorer")}
     <form id="lookup" class="row"><input name="query" aria-label="Block, address or transaction" placeholder="Block number, address or transaction hash" required><button class="primary">${icon("search")}Search</button></form>
-    ${activity(s.blocks.flatMap(b => b.transactions))}
-    <section class="card history blocks"><div class="section-title"><h2>${icon("layers")}Latest blocks</h2></div>
+    ${activity(transactions.items, false, pager("transactions", transactions, s.transactions.total))}
+    <section class="card history blocks"><div class="section-title"><h2>${icon("layers")}Blocks</h2></div>
     <div class="table-scroll"><table><thead><tr><th>Block</th><th>Hash</th><th>Time</th><th>Gas used</th><th>Transactions</th></tr></thead>
-    <tbody>${s.blocks.map(b => `<tr><td><button class="plain link" data-query="${b.height}">#${b.height}</button></td>
+    <tbody>${blocks.items.map(b => `<tr><td><button class="plain link" data-query="${b.height}">#${b.height}</button></td>
     <td class="mono">${short(b.hash)}</td><td>${new Date(b.timestamp * 1000).toLocaleTimeString()}</td>
-    <td>${b.gas.toLocaleString("en-US")}</td><td>${b.transactions.length}</td></tr>`).join("")}</tbody></table></div></section>`
+    <td>${b.gas.toLocaleString("en-US")}</td><td>${b.transactionCount}</td></tr>`).join("")}</tbody></table></div>${pager("blocks", blocks, s.blocks[0].height + 1)}</section>`
 }
