@@ -1,0 +1,10 @@
+import { Smithers as S } from "@smthrs/targets"
+
+const runtime = S.Runtime.Bun({ version: ">=1.4.0" })
+export const Workspace = S.Workspace("scaffold-tevm-eth", {
+  repository: "git+https://github.com/evmts/scaffold-tevm-eth.git",
+  cache: S.Cache({ directory: ".flows" }),
+  runtime,
+  packageManager: S.PackageManager.BunPackages({ runtime }),
+  nodeModules: S.Npm.NodeModules({ packageJson: S.file("//package.json") })
+})

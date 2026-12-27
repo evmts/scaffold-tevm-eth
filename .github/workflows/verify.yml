@@ -20,3 +20,35 @@ jobs:
           PATH="$RUNNER_TEMP:$PATH" bun run compile
           git diff --exit-code -- src/generated.ts
       - run: bun run verify
+
+  smithers:
+    name: Smithers CI and starter factory
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.15.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.1
+      - run: bun install --frozen-lockfile
+      - run: bun run tools:install
+      - name: Check Smithers declarations and reproduce the starter
+        run: bun run factory:test
+      - name: Run the uncached Smithers graph
+        run: |
+          if ! command -v bwrap >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y bubblewrap
+          fi
+          bun run ci
+      - name: Verify a generated project outside this checkout
+        run: |
+          bun run create "$RUNNER_TEMP/tevm-example"
+          cd "$RUNNER_TEMP/tevm-example"
+          bun install --frozen-lockfile
+          bun run verify

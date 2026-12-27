@@ -1,0 +1,36 @@
+{
+  "blocks": [
+    {
+      "type": "flows",
+      "title": "Create a starter"
+    },
+    {
+      "type": "text",
+      "title": "Scaffold TEVM",
+      "text": "Run bun install --frozen-lockfile and bun run dev. Simulate a paint before sending it. Inspect the receipt and restore your snapshot."
+    },
+    {
+      "type": "text",
+      "title": "Check a change",
+      "text": "Run bun run verify for the direct checks. Install the pinned tools in .smithers, then run bun run ci for the uncached Smithers graph."
+    },
+    {
+      "type": "links",
+      "title": "Stack",
+      "links": [
+        {
+          "label": "Tevm Effect",
+          "url": "https://github.com/evmts/tevm-effect"
+        },
+        {
+          "label": "ZEVM",
+          "url": "https://github.com/evmts/zevm"
+        },
+        {
+          "label": "Voltaire",
+          "url": "https://github.com/evmts/voltaire"
+        }
+      ]
+    }
+  ]
+}

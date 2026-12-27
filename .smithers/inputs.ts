@@ -1,0 +1,29 @@
+export const src = [
+  "src/build.ts",
+  "src/compile.ts",
+  "src/deploy.ts",
+  "src/generated.ts",
+  "src/history.ts",
+  "src/inputs.ts",
+  "src/server.ts",
+  "src/stack.ts",
+  "src/studio.ts"
+] as const
+export const test = [
+  "test/api.test.ts",
+  "test/studio.test.ts"
+] as const
+export const web = [
+  "web/app.ts",
+  "web/client.test.ts",
+  "web/client.ts",
+  "web/icons.ts",
+  "web/index.html",
+  "web/package.json",
+  "web/style.css",
+  "web/views.ts"
+] as const
+export const contracts = [
+  "contracts/Guestbook.sol",
+  "contracts/PixelBoard.sol"
+] as const

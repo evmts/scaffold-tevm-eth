@@ -22,6 +22,26 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Expect two deployments, a ghost on
 
 If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefile support, install with `bun install --frozen-lockfile --backend=hardlink`. If ZEVM reports a missing native binding, install on the target architecture with optional packages enabled.
 
+## Generate a project with Smithers
+
+The optional developer tools use Node 26 and Bun 1.4.1. They have a separate lockfile and install under `.smithers`. From the root of this checkout, run the following.
+
+```sh
+bun run tools:install
+bun run create ../my-app
+cd ../my-app
+bun install --frozen-lockfile
+bun run dev
+```
+
+Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. The generated app has no Git history. Set the repository URL in its `.smithers/WORKSPACE.ts` when you create a remote.
+
+### Check the factory
+
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, UI bundle, native tests, browser helper tests, TypeScript and factory metadata. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
+
+See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
+
 ## Develop a contract
 
 Use **Debug contracts → Guestbook → Write** to call `sign` with a message and an ETH value. Look at **Events** and read `message` or `contributions`. Amounts use decimal ETH with up to 18 places. Pass integers as decimal text, bytes as 0x hex, booleans as true or false, and arrays or positional tuples as JSON arrays. Quote large integers inside JSON.

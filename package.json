@@ -23,6 +23,11 @@
     "build": "bun src/compile.ts --if-needed && bun src/build.ts",
     "check": "tsc --noEmit",
     "test": "bun test ./test && bun test ./web/client.test.ts",
-    "verify": "bun run build && bun run check && bun run test"
+    "verify": "bun run build && bun run check && bun run test",
+    "tools:install": "bun install --cwd .smithers --ignore-scripts --frozen-lockfile",
+    "create": "node .smithers/create.ts",
+    "factory:test": "tsc -p .smithers/tsconfig.json && node --test .smithers/factory.test.ts",
+    "factory:docs": ".smithers/node_modules/.bin/smithers-build target //.smithers:projection --write",
+    "ci": ".smithers/node_modules/.bin/smithers-ci check --no-cache --jobs 2"
   }
 }

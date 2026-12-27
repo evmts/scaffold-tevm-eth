@@ -1,0 +1,42 @@
+{
+  "summary": "Build and verify an Effect-native Ethereum starter against a fresh local ZEVM chain.",
+  "flows": [
+    {
+      "id": "create",
+      "description": "Create an independent Scaffold TEVM checkout and verify every emitted file.",
+      "summary": "Generate and verify a clean starter directory.",
+      "featured": true,
+      "kind": "ts",
+      "path": ".smithers/flows/create/flow.ts",
+      "capabilities": [
+        "fs:read:**",
+        "fs:write:**"
+      ],
+      "model": null,
+      "modelInvocable": true,
+      "inputSchema": {
+        "dialect": "draft-2020-12",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "destination": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "destination"
+          ],
+          "additionalProperties": true
+        },
+        "definitions": {}
+      },
+      "flows": []
+    }
+  ],
+  "on": [],
+  "github": {
+    "mirror": "pull",
+    "issues": "read",
+    "changes": "send-upstream"
+  }
+}
