@@ -104,6 +104,31 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect((yield* state).blocks[0].timestamp).toBe(now.timestamp + 1)
   }).pipe(Effect.provide(LocalChain))))
 
+  test("a quote reserves max gas and checks alias balances without leaking them to other clients", () => Effect.runPromise(Effect.gen(function* () {
+    const { state, stateFor, run } = yield* makeStudio
+    const s = yield* state
+    const alias: Address = "0x2222222222222222222222222222222222222222"
+    const payment = { from: alias, to: s.accounts[3].address }
+    yield* run({ _tag: "Fund", to: alias })
+    const wallet = yield* stateFor(alias)
+    expect(wallet.accounts.at(-1)).toEqual({ address: alias, alias: true, balance: "1000000000000000000" })
+    expect((yield* state).accounts).toHaveLength(s.accounts.length)
+    const preview = yield* run({ _tag: "Quote", ...payment, value: "max" })
+    const { value, fee } = (preview as { result: { value: bigint, fee: bigint } }).result
+    expect(fee + value).toBe(10n ** 18n)
+    expect(fee).toBeGreaterThan(0n)
+    expect((yield* state).revision).toBe(wallet.revision)
+    const send = { _tag: "Transfer", ...payment, value: "0." + String(value).padStart(18, "0") }
+    const stale = yield* Effect.flip(run({ ...send, feeCap: "0" }))
+    expect(stale.message).toContain("Gas price")
+    expect(yield* getBalance(alias)).toBe(10n ** 18n)
+    yield* run({ ...send, feeCap: String(fee) })
+    expect(yield* getBalance(alias)).toBe(0n)
+    expect(yield* getBalance(payment.to)).toBe(BigInt(s.accounts[3].balance) + value)
+    const empty = yield* Effect.flip(run({ _tag: "Quote", ...payment, value: "max" }))
+    expect(empty.message).toContain("faucet")
+  }).pipe(Effect.provide(LocalChain))))
+
   test("page through transactions and events across empty blocks and discard an old fork", () => Effect.runPromise(Effect.gen(function* () {
     const { state, run } = yield* makeStudio
     const s = yield* state

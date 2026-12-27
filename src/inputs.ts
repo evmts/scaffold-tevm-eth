@@ -1,3 +1,4 @@
+import { parseEth } from "./units.ts"
 import { Data, Effect, Schema } from "effect"
 import { Address } from "@tevm/voltaire/Address"
 import { toBytes } from "@tevm/voltaire/Hex"
@@ -13,7 +14,8 @@ export const Command = Schema.TaggedUnion({
     args: Schema.Array(Schema.String),
     value: Schema.String
   },
-  Transfer: { ...sender, to: Schema.String, value: Schema.String },
+  Quote: { ...sender, to: Schema.String, value: Schema.String },
+  Transfer: { ...sender, to: Schema.String, value: Schema.String, feeCap: Schema.optional(Schema.String) },
   Fund: { to: Schema.String },
   Mine: {},
   Advance: { seconds: Schema.Int },
@@ -37,10 +39,8 @@ export function account(text: string): Account {
 }
 
 export function ether(text: string) {
-  if (!/^\d{1,60}(\.\d{1,18})?$/.test(text)) throw invalid("Enter ETH with at most 18 decimal places")
-  const [whole, fraction = ""] = text.split(".")
-  const wei = BigInt(whole + fraction.padEnd(18, "0"))
-  if (wei >= 2n ** 256n) throw invalid("ETH amount too large")
+  const wei = parseEth(text)
+  if (wei === undefined) throw invalid("Enter ETH with at most 18 decimal places")
   return wei
 }
 

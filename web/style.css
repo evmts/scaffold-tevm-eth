@@ -381,3 +381,35 @@ dialog .copied { position: absolute; right: 38px; background: var(--positive); c
   .pager .plain { font-size: 12px; min-height: 30px; gap: 0 }
   .event .section-title { flex-wrap: wrap }
 }
+
+.wallet-summary { background: var(--subtle); border-radius: 14px; display: grid; justify-items: center; gap: 14px; padding: 20px 12px }
+.wallet-summary .link { font-size: 12px; gap: 3px }
+.wallet-summary strong { text-align: center; font-size: 22px; font-weight: 640; letter-spacing: -.03em; overflow-wrap: anywhere; min-width: 0 }
+.wallet-summary small { color: var(--muted); font-weight: 500; font-size: 15px }
+.wallet-summary + h3 { margin: 20px 0 8px; font-size: 14px; color: var(--body) }
+.accounts { max-height: 183px }
+.accounts button { border-radius: 9px }
+.accounts button:hover { background: var(--subtle) }
+#alias .row { flex-wrap: wrap }
+#transfer { padding-top: 0; border: 0 }
+.sender { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.sender span { margin-left: auto; color: var(--muted); font-size: 13px; overflow-wrap: anywhere }
+#transfer .section-title { margin-bottom: 6px }
+.amount { position: relative }
+.amount input { padding-right: 82px; font-variant-numeric: tabular-nums }
+@media (max-width: 375px) { .amount input { font-size: 13px; padding-left: 9px } }
+.amount button { position: absolute; top: 6px; right: 6px; background: var(--tint); color: var(--violet); height: 32px; padding: 6px 9px; font-size: 13px; border-radius: 7px }
+#transfer output:empty { display: none }
+.quote { background: var(--subtle); border-radius: 12px; padding: 14px; display: grid; gap: 8px; overflow-wrap: anywhere }
+.quote p { margin: 0; font-size: 13px }
+.quote strong { color: var(--ink); font-weight: 600 }
+.quote p:last-child { padding-top: 10px; border-top: 1px solid var(--line) }
+@media (max-width: 450px) {
+  .wallet-summary { padding: 14px 10px }
+  .wallet-summary .row { gap: 6px; flex-wrap: wrap; justify-content: center }
+  .wallet-summary strong { font-size: 18px }
+  .wallet-summary button:not(.plain), #alias .row button { padding-inline: 9px; font-size: 13px; gap: 5px }
+  .accounts .plain { gap: 7px; padding: 10px 6px; flex-wrap: wrap }
+  #alias .row button { flex: 1 }
+  .funds button { white-space: normal; font-size: 12px }
+}

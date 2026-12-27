@@ -17,10 +17,15 @@ type BareName<N extends ContractName, M extends "read" | "write"> = Extract<Func
 type Name<N extends ContractName, M extends "read" | "write"> = BareName<N, M> |
   Extract<keyof typeof artifacts[N]["selectors"], `${BareName<N, M>}(${string})`>
 
-export const checksum = (address: string) => Address.from(address).pipe(
-  Effect.flatMap(Schema.encode(Address.Checksummed)),
-  Effect.mapError(() => Error("Invalid Ethereum address"))
-)
+export const checksum = (address: string) => {
+  if (!/^0x[0-9a-fA-F]{40}$/.test(address)) return Effect.fail(Error("Invalid Ethereum address"))
+  return Address.from(address).pipe(
+    Effect.flatMap(Schema.encode(Address.Checksummed)),
+    Effect.mapError(() => Error("Invalid Ethereum address")),
+    Effect.flatMap(checked => /[a-f]/.test(address) && /[A-F]/.test(address) && checked !== address
+      ? Effect.fail(Error("Invalid address checksum")) : Effect.succeed(checked))
+  )
+}
 
 const request = <A>(url: string, command?: Command, session?: string) => Effect.tryPromise({
   try: async signal => {
@@ -36,7 +41,9 @@ const request = <A>(url: string, command?: Command, session?: string) => Effect.
   catch: error => error instanceof Error ? error : Error("ZEVM is offline")
 }).pipe(Effect.timeout("15 seconds"))
 
-export const state = request<Session>("/api/state")
+export const stateFor = (account = "") =>
+  request<Session>("/api/state" + (account ? "?account=" + encodeURIComponent(account) : ""))
+export const state = stateFor()
 export const command = (session: Session, cmd: Command) => request<ResponseData>("/api", cmd, session.session)
 export const versions = Stream.repeatEffectWithSchedule(
   Effect.either(request<Pick<Session, "session" | "revision">>("/api/version")),

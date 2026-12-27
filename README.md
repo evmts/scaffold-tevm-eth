@@ -125,6 +125,8 @@ An overloaded method needs its full canonical signature, as in `board.write("pai
 
 Chain ID 900 runs in memory. **ZEVM Local** exposes mining, time travel and one active snapshot. The wallet offers ten funded accounts, transfers, a 1 ETH faucet and scoped impersonation. **Use browser wallet** requests an address only. The local node impersonates that address. It never asks for a signature or sends a transaction to another network. Fund a new alias before sending.
 
+Open the local wallet for an exact ETH balance. The transfer form switches between ETH and wei without floating point. Enter a recipient, then select **Max** to reserve the network fee for an account transfer. For contracts, enter an explicit amount. Review the recipient, gas limit, gas price and total before sending. Editing either field clears the quote. A fee above the reviewed cap requires a fresh quote. Browser storage holds only your theme and selected address. The app still works if storage is blocked.
+
 The read-only JSON-RPC endpoint accepts single requests for common Ethereum queries. For example, this returns chain ID `0x384`.
 
 ```sh

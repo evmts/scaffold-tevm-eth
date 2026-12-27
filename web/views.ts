@@ -9,6 +9,7 @@ export const short = (value: string) => value.slice(0, 6) + "…" + value.slice(
 export const format = (value: unknown) => esc(typeof value === "string" ? value : JSON.stringify(value, (_, v) => typeof v === "bigint" ? String(v) : v, 2))
 export const balance = (wei: string) => {
   const amount = BigInt(wei)
+  if (amount > 0n && amount < 10n ** 14n) return amount.toLocaleString("en-US") + " wei"
   const decimals = String(amount % 10n ** 18n).padStart(18, "0").slice(0, 4).replace(/0+$/, "")
   return (amount / 10n ** 18n).toLocaleString("en-US") + (decimals ? "." + decimals : "") + " ETH"
 }

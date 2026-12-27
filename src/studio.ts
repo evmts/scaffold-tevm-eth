@@ -1,5 +1,5 @@
 import {
-  AbiCodec, bindContract, estimateGas, getAccounts, getBalance, getChainId, getTransactionReceipt,
+  AbiCodec, bindContract, estimateGas, getAccounts, getBalance, getChainId, getCode, getGasPrice, getTransactionReceipt,
   tevmAddBalance, tevmCall, getBlockByNumber, getBlockNumber, tevmSetNextBlockTimestamp, tevmMine, tevmRevert, tevmSnapshot, Transport,
   withImpersonation, type Address, type Hex
 } from "@tevm/effect"
@@ -52,6 +52,32 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[]) {
   }))
 }
 
+type Payment = Extract<Command, { _tag: "Quote" | "Transfer" }>
+
+function quote(cmd: Payment) {
+  return Effect.gen(function* () {
+    const [from, to] = yield* validate(() => [account(cmd.from), account(cmd.to)] as const)
+    const max = cmd._tag === "Quote" && cmd.value === "max"
+    const balance = yield* getBalance(from)
+    const gasPrice = yield* getGasPrice()
+    const amount = max ? 1n : yield* validate(() => ether(cmd.value))
+    if (!amount) return yield* Effect.fail(invalid("Enter a positive ETH amount"))
+    if (balance < amount) return yield* Effect.fail(invalid("Insufficient balance. Add local ETH from the faucet."))
+    const hasCode = (yield* getCode(to)) !== "0x"
+    if (max && hasCode) return yield* Effect.fail(invalid("Enter a specific amount for a contract recipient"))
+    const estimate = yield* estimateGas({ from, to, value: amount })
+    const gas = hasCode ? estimate + estimate / 5n : estimate
+    const fee = gas * gasPrice
+    const value = max ? balance - fee : amount
+    if (value <= 0n || value + fee > balance) return yield* Effect.fail(invalid("Leave enough ETH for gas or use the faucet"))
+    if (cmd._tag === "Transfer" && cmd.feeCap !== undefined &&
+      (!/^\d{1,78}$/.test(cmd.feeCap) || BigInt(cmd.feeCap) < fee)) {
+      return yield* Effect.fail(invalid("Gas price changed. Review the transfer again."))
+    }
+    return { from, to, value, gas, gasPrice, fee }
+  })
+}
+
 export const makeStudio = Effect.gen(function* () {
   const chainId = Number(yield* getChainId())
   const accounts = yield* getAccounts()
@@ -64,10 +90,12 @@ export const makeStudio = Effect.gen(function* () {
   const revision = yield* Ref.make(0)
   // Serialize the entire logical operation, including simulation, writes and snapshots.
   const lock = yield* Semaphore.make(1)
-  const state = lock.withPermits(1)(Effect.gen(function* () {
+  const stateFor = (address?: string) => lock.withPermits(1)(Effect.gen(function* () {
+    const selected = address ? yield* validate(() => account(address)) : undefined
+    const wallets = selected && !accounts.includes(selected) ? [...accounts, selected] : accounts
     const latest = yield* history.state
-    const balances = yield* Effect.forEach(accounts, address => Effect.gen(function* () {
-      return { address, balance: String(yield* getBalance(address)) }
+    const balances = yield* Effect.forEach(wallets, address => Effect.gen(function* () {
+      return { address, balance: String(yield* getBalance(address)), alias: !accounts.includes(address) }
     }))
     return {
       chainId, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),
@@ -84,11 +112,10 @@ export const makeStudio = Effect.gen(function* () {
         if (!contract) return yield* Effect.fail(invalid("Unknown contract"))
         return yield* invoke(cmd, contract, accounts)
       }
+      case "Quote": return { result: yield* quote(cmd) }
       case "Transfer": {
-        const [from, to, value] = yield* validate(() => [account(cmd.from), account(cmd.to), ether(cmd.value)] as const)
-        if (!value) return yield* Effect.fail(invalid("Enter a positive ETH amount"))
-        const gas = yield* estimateGas({ from, to, value })
-        const send = tevmCall({ from, to, value, gas: gas + gas / 5n, addToBlockchain: true })
+        const { from, to, value, gas, gasPrice } = yield* quote(cmd)
+        const send = tevmCall({ from, to, value, gas, gasPrice, addToBlockchain: true })
         const { txHash } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
         const receipt = txHash && (yield* getTransactionReceipt(txHash))
         if (!receipt || receipt.status !== "0x1") return yield* Effect.fail(invalid("Transfer failed"))
@@ -130,10 +157,10 @@ export const makeStudio = Effect.gen(function* () {
 
   const run = (input: unknown) => lock.withPermits(1)(Effect.gen(function* () {
     const cmd = yield* Schema.decodeUnknownEffect(Command)(input)
-    if (cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
+    if (cmd._tag === "Quote" || cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
     return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
-  return { state, run, revision: Ref.get(revision) }
+  return { state: stateFor(), stateFor, run, revision: Ref.get(revision) }
 })
 
 export type Studio = Effect.Success<typeof makeStudio>

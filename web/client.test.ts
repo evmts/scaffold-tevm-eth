@@ -3,7 +3,8 @@ import { Effect } from "effect"
 import { artifacts } from "../src/generated.ts"
 import { checksum, decodeInput } from "./client.ts"
 import { methodIndex, signature } from "./signature.ts"
-import { units } from "./details.ts"
+import { units } from "../src/units.ts"
+import { convert } from "./wallet.ts"
 import { Editor } from "./editor.ts"
 import { esc, balance } from "./views.ts"
 
@@ -11,6 +12,7 @@ test("Voltaire Effect produces the EIP-55 address displayed by the wallet", asyn
   const address = await Effect.runPromise(checksum("0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"))
   expect(address).toBe("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
   expect(await Effect.runPromise(Effect.isFailure(checksum("bad address")))).toBe(true)
+  expect(await Effect.runPromise(Effect.isFailure(checksum("0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266")))).toBe(true)
 })
 
 test("escape contract output and format balances without floating point", () => {
@@ -79,4 +81,14 @@ test("show exact transaction values and gas prices without rounding", () => {
   expect(units("0x77359400", 9)).toBe("2")
   expect(units("0")).toBe("0")
   expect(units(10000000000000000000001n)).toBe("10000.000000000000000001")
+})
+
+test("ETH and wei round-trip exactly, and dust never looks empty", () => {
+  const amount = "999999.123456789012345678"
+  expect(convert(convert(amount, "ETH"), "wei")).toBe(amount)
+  expect(convert("1", "wei")).toBe("0.000000000000000001")
+  expect(convert("1.0", "ETH")).toBe("1000000000000000000")
+  expect(balance("1")).toBe("1 wei")
+  for (const input of ["-1","1.1","1e6","hello"]) expect(() => convert(input, "wei")).toThrow()
+  expect(() => convert("1.0000000000000000001", "ETH")).toThrow()
 })

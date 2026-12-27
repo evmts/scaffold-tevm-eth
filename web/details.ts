@@ -1,15 +1,11 @@
 import type { Detail, Session } from "./client.ts"
+import { units } from "../src/units.ts"
 import { icon, type Icon } from "./icons.ts"
 import { signature } from "./signature.ts"
 import { avatar, copy, esc, format, short } from "./views.ts"
 
 export type Pane = "Overview" | "Events" | "Raw JSON"
 const number = (value: string | bigint | number) => BigInt(value).toLocaleString("en-US")
-export function units(wei: string | bigint, decimals = 18) {
-  const digits = BigInt(wei).toString().padStart(decimals + 1, "0")
-  const fraction = digits.slice(-decimals).replace(/0+$/, "")
-  return digits.slice(0, -decimals) + (fraction ? "." + fraction : "")
-}
 const ether = (wei: string | bigint) => `<span title="${number(wei)} wei">${units(wei)} ETH</span>`
 const pair = (key: string, value: string) => `<dt>${esc(key)}</dt><dd>${value}</dd>`
 const link = (q: string, title = short(q)) =>

@@ -36,7 +36,10 @@ export const application = Effect.gen(function* () {
         "content-security-policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'"
       } })
     }
-    if (req.method === "GET" && url.pathname === "/api/state") return json({ ...yield* studio.state, session })
+    if (req.method === "GET" && url.pathname === "/api/state") {
+      const address = url.searchParams.get("account") ?? undefined
+      return json({ ...yield* studio.stateFor(address), session })
+    }
     if (req.method === "GET" && url.pathname === "/api/version") return json({ session, revision: yield* studio.revision })
     if (req.method !== "POST") return new Response("Not found", { status: 404 })
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return new Response(null, { status: 415 })

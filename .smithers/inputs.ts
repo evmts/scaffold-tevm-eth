@@ -7,7 +7,8 @@ export const src = [
   "src/inputs.ts",
   "src/server.ts",
   "src/stack.ts",
-  "src/studio.ts"
+  "src/studio.ts",
+  "src/units.ts"
 ] as const
 export const test = [
   "test/api.test.ts",
@@ -31,7 +32,8 @@ export const web = [
   "web/package.json",
   "web/signature.ts",
   "web/style.css",
-  "web/views.ts"
+  "web/views.ts",
+  "web/wallet.ts"
 ] as const
 export const contracts = [
   "contracts/Guestbook.sol",

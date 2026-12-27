@@ -1,8 +1,9 @@
 import { Effect, Either, Stream } from "effect"
-import { checksum, command, contract, inspectTransaction, state, versions, type Session, type ResponseData, type Detail } from "./client.ts"
-import { avatar, balance, copy, esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
+import { checksum, command, contract, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
+import { esc, explorer, format, heading, navigation, short, tool } from "./views.ts"
 import { details, type Pane } from "./details.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
+import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
 import { Pages } from "./history.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
@@ -14,7 +15,7 @@ const toast = $("#toast")
 const pages = new Pages()
 const editor = new Board()
 let data: Session, from = ""
-let dark = localStorage.theme === "dark", busy = false, offline = false
+let dark = preference("theme") === "dark", busy = false, offline = false
 const forms = new Forms()
 let timer: ReturnType<typeof setTimeout>
 
@@ -32,20 +33,15 @@ function show(title: string, body: string) {
   if (!modal.open) modal.showModal()
 }
 
-function useAddress(value: string) {
-  if (from !== value) forms.clearResults()
-  from = localStorage.account = value
+function useAddress({ address, session }: { address: string, session: Session }) {
+  if (data.session !== session.session) { location.reload(); return }
+  if (from !== address) forms.clearResults()
+  from = address
+  data = session
+  pages.update(data)
+  preference("account", from)
   modal.close()
   render()
-}
-
-function wallet() {
-  show("Local wallet", `<div class="row wallet-head">${avatar(from)}${copy(from)}<button data-action="transfer">Send ETH</button></div>
-    <p>Switch between funded ZEVM accounts. Balances exist only in this session.</p>
-    <div class="accounts">${data.accounts.map(a => `<button class="plain" data-user="${a.address}" aria-pressed="${a.address === from.toLowerCase()}">${avatar(a.address)}<span class="mono">${short(a.address)}</span><small>${balance(a.balance)}</small></button>`).join("")}</div>
-    <form id="alias"><label>Impersonate a local address<input name="address" placeholder="0x…" required></label>
-    <div class="row"><button>Use address</button><button type="button" data-action="connect">Use browser wallet</button></div></form>
-    <p>Only the address is used. ZEVM impersonates it locally without requesting signatures.</p>`)
 }
 
 function network() {
@@ -86,13 +82,12 @@ function render(update = false) {
 }
 
 const refresh = Effect.gen(function* () {
-  const next = yield* state
+  const selected = from || (yield* checksum(preference("account")).pipe(Effect.orElseSucceed(() => "")))
+  const next = yield* stateFor(selected)
   if (data && data.session !== next.session) { location.reload(); return }
   data = next
   pages.update(data)
-  if (!from) from = yield* checksum(localStorage.account || data.accounts[0].address).pipe(
-    Effect.orElse(() => checksum(data.accounts[0].address))
-  )
+  if (!from) from = selected || (yield* checksum(data.accounts[0].address))
   render(true)
 })
 
@@ -173,7 +168,18 @@ function openRoute() {
     inspect(query)
   }
 }
-const switchAccount = (address: string) => run(checksum(address), useAddress)
+const switchAccount = (address: string) => run(selectWallet(address), useAddress)
+
+function pay(form: HTMLFormElement, max = false) {
+  run(payment(data, from, form, max).pipe(
+    Effect.tap(result => result?.hash ? refresh : Effect.void)
+  ), result => {
+    if (result?.hash) {
+      modal.close()
+      notice("Sent local ETH in block #" + result.block, false, result.hash)
+    }
+  })
+}
 
 document.addEventListener("click", event => {
   const button = (event.target as Element).closest("button")
@@ -231,11 +237,11 @@ document.addEventListener("click", event => {
     case "close": return modal.close()
     case "theme":
       dark = !dark
-      localStorage.theme = dark ? "dark" : "light"
+      preference("theme", dark ? "dark" : "light")
       document.documentElement.classList.toggle("dark", dark)
       button.innerHTML = icon(dark ? "sun" : "moon")
       return
-    case "wallet": return wallet()
+    case "wallet": return show("Local wallet", walletView(data, from))
     case "network": return network()
     case "expand":
       show("PixelBoard", '<canvas class="zoom"></canvas>')
@@ -256,15 +262,16 @@ document.addEventListener("click", event => {
       return mutate({ _tag: "Snapshot" })
     case "revert": return mutate({ _tag: "Revert" })
     case "fund": return mutate({ _tag: "Fund", to: from })
-    case "transfer":
-      return show("Send local ETH", `<form id="transfer"><label>To<input name="to" required placeholder="0x…"></label>
-        <label>Amount in ETH<input name="value" required inputmode="decimal" value="0.1"></label><button class="primary">Send ETH</button></form>`)
+    case "transfer": return show("Send local ETH", transferView(data, from))
+    case "max": return pay($<HTMLFormElement>("#transfer"), true)
+    case "unit": return run(Effect.try({ try: () => toggleUnit($<HTMLFormElement>("#transfer")), catch: e => e as Error }))
     case "connect": {
       const wallet = (window as Window & { ethereum?: { request: (p: {method: string}) => Promise<string[]> } }).ethereum
       return run(Effect.gen(function* () {
         if (!wallet) return yield* Effect.fail(Error("No browser wallet found"))
         const [address] = yield* Effect.tryPromise(() => wallet.request({ method: "eth_requestAccounts" }))
-        return yield* checksum(address)
+        if (!address) return yield* Effect.fail(Error("The wallet did not return an account"))
+        return yield* selectWallet(address)
       }), useAddress)
     }
   }
@@ -277,7 +284,7 @@ document.addEventListener("submit", event => {
   const get = (name: string) => String(fields.get(name) ?? "")
   switch (form.id) {
     case "advance": return mutate({ _tag: "Advance", seconds: Number(get("seconds")) })
-    case "transfer": return mutate({ _tag: "Transfer", from, to: get("to"), value: get("value") })
+    case "transfer": return pay(form)
     case "alias": return switchAccount(get("address"))
     case "lookup": return inspect(get("query"))
   }
@@ -287,6 +294,8 @@ document.addEventListener("submit", event => {
 })
 
 document.addEventListener("input", e => {
+  const transfer = (e.target as Element).closest<HTMLFormElement>("#transfer")
+  if (transfer) return clearQuote(transfer)
   const form = (e.target as Element).closest("form.method")
   if (form) form.querySelector("output")?.replaceChildren()
 })

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show exact balances for local aliases and accounts. Added transfer review, fee caps, ETH and wei conversion, a Max button and storage recovery.
+
 - Added the standalone app profile and a read-only Smithers review workflow that compares starter upgrades with local edits.
 
 - Indexed receipts once per block. Page through blocks, transactions and emitted logs independently, with snapshot-aware cursors.
