@@ -102,6 +102,8 @@ In development, a failed Solidity or browser build leaves the previous successfu
 
 Use **Debug contracts → Guestbook → Write** to call `sign` with a message and an ETH value. Look at **Events** and read `message` or `contributions`. Amounts use decimal ETH with up to 18 places. Pass integers as decimal text, bytes as 0x hex, booleans as true or false, and arrays or positional tuples as JSON arrays. Quote large integers inside JSON.
 
+If a call fails, the debugger checks the target ABI first, then looks for a matching custom error among the other local deployments. A decoded error tells you what the bytes mean. It cannot prove which contract originated them. Unknown or ambiguous nested errors retain their raw data.
+
 To change Solidity, install the native Solidity 0.8.30 compiler as `solc` on PATH. Keep the version pinned for reproducible bytecode. Check with `solc --version`. Save this file as `contracts/Example.sol` while the dev server runs.
 
 ```solidity
@@ -217,7 +219,8 @@ The app's separate `/api` route permits local mutations. Browser commands send t
 | `bun run start` | Build and run the same app without watching |
 | `bun run compile` | Force regeneration with native solc 0.8.30 |
 | `bun run verify` | Build, typecheck and run both test suites |
-| `bun run test` | Run native chain, HTTP and client tests |
+| `bun run test` | Recompile changed contracts, then run native chain, HTTP and client tests |
+| `bun run test:contracts` | Compile and exercise nested calls, revert data, event order and generated client types in a temporary project with solc 0.8.30 |
 | `bun run test:dev` | Exercise compilation, hot reload and recovery in an isolated copy with solc 0.8.30 |
 | `bun run test:browser` | Run a fresh ZEVM node and drive Chrome at five screen widths |
 

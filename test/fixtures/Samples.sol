@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+contract SampleVault {
+    error OverLimit(address sender, uint256 requested, uint256 limit);
+    event Deposited(address indexed sender, uint256 amount);
+    uint256 public balance;
+
+    function check(uint256 amount) public view {
+        if (amount > 100) revert OverLimit(msg.sender, amount, 100);
+    }
+
+    function deposit(uint256 amount) external {
+        emit Deposited(msg.sender, amount);
+        check(amount);
+        balance += amount;
+    }
+}
+
+contract SampleRouter {
+    event Step(uint8 sequence);
+
+    function check(SampleVault target, uint256 amount) external view {
+        target.check(amount);
+    }
+
+    function relay(SampleVault target, uint256 amount) external {
+        emit Step(1);
+        try target.deposit(101) {} catch {
+            emit Step(2);
+        }
+        target.deposit(amount);
+        emit Step(3);
+    }
+}
+
+contract SampleShapes {
+    struct Entry { int16 delta; address who; }
+
+    function check(uint256 value) external pure returns (uint256) { return value + 1; }
+    function check(string memory text) external pure returns (string memory) { return text; }
+    function some(Entry[] calldata rows) external pure returns (Entry memory, uint8[2] memory) {
+        return (rows[0], [uint8(2), uint8(5)]);
+    }
+    function echo(bytes calldata blob, bytes3 tag) external pure returns (bytes memory, bytes3) {
+        return (blob, tag);
+    }
+    function amount() external payable returns (uint256) { return msg.value; }
+}

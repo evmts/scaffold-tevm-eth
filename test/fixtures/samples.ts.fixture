@@ -1,0 +1,73 @@
+import { expect, test } from "bun:test"
+import type { Address } from "@tevm/effect"
+import { Effect } from "effect"
+import { makeProject } from "../src/client.ts"
+import { inspect } from "../src/history.ts"
+import { LocalChain } from "../src/stack.ts"
+
+test("propagate nested custom errors without mining or indexing reverted events", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    const router = app.contract("SampleRouter")
+    const vault = app.contract("SampleVault")
+    const start = yield* app.state
+    const large = 2n ** 240n
+    const args = [vault.address, large] as const
+    const expected = `Custom error OverLimit(${router.address}, ${large}, 100)`
+    expect((yield* Effect.flip(router.read("check", args))).message).toBe(expected)
+    expect((yield* Effect.flip(router.simulate("relay", args))).message).toBe(expected)
+    expect((yield* Effect.flip(router.write("relay", args))).message).toBe(expected)
+    expect((yield* app.state).blocks).toEqual(start.blocks)
+    expect(yield* vault.read("balance")).toBe(0n)
+
+    // The first deposit emits a log, then reverts. The router catches that
+    // failure, makes another deposit and returns successfully.
+    const ok = [vault.address, 75n] as const
+    const preview = yield* router.simulate("relay", ok)
+    expect(preview.simulation.events).toEqual([
+      { emitter: "SampleRouter", eventName: "Step", args: { sequence: 1n } },
+      { emitter: "SampleRouter", eventName: "Step", args: { sequence: 2n } },
+      { emitter: "SampleVault", eventName: "Deposited", args: { sender: router.address, amount: 75n } },
+      { emitter: "SampleRouter", eventName: "Step", args: { sequence: 3n } }
+    ])
+    expect(yield* vault.read("balance")).toBe(0n)
+    const receipt = yield* router.write("relay", ok)
+    const details = yield* inspect(receipt.hash, app.contracts)
+    if (!("decoded" in details)) throw Error("Expected a receipt")
+    expect(details.decoded.events).toEqual(preview.simulation.events)
+    expect(yield* vault.read("balance")).toBe(75n)
+    const state = yield* app.state
+    expect(state.logs.SampleRouter.total).toBe(3)
+    expect(state.logs.SampleVault.total).toBe(1)
+    expect(state.logs.SampleVault.items[0].index).toBe(2)
+  }).pipe(Effect.provide(LocalChain))))
+
+test("preserve overloaded, signed, tuple, fixed-array, byte and payable types", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    const ref = app.contract("SampleShapes")
+    const n: bigint = yield* ref.read("check(uint256)", [2n ** 252n])
+    const text: string = yield* ref.read("check(string)", ["hello"])
+    expect(n).toBe(2n ** 252n + 1n)
+    expect(text).toBe("hello")
+    const who = app.accounts[0]
+    const pair = yield* ref.read("some((int16,address)[])", [[[-32768, who]]])
+    const author: Address = pair[0][1]
+    const length: 2 = pair[1].length
+    expect(author).toBe(who)
+    expect(length).toBe(2)
+    expect(pair).toEqual([[-32768n, who], [2n, 5n]])
+    expect((yield* Effect.flip(ref.read("some", [[[-32769, who]]]))).message).toContain("int16")
+    const bytes: readonly [Uint8Array, Uint8Array] = yield* ref.read("echo", ["0x00ff07", "0x010200"])
+    expect(bytes).toEqual([Uint8Array.of(0, 255, 7), Uint8Array.of(1, 2, 0)])
+    expect((yield* ref.simulate("amount", [], { value: 1n })).result).toBe(1n)
+    yield* ref.write("amount", [], { value: 1n })
+    const account = yield* inspect(ref.address, app.contracts)
+    expect(account).toMatchObject({ balanceWei: 1n })
+    // @ts-expect-error overloaded calls require full signatures
+    ref.read("check", ["hello"])
+    // @ts-expect-error the uint256 overload does not accept strings
+    ref.read("check(uint256)", ["hello"])
+    // @ts-expect-error require the full tuple
+    ref.read("some", [[[3]]])
+  }).pipe(Effect.provide(LocalChain))))

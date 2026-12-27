@@ -32,16 +32,20 @@ export const src = [
   "src/units.ts"
 ] as const
 export const test = [
+  "test/abi.ts",
   "test/accessibility.ts",
   "test/api.test.ts",
   "test/chrome.ts",
   "test/client.test.ts",
   "test/doctor.test.ts",
+  "test/fixtures/Samples.sol",
+  "test/fixtures/samples.ts.fixture",
   "test/flows.ts",
   "test/http.ts",
   "test/loopback.test.ts",
   "test/studio.test.ts",
   "test/watch.ts",
+  "test/workspace.ts",
   ...contractTests
 ] as const
 export const web = [

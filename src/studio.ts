@@ -14,6 +14,23 @@ import { readRpc } from "./rpc.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
 
+// A Solidity call can bubble up a custom error from another contract.
+// Prefer the target's ABI. Never infer the actual sender from revert data.
+function revertMessage(data: Hex, target: Deployment, contracts: readonly Deployment[]) {
+  return Effect.gen(function* () {
+    const local = yield* decodeRevertReason(data, target.abi)
+    if (local._tag !== "Raw" || data.length < 10) return formatRevertReason(local)
+    const matches = new Map<string, string>()
+    for (const other of contracts) {
+      if (other === target || !other.abi.some(item => item.type === "error")) continue
+      const reason = yield* decodeRevertReason(data, other.abi)
+      if (reason._tag === "Custom") matches.set(reason.signature, formatRevertReason(reason))
+    }
+    // Different signatures can share a selector. Keep the bytes when ambiguous.
+    return matches.size === 1 ? Array.from(matches.values())[0] : formatRevertReason(local)
+  })
+}
+
 function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], contracts: readonly Deployment[]) {
   return Effect.gen(function* () {
     const fn = contract.abi[cmd.index]
@@ -47,8 +64,8 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], c
     return { hash: receipt.transactionHash, block: Number(receipt.blockNumber), gas: Number(receipt.gasUsed) }
   }).pipe(Effect.catchTag("TransportError", error => {
     if (typeof error.data !== "string" || !error.data.startsWith("0x")) return Effect.fail(invalid(error.message))
-    return decodeRevertReason(error.data as Hex, contract.abi).pipe(
-      Effect.flatMap(reason => Effect.fail(invalid(formatRevertReason(reason))))
+    return revertMessage(error.data as Hex, contract, contracts).pipe(
+      Effect.flatMap(message => Effect.fail(invalid(message)))
     )
   }))
 }

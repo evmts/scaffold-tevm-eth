@@ -28,6 +28,8 @@ jobs:
       - run: bun run verify
       - name: Summarize contract changes and the initial browser payload
         run: bun run report >> "$GITHUB_STEP_SUMMARY"
+      - name: Check nested calls and generated ABI types in a disposable project
+        run: PATH="$RUNNER_TEMP:$PATH" bun run test:contracts
       - name: Recover from Solidity and browser errors in a disposable project
         run: PATH="$RUNNER_TEMP:$PATH" bun run test:dev
       - name: Exercise the app in a fresh Chrome profile

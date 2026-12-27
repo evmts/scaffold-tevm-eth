@@ -1,29 +1,27 @@
 // Exercise the real compiler and watch process in a disposable project.
 // Never touch a user's Solidity files, generated artifacts or running chain.
 import { strict as assert } from "node:assert"
-import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { workspace } from "./workspace.ts"
 import { Effect } from "effect"
 import type { BuildIssue } from "../src/server.ts"
 
 type Version = { session: string, revision: number, issues: BuildIssue[] }
 
 const program = Effect.gen(function* () {
-  if (!Bun.which("solc")) return yield* Effect.fail(Error("Install native solc 0.8.30 first"))
-  const dir = yield* Effect.acquireRelease(
-    Effect.sync(() => mkdtempSync(join(tmpdir(), "tevm-watch-"))),
-    dir => Effect.sync(() => rmSync(dir, { force: true, recursive: true, maxRetries: 3 }))
-  )
-  for (const path of ["contracts", "src", "web", "package.json", "bunfig.toml"]) {
-    cpSync(path, join(dir, path), { recursive: true, filter: source => !source.endsWith("node_modules") })
-  }
-  for (const path of ["node_modules", "web/node_modules"]) symlinkSync(resolve(path), join(dir, path), "dir")
+  const dir = yield* workspace
   const file = join(dir, "contracts/Guestbook.sol")
   const source = readFileSync(file, "utf8")
   const entrypoint = join(dir, "web/app.ts")
   const web = readFileSync(entrypoint, "utf8")
   writeFileSync(file, source + "\ninvalid declaration")
+  const artifact = join(dir, "src/generated.ts")
+  const previous = readFileSync(artifact)
+  const invalidTest = Bun.spawnSync([process.execPath, "run", "test"], { cwd: dir })
+  assert.notEqual(invalidTest.exitCode, 0, "Tests ran on stale bytecode")
+  assert.match(invalidTest.stderr.toString(), /ParserError/)
+  assert.deepEqual(readFileSync(artifact), previous)
   const proc = yield* Effect.acquireRelease(
     Effect.sync(() => Bun.spawn([process.execPath, "--watch", "src/server.ts", "--dev"], {
       cwd: dir, env: { ...process.env, PORT: "0" }, stdout: "pipe", stderr: "pipe"
