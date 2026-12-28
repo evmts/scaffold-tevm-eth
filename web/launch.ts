@@ -1,6 +1,7 @@
 import { Effect } from "effect"
 import { signature, solidityType } from "../src/signature.ts"
 import type { Method } from "../src/parameters.ts"
+import { clearInvalid, shape, showInvalid } from "./fields.ts"
 import { logo, icon } from "./icons.ts"
 import { esc, short } from "./views.ts"
 import { parseAbi, readOnly, type Call } from "./interface.ts"
@@ -58,6 +59,7 @@ function notify(text = "", error = false) {
 function invalidate() {
   revision++
   dialog.close()
+  clearInvalid(byId("args"))
   button("submit").onclick = null
   notify()
 }
@@ -100,7 +102,8 @@ function showMethod() {
     const hint = list ? "JSON array" : type === "address" || type.startsWith("bytes") ? "0x…" : "Enter " + type
     const control = type === "bool" ? '<select name="arg"><option>false</option><option>true</option></select>'
       : `<input name="arg" placeholder="${esc(hint)}" autocomplete="off" spellcheck="false">`
-    return `<label>${esc(name)}<small>${esc(type)}</small>${control}</label>`
+    const label = `<label>${esc(name)}<small>${esc(type)}</small>${control}</label>`
+    return list ? `<div>${label}${shape(p)}</div>` : label
   })
   if (fn.stateMutability === "payable") fields.push('<label>Native value <small>18 decimals · ETH on Ethereum</small><input id="amount" inputmode="decimal" value="0"></label>')
   byId("args").innerHTML = fields.join("")
@@ -157,6 +160,9 @@ function attempt<A, E>(operation: Effect.Effect<A, E>) {
   busy = invoke.disabled = connect.disabled = true
   const start = revision
   void Effect.runPromise(operation.pipe(
+    Effect.tapError(error => Effect.sync(() => {
+      if (revision === start) showInvalid(byId("args"), error, status.id)
+    })),
     Effect.catchAllCause(cause => Effect.sync(() => {
       if (revision === start) notify(String(cause).split("\n")[0], true)
     })),

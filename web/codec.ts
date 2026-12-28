@@ -36,7 +36,10 @@ const codec = {
 export const parseInputs = (fn: Method, args: readonly string[]) => Effect.try({
   try: () => {
     if (args.length !== fn.inputs.length) throw Error("Wrong argument count")
-    return fn.inputs.map((param, i) => parseParameter(codec, param, args[i]))
+    return fn.inputs.map((param, i) => {
+      try { return parseParameter(codec, param, args[i], param.name || "Argument " + (i + 1)) }
+      catch (error) { throw Object.assign(error as Error, { argument: i }) }
+    })
   },
-  catch: e => e instanceof SyntaxError ? Error("Use a JSON array for arrays and tuples") : e as Error
+  catch: e => e as Error
 })

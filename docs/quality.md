@@ -53,8 +53,6 @@ The [Scaffold-ETH 2 browser checks](https://github.com/scaffold-eth/scaffold-eth
 
 [Event examples](https://github.com/scaffold-eth/scaffold-eth/pull/525) and [test isolation](https://github.com/scaffold-eth/scaffold-eth-2/issues/1206) inspired [portable cases](../test/replay.test.ts). The test replays a simulation, a payable write, a read, a rejected call, a snapshot restore and a transfer. It changes one event name and checks that the first mismatch points at the exact step and field. A fresh Effect layer prevents a nested replay from sharing the caller's active ZEVM. Chrome also saves a real file from the test dialog. Its contents are replayed independently before comparing the live chain with the original state.
 
-### Design the next regression cases around transitions
+### Verify nested values across clients
 
-| Recurring evidence | End-to-end acceptance target |
-| --- | --- |
-| [Overloads](https://github.com/scaffold-eth/scaffold-eth/pull/455), [tuples](https://github.com/scaffold-eth/scaffold-eth/pull/792) and [nested input UX](https://github.com/scaffold-eth/scaffold-eth-2/issues/725) | Encode a nested tuple with a large integer as a decimal string. Compare the browser calldata to the native client. Identify bad fields by path before a simulation reaches the provider. |
+[Overloads](https://github.com/scaffold-eth/scaffold-eth/pull/455), [tuples](https://github.com/scaffold-eth/scaffold-eth/pull/792) and [nested input UX](https://github.com/scaffold-eth/scaffold-eth-2/issues/725) informed the [standalone wallet fixture](../test/fixtures/web.ts.fixture). It encodes a list of nested structs containing a 253-bit integer. The [native test](../test/fixtures/samples.ts.fixture) compares calldata byte for byte, then passes the browser provider's RPC requests to a real, isolated ZEVM. It checks the return tuple and previews a one-wei payment and a deployment whose constructor reads another contract. The transport refuses sends. In [Chrome](../test/site.ts), an unquoted unsafe integer identifies its exact row and field before the first provider request. Correcting it clears the error and allows the read.

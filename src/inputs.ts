@@ -58,7 +58,8 @@ export function ether(text: string) {
   return wei
 }
 
-export const parse = (param: Parameter, raw: unknown) => parseParameter({ account, toBytes, invalid }, param, raw)
+export const parse = (param: Parameter, raw: unknown, index = 0) =>
+  parseParameter({ account, toBytes, invalid }, param, raw, param.name || "Argument " + (index + 1))
 
 export const validate = <A>(check: () => A) => Effect.try({
   try: check,
@@ -67,5 +68,5 @@ export const validate = <A>(check: () => A) => Effect.try({
 
 export const parameters = (fn: Method, args: readonly string[]) => validate(() => {
   if (args.length !== fn.inputs.length) throw invalid("Wrong argument count")
-  return fn.inputs.map((param, i) => parse(param, args[i]))
+  return fn.inputs.map((param, i) => parse(param, args[i], i))
 })

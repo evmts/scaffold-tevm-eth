@@ -1,8 +1,8 @@
 import { expect, test } from "bun:test"
-import type { Address } from "@tevm/effect"
+import { AbiCodec, Transport, type Address } from "@tevm/effect"
 import { Effect } from "effect"
 import { application } from "../src/server.ts"
-import { browserChecks } from "../web/samples.ts"
+import { browserChecks, standaloneChecks } from "../web/samples.ts"
 import { makeProject } from "../src/client.ts"
 import { deployContracts } from "../src/deploy.ts"
 import { artifacts } from "../src/generated.ts"
@@ -114,4 +114,33 @@ test("browser SDK round trips typed calls through the HTTP serializer and a real
         await browserChecks()
       } finally { globalThis.fetch = original }
     })
+  }).pipe(Effect.provide(LocalChain))))
+
+test("standalone wallet calls match native calldata and execute against a real ZEVM", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    const start = yield* app.state
+    const signer = app.accounts[0]
+    const shapes = app.contract("SampleShapes")
+    const vault = app.contract("SampleVault")
+    const fn = artifacts.SampleShapes.abi.find(item => item.type === "function" && item.name === "quoteRows")!
+    const native = yield* AbiCodec
+    const rows = [[2n ** 252n + 9n, [signer, 2n]], [0n, [vault.address, 7n]]]
+    const expected = yield* native.encodeFunctionData([fn], "quoteRows", [rows])
+    const limit = yield* Effect.flip(shapes.read("quoteRows", [[[5n, [signer, 256]]]]))
+    expect(limit.message).toContain("rows[0].recipient.tier")
+    const transport = yield* Transport
+    const calls: string[] = []
+    yield* Effect.tryPromise(() => standaloneChecks({
+      request: async ({ method, params = [] }) => {
+        calls.push(method)
+        if (!["eth_chainId", "eth_call", "eth_estimateGas", "eth_getCode", "eth_accounts"].includes(method)) {
+          throw Error("Unexpected wallet operation " + method)
+        }
+        return Effect.runPromise(transport.request(method, [...params]))
+      }
+    }, BigInt(start.chainId), signer, shapes.address, vault.address, expected))
+    expect(calls.filter(m => m === "eth_estimateGas")).toHaveLength(2)
+    expect((yield* app.state).blocks).toEqual(start.blocks)
+    expect(yield* vault.read("balance")).toBe(0n)
   }).pipe(Effect.provide(LocalChain))))

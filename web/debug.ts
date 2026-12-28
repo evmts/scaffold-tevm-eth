@@ -1,6 +1,7 @@
 import type { Method, Parameter } from "../src/inputs.ts"
 import type { Session } from "./client.ts"
 import { pager, type Pages } from "./history.ts"
+import { shape } from "./fields.ts"
 import { icon } from "./icons.ts"
 import { indexedFields } from "../src/topics.ts"
 import { signature, solidityType } from "../src/signature.ts"
@@ -27,10 +28,11 @@ function parameter(p: Parameter, i: number) {
   const numeric = /^u?int\d*$/.test(p.type)
   const json = p.type.includes("[") || p.type === "tuple"
   const hint = json ? "JSON array" : p.type === "address" || p.type.startsWith("bytes") ? "0x…" : numeric ? "0" : "Enter " + esc(p.type)
-  const field = `<input ${attrs} placeholder="${hint}" ${p.type.startsWith("uint") ? 'inputmode="numeric"' : ""} autocomplete="off" spellcheck="false">`
+  const field = `<input ${attrs} placeholder="${hint}" ${numeric && p.type.startsWith("uint") ? 'inputmode="numeric"' : ""} autocomplete="off" spellcheck="false">`
   if (p.type === "address") {
     return `<div class="address-field"><label>${label}${field}</label><button class="plain link" type="button" data-action="me">Use mine</button></div>`
   }
+  if (json) return `<div><label>${label}${field}</label>${shape(p)}</div>`
   return `<label>${label}${field}</label>`
 }
 
@@ -60,7 +62,7 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
       ${returns ? `<span class="returns">${icon("arrow", 14)} <code>${esc(returns)}</code></span>` : ""}
       ${actions}
     </div>
-    <output aria-live="polite"></output>
+    <output id="result-${index}" aria-live="polite"></output>
   </form>`
 }
 

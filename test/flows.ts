@@ -259,6 +259,16 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   await click('[data-tab="Write"]')
   await wait("document.querySelector('input[aria-label=x]')")
   await layout("debug")
+  await fill('input[aria-label=cells]', "[1,2]")
+  await fill('input[aria-label=colors]', "[7,256]")
+  await click('form:has([aria-label=colors]) [value=simulate]')
+  await check("form:has([aria-label=colors]) output", "colors[1] (uint8)")
+  await check("form:has([aria-label=colors]) output", "0 to 255")
+  await wait("document.activeElement.matches('[aria-label=colors][aria-invalid=true]')")
+  await fill('input[aria-label=colors]', "[7,8]")
+  await wait("!document.querySelector('form.method [aria-invalid]')")
+  await fill('input[aria-label=colors]', "")
+  await fill('input[aria-label=cells]', "")
   await evaluate(`(() => {
     const form = document.querySelector("input[aria-label='x']").form
     for (const [key, value] of Object.entries({ x: 28, y: 0, color: 0 })) form.querySelector('[aria-label="' + key + '"]').value = value

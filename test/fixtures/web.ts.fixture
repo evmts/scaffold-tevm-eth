@@ -4,6 +4,9 @@ import { Effect, Fiber, Stream } from "effect"
 import { eventHistory, events, watchEvents } from "./feed.ts"
 import { command, contract, state, stateFor, type Session } from "./client.ts"
 import { example } from "./recipe.ts"
+import { artifacts } from "../src/generated.ts"
+import { encodeCall, parseAbi } from "./remote-abi.ts"
+import { readContract, reviewTransaction, type Provider } from "./provider.ts"
 import { methodIndex } from "../src/signature.ts"
 
 export const browserChecks = () => Effect.runPromise(Effect.gen(function* () {
@@ -164,3 +167,30 @@ function verify(session: Session) {
   // @ts-expect-error cannot send value to a nonpayable method
   contract(session, "SampleVault", session.accounts[0].address).write("deposit", [2], { value: 1n })
 }
+
+export const standaloneChecks = (provider: Provider, chain: bigint, from: string, address: string, vault: string, expected: string) =>
+  Effect.runPromise(Effect.gen(function* () {
+    const fn = parseAbi(artifacts.SampleShapes.abi).find(item => item.name === "quoteRows")!
+    const n = 2n ** 252n + 9n
+    const rows = [[String(n), [from, 2]], ["0", [vault, 7]]]
+    const request = { fn, address, eth: "0", args: [JSON.stringify(rows)] }
+    expect((yield* encodeCall(request)).data).toBe(expected)
+    const output = yield* readContract(provider, chain, request)
+    expect(output).toEqual([n, [vault, 7n]])
+    const pay = parseAbi(artifacts.SampleShapes.abi).find(item => item.name === "amount")!
+    const preview = yield* reviewTransaction(provider, chain, from,
+      { fn: pay, address, eth: "0.000000000000000001", args: [] }, () => true)
+    expect(preview.preview).toEqual([1n])
+    expect(preview.gas).toBeGreaterThan(0n)
+
+    const { abi, bytecode } = artifacts.SampleLink
+    const deploy = parseAbi(abi).find(item => item.name === "constructor")!
+    // The constructor requires an existing vault and exactly one wei.
+    const call = { fn: deploy, bytecode, eth: "0.000000000000000001", args: [vault, from, String(n)] }
+    const quote = yield* reviewTransaction(provider, chain, from, call, () => true)
+    expect(quote.transaction.data.startsWith(bytecode)).toBe(true)
+    expect(quote.transaction.data.endsWith(n.toString(16).padStart(64, "0"))).toBe(true)
+    expect(quote.transaction.value).toEqual("0x1")
+    expect(quote.gas).toBeGreaterThan(0n)
+    expect(yield* Effect.isFailure(reviewTransaction(provider, chain, from, { ...call, eth: "0" }, () => true))).toBe(true)
+  }))

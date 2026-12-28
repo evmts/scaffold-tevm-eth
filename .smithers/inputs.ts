@@ -74,6 +74,7 @@ export const web = [
   "web/editor.ts",
   "web/extension.ts",
   "web/feed.ts",
+  "web/fields.ts",
   "web/history.ts",
   "web/icons.ts",
   "web/index.html",

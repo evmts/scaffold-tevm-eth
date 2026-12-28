@@ -54,6 +54,8 @@ Tests resolve functions by full Solidity signature. They ignore receipt hashes a
 
 In **Debug contracts**, fill in the arguments and choose **Effect TS** on any method. The generated handler uses the full Solidity signature, the current sender, exact typed arguments and bigint wei. Run the read or simulation in the dialog. Copy the code into a local web entry point with `<button id="run">Run</button><pre id="output"></pre>`. The browser runs the call through the SDK without evaluating the generated source.
 
+Use **JSON format** beside an array or tuple for the field order and a sample. For example, if `rows` contains `(uint256 price, uint8 qty)` pairs, enter `[["9007199254740993", 2]]`. A message naming `rows[1].price` points to the second pair. The form focuses the invalid input before sending any call.
+
 Both clients infer method names, argument counts, tuples, fixed array lengths and results from the compiled ABI. Pass integers as safe numbers or bigints, byte strings as hex and tuples positionally. Only payable methods accept a final `{ value: 1n }` option in wei. The browser receives integers as decimal strings and bytes as hex over HTTP. The native client returns bigints and byte arrays. For a dynamically discovered method or raw form strings, use `methodCall` instead.
 
 ### Inspect a deployed contract

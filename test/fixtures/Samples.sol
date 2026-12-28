@@ -46,6 +46,12 @@ contract SampleShapes {
         for (uint256 i; i < count; ++i) emit Mark(-3, i, 0xAA00BB, id);
     }
 
+    struct Recipient { address who; uint8 tier; }
+    struct Row { uint256 amount; Recipient recipient; }
+    function quoteRows(Row[] calldata rows) external pure returns (uint256, Recipient memory) {
+        return (rows[0].amount, rows[1].recipient);
+    }
+
     struct Entry { int16 delta; address who; }
 
     function check(uint256 value) external pure returns (uint256) { return value + 1; }

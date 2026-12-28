@@ -76,7 +76,7 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
           if ((step.args?.length ?? 0) !== inputs.length) {
             throw invalid("Expected " + inputs.length + " constructor arguments in contracts/deploy.json")
           }
-          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses)))
+          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses), i))
         })
         const amount = step.valueWei ?? "0"
         if (!/^\d{1,78}$/.test(amount) || BigInt(amount) >= 2n ** 256n) return yield* Effect.fail(invalid("Invalid valueWei"))

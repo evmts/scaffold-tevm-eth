@@ -138,3 +138,25 @@ test("a wallet that switches away and back invalidates the preview and releases 
   release()
   expect(events.size).toBe(0)
 })
+
+test("locate invalid nested values before asking a provider for anything", async () => {
+  const { review, calls } = mock()
+  const [fn] = parseAbi([{ ...transfer, inputs: [{ name: "orders", type: "tuple[]", components: [
+    { name: "recipient", type: "address" }, { name: "amounts", type: "uint256[2]" }, { name: "tag", type: "bytes3" }
+  ] }] }])
+  const row = [from, [1, "9007199254740993"], "0xaa0000"]
+  for (const [bad, location, hint] of [
+    [["0x00", row[1], row[2]], ".recipient", "address"],
+    [[from, [2, 9007199254740992], row[2]], ".amounts[1]", "double quotes"],
+    [[from, [0, -1], row[2]], ".amounts[1]", "from 0"],
+    [[from, [0], row[2]], ".amounts", "Expected 2"],
+    [[from, row[1], "0xab"], ".tag", "Expected 3 bytes"],
+    [[from], "", "recipient, amounts, tag"]
+  ] as const) {
+    const message = await failure(review({ ...call, fn, args: [JSON.stringify([row, bad])] }))
+    expect(message).toContain("orders[1]" + location)
+    expect(message).toContain(hint)
+  }
+  expect(await failure(review({ ...call, fn, args: ["["] }))).toContain("JSON array")
+  expect(calls).toHaveLength(0)
+})

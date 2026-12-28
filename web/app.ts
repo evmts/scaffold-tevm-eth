@@ -1,7 +1,8 @@
 import { Effect, Either, Stream } from "effect"
 import { example, highlight } from "./recipe.ts"
 import { mountRecording, recording } from "./replay.ts"
-import { command, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
+import { clearInvalid, showInvalid } from "./fields.ts"
+import { command, parseInputs, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
@@ -15,7 +16,7 @@ import { Pages, filterLink } from "./history.ts"
 import { Connection } from "./connection.ts"
 import { Board } from "./board.ts"
 import { icon } from "./icons.ts"
-import type { Command } from "../src/inputs.ts"
+import type { Command, Method } from "../src/inputs.ts"
 
 const $ = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!
 const modal = $<HTMLDialogElement>("dialog")
@@ -522,8 +523,17 @@ document.addEventListener("submit", event => {
     }
   }
   const mode = get("mode") as "read" | "write" | "simulate"
-  submit(command(data, { _tag: "Call", from, mode, contract: route(location.hash, data).name, index: Number(form.dataset.index),
-    args: fields.getAll("arg").map(String), value: get("value") || "0" }), mode === "write", form.querySelector("output")!)
+  const contract = route(location.hash, data).name, index = Number(form.dataset.index)
+  const fn = data.contracts.find(c => c.name === contract)?.abi[index]
+  if (fn?.type !== "function") return
+  const args = fields.getAll("arg").map(String)
+  const output = form.querySelector("output")!
+  const request = command(data, { _tag: "Call", from, mode, contract, index, args, value: get("value") || "0" })
+  clearInvalid(form)
+  submit(parseInputs(fn as Method, args).pipe(
+    Effect.tapError(error => Effect.sync(() => showInvalid(form, error, output.id))),
+    Effect.flatMap(() => request)
+  ), mode === "write", output)
 })
 
 document.addEventListener("input", e => {
@@ -536,7 +546,10 @@ document.addEventListener("input", e => {
   const transfer = (e.target as Element).closest<HTMLFormElement>("#transfer")
   if (transfer) return clearQuote(transfer)
   const form = (e.target as Element).closest("form.method")
-  if (form) form.querySelector("output")?.replaceChildren()
+  if (form) {
+    clearInvalid(form)
+    form.querySelector("output")?.replaceChildren()
+  }
 })
 document.addEventListener("change", e => {
   if (e.target instanceof HTMLSelectElement && e.target.id === "deployed") {

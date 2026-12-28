@@ -83,11 +83,32 @@ async function exercise(browser: Chrome, url: string) {
   await check("valid JSON ABI")
   const abi = [
     { type: "function", name: "count", stateMutability: "view", inputs: [], outputs: [{type:"uint256"}] },
+    { type: "function", name: "prices", stateMutability: "view", inputs: [
+      { name: "rows", type: "tuple[]", components: [{ name: "price", type: "uint256" }, { name: "qty", type: "uint8" }] }
+    ], outputs: [{type:"uint256"}] },
     { type: "function", name: "pay", stateMutability: "payable", inputs: [{name:"message",type:"string"}], outputs: [] }
   ]
   await set("#abi", JSON.stringify(abi))
   await click("#apply")
   await set("#address", "0x" + "20".repeat(20))
+  await set("#method", "prices((uint256,uint8)[])")
+  await viewport(320, 920)
+  await click(".json-help summary")
+  await check("price, qty", ".json-help")
+  await set('[name="arg"]', '[[0,2],[9007199254740993,1]]')
+  await click("#invoke")
+  await check("rows[1].price")
+  await check("double quotes")
+  await wait("document.activeElement.matches('#args [aria-invalid=true]')")
+  assert.deepEqual(await evaluate("state.requests"), ["eth_chainId"])
+  await wait("document.querySelector('#status').getBoundingClientRect().bottom <= innerHeight + 1")
+  await capture("tuple-error", 320)
+  await set('[name="arg"]', '[[0,2],["9007199254740993",1]]')
+  assert.equal(await evaluate(q("#args [aria-invalid]")), null)
+  await click("#invoke")
+  await check('"5"')
+  await viewport(1440, 920)
+  await set("#method", "count()")
   await evaluate('state.code = "0x"')
   await click("#invoke")
   await check("No contract code")
