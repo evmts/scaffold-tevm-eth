@@ -148,10 +148,11 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   await wait("document.activeElement.dataset.action === 'wallet'")
   await click('[data-color="7"]')
   await evaluate("window.scrollTo(0,0)")
-  const r = await evaluate<{ x: number, y: number, width: number, height: number }>("document.querySelector('canvas').getBoundingClientRect().toJSON()")
-  const point = (type: string, column: number) => send("Input.dispatchMouseEvent", {
+  const boardRect = () => evaluate<{ x: number, y: number, width: number, height: number }>("document.querySelector('canvas').getBoundingClientRect().toJSON()")
+  let r = await boardRect()
+  const point = (type: string, column: number, row = 0) => send("Input.dispatchMouseEvent", {
     type, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1,
-    x: r.x + (column + .5) * r.width / 28, y: r.y + .5 * r.height / 16
+    x: r.x + (column + .5) * r.width / 28, y: r.y + (row + .5) * r.height / 16
   })
   await point("mousePressed", 0)
   await point("mouseMoved", 4)
@@ -262,6 +263,30 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   await check("main", "Restore snapshot")
   await action("paint")
   await check(".board-info", "1 edit")
+  await evaluate("document.querySelector('canvas').scrollIntoView({ block: 'center' })")
+  r = await boardRect()
+  for (const [row, last] of [[0, 27], [1, 12]]) {
+    await point("mousePressed", 0, row)
+    await point("mouseReleased", last, row)
+  }
+  await check("#draft", "41 pixels")
+  await action("paint")
+  await check(".board-info", "42 edits")
+  await click(".tx")
+  await check("dialog", "Events (41)")
+  await click('dialog [data-pane="Events"]')
+  for (const [start, count] of [[20, 20], [40, 1]]) {
+    await evaluate("document.querySelector('dialog .log-list article:last-of-type [data-copy]').focus()")
+    await key("Tab", "Tab")
+    await wait("document.activeElement.dataset.action === 'more-logs'")
+    await key("Enter", "Enter")
+    await wait(`document.activeElement === document.querySelectorAll('dialog .log-list h3')[${start}]`)
+    assert.equal(await evaluate("document.querySelectorAll('dialog .log-list article').length"), start + count)
+    assert.equal(await evaluate("document.querySelector('dialog .log-list [role=status]').textContent"),
+      count + (count === 1 ? " event added. " : " events added. ") + (start + count) + " of 41 shown.")
+  }
+  assert.equal(await evaluate("document.querySelector('dialog [data-action=more-logs]')"), null)
+  await action("close")
   await action("snapshot")
   await action("revert")
   await check(".board-info", "0 edits")

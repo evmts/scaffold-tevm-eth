@@ -32,12 +32,31 @@ function hero(glyph: Icon, title: string, id: string, note: string) {
 }
 
 type Receipt = Extract<Detail, { type: "receipt" }>
+function eventRows(d: Receipt, start: number, end: number) {
+  return d.value.decoded.events.slice(start, end).map((event, i) =>
+    `<article><h3 tabindex="-1"><small>${start + i}</small>${esc(event.eventName)}</h3>${argumentList(event.args)}</article>`).join("")
+}
+
+const moreLabel = (remaining: number) => `Show ${Math.min(20, remaining)} more event${remaining === 1 ? "" : "s"}`
+
 function eventList(d: Receipt, limit: number) {
-  const list = d.value.decoded.events
-  const more = list.length - limit
-  return `<div class="log-list">${list.slice(0, limit).map((event, i) =>
-    `<article><h3><small>${i}</small>${esc(event.eventName)}</h3>${argumentList(event.args)}</article>`).join("")}
-    ${more > 0 ? `<button data-action="more-logs">Show ${Math.min(20,more)} more events</button>` : ""}</div>`
+  const more = d.value.decoded.events.length - limit
+  return `<div class="log-list">${eventRows(d, 0, limit)}
+    ${more > 0 ? `<button data-action="more-logs">${moreLabel(more)}</button><span class="sr-only" role="status"></span>` : ""}</div>`
+}
+
+export function showMoreEvents(button: HTMLButtonElement, d: Receipt, start: number) {
+  const list = button.parentElement!
+  const total = d.value.decoded.events.length
+  const end = Math.min(start + 20, total)
+  const added = end - start
+  button.insertAdjacentHTML("beforebegin", eventRows(d, start, end))
+  list.querySelectorAll<HTMLElement>("h3")[start].focus()
+  if (end === total) button.remove()
+  else button.textContent = moreLabel(total - end)
+  list.querySelector("[role=status]")!.textContent =
+    `${added} event${added === 1 ? "" : "s"} added. ${end} of ${total} shown.`
+  return end
 }
 
 function receipt(s: Session, d: Receipt) {

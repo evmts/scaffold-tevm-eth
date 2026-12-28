@@ -6,7 +6,7 @@ import { command, parseInputs, methodCall, inspectTransaction, stateFor, version
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
-import { details, type Pane } from "./details.ts"
+import { details, showMoreEvents, type Pane } from "./details.ts"
 import { mount as mountInspector, type Comparison } from "./inspection.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
@@ -253,20 +253,19 @@ history.scrollRestoration = "manual"
 // the permalink which actually opened this inspection.
 let dialogRoute: string | undefined
 
-function displayDetail(keepScroll = false) {
+function displayDetail() {
   const entry = trail.at(-1)
   if (!entry) return
   const { query, result, pane, limit } = entry
   const title = result.type === "receipt" ? "Transaction details" : result.type === "account" ? "Address details" : "Block details"
   const path = location.origin + location.pathname + "#search/" + encodeURIComponent(query)
-  const top = modal.scrollTop
   show(title, details(data, result, pane, path, trail.length > 1, limit))
   const root = modal.querySelector<HTMLElement>("[data-inspector]")
   if (root && result.type === "account" && result.value.address && result.value.code) {
     mountInspector(root, data, result.value.address, from, result.value.code, entry.watch)
   }
-  modal.scrollTop = keepScroll ? top : 0
-  if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
+  modal.scrollTop = 0
+  modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
 }
 
 function inspect(input: string, linked = false, lookup?: HTMLFormElement, watch?: Comparison) {
@@ -464,8 +463,8 @@ document.addEventListener("click", event => {
       trail.pop()
       return displayDetail()
     case "more-logs":
-      if (detail) detail.limit += 20
-      return displayDetail(true)
+      if (detail?.result.type === "receipt") detail.limit = showMoreEvents(button, detail.result, detail.limit)
+      return
     case "me": {
       const field = button.parentElement!.querySelector("input")!
       field.value = from
