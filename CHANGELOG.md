@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Deploy the plan in `contracts/deploy.json` to a live network with `bun run deploy`. Your browser wallet signs each step. Confirmed addresses and their code hashes go into `web/targets.json`. A reload before confirmation never deploys twice.
+
+- Publish the source of your deployments with `bun run sourcify --publish`. Without the flag it only lists the files.
+
+- Tell you how to finish publishing when verification fails during `bootstrap --github`. A slow first start no longer fails the tests at five seconds.
+
 - Fork a live network with `bun run fork`. Contracts in `contracts/external.json` get the same forms, events, simulation and inferred types as local Solidity. A replayed session starts from its original block. Contracts see the upstream chain ID.
 
 - Script a fork with `createProject(fork)`. A contract whose constructor needs a missing external contract is left out with it, so the rest of the project still runs on an empty chain.

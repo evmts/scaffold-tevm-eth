@@ -37,6 +37,7 @@ type Output = {
     abi: Abi
     storageLayout: Layout
     userdoc: { methods: Record<string, { notice?: string }> }
+    metadata: string
     evm: { bytecode: { object: string }, methodIdentifiers: Record<string, string> }
   }>>
   errors?: { severity: string, formattedMessage: string }[]
@@ -83,7 +84,7 @@ export const compilerPlan = Effect.gen(function* () {
   return { target, banner, input, localPlan, external, current, built, fresh: built !== undefined && current.startsWith(banner + marker) }
 })
 
-const solc = (input: string) => Effect.gen(function* () {
+export const solc = (input: string) => Effect.gen(function* () {
   const output = yield* Effect.try({
     try() {
       const result = spawnSync("solc", ["--standard-json"], { input, encoding: "utf8", maxBuffer: 16 << 20 })
@@ -95,6 +96,11 @@ const solc = (input: string) => Effect.gen(function* () {
   })
   const errors = output.errors?.filter(e => e.severity === "error")
   if (errors?.length) return yield* Effect.fail(Error(errors.map(e => e.formattedMessage).join("\n")))
+  return output
+})
+
+const compileSources = (input: string) => Effect.gen(function* () {
+  const output = yield* solc(input)
   const artifacts: Record<string, Artifact> = {}
   for (const [source, contracts] of Object.entries(output.contracts)) {
     for (const [name, { abi, evm, userdoc, storageLayout }] of Object.entries(contracts)) {
@@ -121,7 +127,7 @@ export const compile = (force = false) => Effect.gen(function* () {
       try: () => JSON.parse(built) as Record<string, Artifact>,
       catch: () => Error(`${target} is damaged. Run bun run compile.`)
     })
-    : yield* solc(input)
+    : yield* compileSources(input)
   yield* Effect.try({ try: () => parseExternal(external, Object.keys(artifacts)), catch: cause => cause as Error })
   const code = banner + "\nexport const artifacts = " + JSON.stringify(artifacts, null, 2) + " as const\n"
   // A valid Solidity build can still fail at deployment. Validate in a fresh

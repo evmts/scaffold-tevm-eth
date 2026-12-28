@@ -48,6 +48,7 @@ Add `--dry-run` to preview every file. Add `--github` to publish a private repos
 | Search, call methods, filter events, and inspect storage and bytecode | [Use the studio](docs/studio.md) |
 | Write a script, an app screen or a live event feed with inferred types | [Call contracts from Effect](docs/clients.md) |
 | Turn a session in the browser into a regression test | [Save an interaction as a test](docs/replay.md) |
+| Deploy with a browser wallet and publish the source | [Deploy to a live network](docs/deploy.md) |
 | Publish a static site where people use their own wallets | [Export a standalone console](docs/console.md) |
 | Mine, move time, impersonate accounts or use JSON-RPC | [Local chain and JSON-RPC](docs/local-chain.md) |
 | Get checks on every push and pull request without GitHub Actions | [Smithers CI on Cloudflare](ci/README.md) |
@@ -62,8 +63,8 @@ Add `--dry-run` to preview every file. Add `--github` to publish a private repos
 | Deployment scripts | [contracts/deploy.json](contracts/deploy.json), checked on a separate chain before it replaces yours |
 | `useScaffoldReadContract` and `useScaffoldWriteContract` | `contract(session, "Name", from)` from [web/client.ts](web/client.ts) |
 | `useScaffoldEventHistory` and `useScaffoldWatchContractEvent` | `events(session, "Name", "Event")` from [web/feed.ts](web/feed.ts) |
-| `yarn deploy --network` with a generated key | Deploy from the [standalone console](docs/console.md) with a browser wallet. No key is stored on disk. |
-| `yarn verify` | Not included. The console can compare a runtime bytecode hash you supply. |
+| `yarn deploy --network` with a generated key | `bun run deploy` runs [the same plan](docs/deploy.md) with a browser wallet. No key is stored on disk. |
+| `yarn verify` | `bun run sourcify --publish` |
 | React components and hooks | Not included. The studio is plain TypeScript and DOM. |
 
 ## Commands
@@ -78,6 +79,8 @@ Add `--dry-run` to preview every file. Add `--github` to publish a private repos
 | `bun run verify` | Build, typecheck and run the test suites |
 | `bun run test:browser` | Drive the app and the standalone console in Chrome |
 | `bun run report --working-tree` | List ABI, storage and deployment changes since the last commit |
+| `bun run deploy` | Deploy to a live network with a browser wallet |
+| `bun run sourcify` | Preview or publish the source of those deployments |
 | `bun run export` | Build the standalone console in `site/` |
 | `bun run ci:connect` | Connect this project's GitHub repository to Smithers CI |
 

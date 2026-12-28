@@ -51,6 +51,7 @@ Run `bun run build` and `bun run report --working-tree` to compare your local AB
 | --- | --- |
 | Run against mainnet state and call WETH or any other live contract | [Fork a live network](docs/fork.md) |
 | Turn a session in the browser into a regression test | [Save an interaction as a test](docs/replay.md) |
+| Deploy with a browser wallet and publish the source | [Deploy to a live network](docs/deploy.md) |
 | Publish a static site where people use their own wallets | [Export a standalone console](docs/console.md) |
 | Mine, move time, impersonate accounts or use JSON-RPC | [Local chain and JSON-RPC](docs/local-chain.md) |
 

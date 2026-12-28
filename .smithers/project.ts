@@ -25,7 +25,7 @@ const ciWorkspace = [
 ]
 
 // Guides shared by every profile, then those that describe the full demo.
-const guides = ["docs/fork.md", "docs/replay.md", "docs/console.md", "docs/local-chain.md"]
+const guides = ["docs/fork.md", "docs/replay.md", "docs/deploy.md", "docs/console.md", "docs/local-chain.md"]
 const demoGuides = ["docs/clients.md", "docs/contracts.md", "docs/quality.md", "docs/studio.md"]
 
 // This reviewed list is the only source of output files. Never copy an entire checkout.

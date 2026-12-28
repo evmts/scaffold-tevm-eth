@@ -91,6 +91,16 @@ dd { margin:1px 0 11px; font-size:14px; font-weight:550 }
   #connect { margin-left:auto }
 }
 
+#plan { margin-top:26px }
+#plan h2 small { margin-left:auto; color:var(--muted); font-weight:500 }
+#plan-accounts { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap:18px }
+#plan-accounts input { font-family:ui-monospace, "SFMono-Regular", Consolas, monospace }
+#steps { list-style:none; margin:0; padding:0; display:grid }
+#steps li { display:flex; align-items:center; gap:16px; justify-content:space-between; padding:14px 0; border-top:1px solid var(--line) }
+#steps li:last-child { padding-bottom:0 }
+#steps p { font-size:14px }
+#steps button { flex-shrink:0 }
+
 .json-help { min-width: 0; margin-top: 6px; font-size: 13px; font-weight: 450; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere }
 .json-help summary { padding-block: 3px; color: var(--violet); font-weight: 600; cursor: pointer }
 .json-help code { display: block; font-size: 12px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; color: inherit }

@@ -54,24 +54,29 @@ const references = (value: unknown, names: readonly string[]): boolean => Array.
   : !!value && typeof value === "object" && Object.keys(value).length === 1 &&
     "contract" in value && typeof value.contract === "string" && names.includes(value.contract)
 
+// The order in which a plan deploys, including contracts it leaves implicit.
+export const deploymentOrder = (compiled: Readonly<Record<string, unknown>>, config: unknown) => Effect.gen(function* () {
+  const plan = yield* Schema.decodeUnknownEffect(Plan)(config, { onExcessProperty: "error" }).pipe(
+    Effect.mapError(error => Error("Invalid contracts/deploy.json. " + error.message)))
+  const steps = [...plan.steps]
+  const selected = new Set<string>()
+  for (const { name } of steps) {
+    if (!Object.hasOwn(compiled, name)) return yield* Effect.fail(Error("Unknown contract in contracts/deploy.json: " + name))
+    if (selected.has(name)) return yield* Effect.fail(Error("Duplicate deployment for " + name))
+    selected.add(name)
+  }
+  if (plan.includeRemaining) {
+    for (const name of Object.keys(compiled)) if (!selected.has(name)) steps.push({ name })
+  }
+  return steps
+})
+
 // Resolve references against this chain only. A failed deployment stops the
 // sequence, so no later step can accidentally receive an address from a prior run.
 export function deployContracts<T extends Record<string, Artifact>>(compiled: T, config: unknown,
   known: readonly { name: string, address: Address }[] = [], absent: string[] = []) {
   return Effect.gen(function* () {
-    const plan = yield* Schema.decodeUnknownEffect(Plan)(config, { onExcessProperty: "error" }).pipe(
-      Effect.mapError(error => Error("Invalid contracts/deploy.json. " + error.message)))
-    const steps = [...plan.steps]
-    const selected = new Set<string>()
-    for (const { name } of steps) {
-      if (!Object.hasOwn(compiled, name)) return yield* Effect.fail(Error("Unknown contract in contracts/deploy.json: " + name))
-      if (selected.has(name)) return yield* Effect.fail(Error("Duplicate deployment for " + name))
-      selected.add(name)
-    }
-    if (plan.includeRemaining) {
-      for (const name of Object.keys(compiled)) if (!selected.has(name)) steps.push({ name })
-    }
-
+    const steps = yield* deploymentOrder(compiled, config)
     const accounts = yield* getAccounts()
     const addresses = new Map(known.map(({ name, address }) => [name, address]))
     const deployed: Instance<T>[] = []

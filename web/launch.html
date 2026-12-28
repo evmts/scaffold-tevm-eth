@@ -17,9 +17,17 @@
       <button id="connect">Connect wallet</button>
     </div></div></header>
   <main class="shell">
-    <div class="row heading"><h1>Contract console</h1><span class="flag">External network</span></div>
+    <div class="row heading"><h1 id="title">Contract console</h1><span class="flag">External network</span></div>
     <p>Read without connecting. Deployments and writes use your wallet and can spend real funds.</p>
     <noscript>Enable JavaScript to inspect the ABI and use your wallet.</noscript>
+    <section id="plan" hidden>
+      <h2><span id="plan-icon"></span>Deployment plan<small id="progress" role="status"></small></h2>
+      <div class="fields">
+        <p>Deploys in the order of contracts/deploy.json and saves each confirmed address to web/targets.json.</p>
+        <div id="plan-accounts" hidden></div>
+        <ol id="steps"></ol>
+      </div>
+    </section>
     <div class="columns">
       <section>
         <h2><span id="target-icon"></span>Target</h2>

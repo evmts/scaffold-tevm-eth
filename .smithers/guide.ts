@@ -23,6 +23,7 @@ export function guide(profile: Profile, addon: Addon) {
     "- For Solidity changes, use native solc 0.8.30. Run bun run compile and include src/generated.ts. Its ABI types come from the compiler.",
     "- Add deployments to contracts/deploy.json in dependency order. A changed plan starts a fresh chain.",
     "- To use live contracts, add their address and ABI to contracts/external.json and run bun run fork. See docs/fork.md. Keep FORK_URL in .env, never in a tracked file.",
+    "- To deploy to a live network, run bun run deploy and let the person sign in their browser wallet. Never ask for a private key. Run bun run sourcify --publish only when asked, because it cannot be undone. See docs/deploy.md.",
     "- Use Effect 4 with @tevm/effect in src/ and Effect 3 with voltaire-effect in web/. Share types and JSON across the boundary. Use bigint wei for payments.",
     "- Use web/client.ts for typed calls, web/feed.ts for event history and src/client.ts for isolated native tests.",
     "",

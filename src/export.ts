@@ -4,8 +4,9 @@ import { Effect } from "effect"
 import { artifacts } from "./generated.ts"
 import { account } from "./inputs.ts"
 
+export const policy = "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; img-src data:; style-src 'self'; script-src 'self'; connect-src https: http://127.0.0.1:* http://localhost:*"
 const headers = `/*
-  Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; img-src data:; style-src 'self'; script-src 'self'; connect-src https: http://127.0.0.1:* http://localhost:*
+  Content-Security-Policy: ${policy}
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Cache-Control: no-cache
@@ -33,12 +34,13 @@ export function deploymentTargets(targets: unknown) {
   })
 }
 
-function configuration() {
-  const publicTargets = deploymentTargets(JSON.parse(readFileSync("web/targets.json", "utf8")))
-  // Do not bundle the local deployment plan, source paths or constructor inputs.
-  const contracts = Object.entries(artifacts).map(([name, { abi, bytecode, notices }]) => ({ name, abi, bytecode, notices }))
-  return JSON.stringify({ targets: publicTargets, contracts })
-}
+export const targetsFile = "web/targets.json"
+export const savedTargets = () => deploymentTargets(JSON.parse(readFileSync(targetsFile, "utf8")))
+
+// The published site never contains the deployment plan. Only the local
+// deployment page passes one.
+export type LivePlan = { id: string, steps: readonly PlanStep[], external: Readonly<Record<string, string>> }
+export type PlanStep = { name: string, from?: number, args?: readonly unknown[], valueWei?: string }
 
 // Refuse unknown files, symlinks and edited assets. Only replace output from
 // a previous successful export, even if the user already has a site folder.
@@ -59,11 +61,13 @@ function previous() {
 const manifest = (files: string[], read: (name: string) => Uint8Array) =>
   "# Scaffold TEVM assets\n" + files.map(name => "# " + digest(read(name)) + " " + name + "\n").join("") + headers
 
-export const exportSite = Effect.gen(function* () {
-  const project = yield* Effect.try(configuration)
+export const bundle = (plan?: LivePlan) => Effect.gen(function* () {
+  // Do not bundle source paths or anything else from the generated module.
+  const contracts = Object.entries(artifacts).map(([name, { abi, bytecode, notices }]) => ({ name, abi, bytecode, notices }))
+  const targets = yield* Effect.try({ try: savedTargets, catch: cause => cause as Error })
   const result = yield* Effect.tryPromise(() => Bun.build({
     entrypoints: ["web/launch.ts"], target: "browser", minify: true, splitting: true,
-    naming: { chunk: "chunk-[hash].[ext]" }, define: { __PROJECT__: project }
+    naming: { chunk: "chunk-[hash].[ext]" }, define: { __PROJECT__: JSON.stringify({ targets, contracts, plan }) }
   }))
   if (!result.success) return yield* Effect.fail(Error(result.logs.join("\n")))
   const assets = new Map<string, Uint8Array>()
@@ -72,9 +76,15 @@ export const exportSite = Effect.gen(function* () {
     if (!fileName.test(name)) return yield* Effect.fail(Error("Unexpected asset " + name))
     assets.set(name, yield* Effect.tryPromise(async () => new Uint8Array(await output.arrayBuffer())))
   }
+  for (const [name, file] of [["index.html", "web/launch.html"], ["launch.css", "web/launch.css"]]) {
+    assets.set(name, readFileSync(file))
+  }
+  return assets
+})
+
+export const exportSite = Effect.gen(function* () {
+  const assets = yield* bundle()
   return yield* Effect.try(() => {
-    assets.set("index.html", readFileSync("web/launch.html"))
-    assets.set("launch.css", readFileSync("web/launch.css"))
     const old = previous()
     const names = [...assets.keys()].sort()
     mkdirSync("site", { recursive: true })
