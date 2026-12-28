@@ -96,7 +96,8 @@ Keep `.smithers/inputs.ts` in sync with application changes.
 
 Twelve-minute deadline. Full projects run the graph with the additional
 factory projection, factory tests, contract reproducibility and starter
-rehearsals. The source factory also tests the Worker. [The Smithers
+rehearsals. The minimal rehearsal uses Bun 1.5.0 instead of the pinned
+release. The source factory also tests the Worker. [The Smithers
 plan](../.smithers/ci.ts) orders every step.
 
 ### budget

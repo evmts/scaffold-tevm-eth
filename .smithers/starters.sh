@@ -38,7 +38,9 @@ app() {
 
 minimal() {
   # Rehearse a developer who has started the generated app once
-  # and now wants to use the factory for the first time.
+  # and now wants to use the factory for the first time, on the current Bun.
+  export PATH="$RUNNER_TEMP/current:$PATH"
+  echo "Bun $(bun -v)"
   cd "$RUNNER_TEMP/nested"
   bun install --frozen-lockfile
   bun run bootstrap "$RUNNER_TEMP/single" --profile minimal

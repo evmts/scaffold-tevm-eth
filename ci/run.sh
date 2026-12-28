@@ -10,12 +10,12 @@ trap 'rm -rf "$RUNNER_TEMP"' EXIT
 
 # Verify the npm archives before unpacking. Neither package needs install scripts.
 binary() {
-  local url=$1 name=$2 checksum=$3
+  local url=$1 name=$2 checksum=$3 directory=${4:-$RUNNER_TEMP}
   local archive=$RUNNER_TEMP/$name.tgz
   curl -fsS --proto '=https' --connect-timeout 10 --max-time 90 --retry 2 "$url" -o "$archive"
   test "$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)" = "$checksum" ||
     { echo "Invalid $name archive" >&2; exit 1; }
-  tar -xzf "$archive" --strip-components=2 -C "$RUNNER_TEMP" "package/bin/$name"
+  tar -xzf "$archive" --strip-components=2 -C "$directory" "package/bin/$name"
 }
 binary https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.4.1.tgz bun \
   'ma2AO7f/0YZ1KLU7IHO0BFd41zryMbPA2hzgyIw5MWG64MVUvCfbKUc7+nQ+pLgJOIHuA9r075i0TWWlBGE+BA=='
@@ -24,6 +24,12 @@ binary https://registry.npmjs.org/node-linux-x64/-/node-linux-x64-26.15.1.tgz no
 export PATH="$RUNNER_TEMP:$PATH"
 test "$(node -v)" = v26.15.1
 test "bun@$(bun -v)" = "$(node -p 'require("./package.json").packageManager')"
+if [[ "$1" = factory ]]; then
+  # People install the current Bun, not the pinned one. Rehearse a starter on it.
+  mkdir "$RUNNER_TEMP/current"
+  binary https://registry.npmjs.org/@oven/bun-linux-x64/-/bun-linux-x64-1.5.0.tgz bun \
+    'D42dKQKqEJGGJ7ECSHkF8BV2M/nTP6ZJPr1p1ph3LHo79R4WPicLRDewd9O7yLRnExExNmr033YebWE8INHAPg==' "$RUNNER_TEMP/current"
+fi
 if [[ "$1" != budget ]]; then
   bash ci/solc.sh
   # The Playwright image runs as root in its own ephemeral VM.
