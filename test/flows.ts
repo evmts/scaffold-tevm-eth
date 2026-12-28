@@ -38,6 +38,20 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
       key, code, type, modifiers, windowsVirtualKeyCode, text: key === "Enter" && type === "keyDown" ? "\r" : undefined
     })
   }
+  const interceptDownload = () => evaluate(`(() => {
+    const create = URL.createObjectURL
+    let download
+    URL.createObjectURL = blob => {
+      URL.createObjectURL = create
+      download = blob.text().then(JSON.parse)
+      return create(blob)
+    }
+    const original = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function() {
+      HTMLAnchorElement.prototype.click = original
+      window.saved = { name: this.download, file: download }
+    }
+  })()`)
   const capture = async (page: string, width: number) => {
     if (!process.env.SCREENSHOTS) return
     const screenshot = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
@@ -256,6 +270,42 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
 
   await click('nav a[href="#code"]')
   await check("main", "PixelBoard")
+  await click('[data-tab="ABI"]')
+  await action("changes")
+  await check(".build-content", "PixelBoard")
+  await check(".build-content", "Guestbook")
+  await accessibility({ send, evaluate }, "contract comparison")
+  await capture("builds", 1440)
+  await viewport(320, 850)
+  await fits()
+  await accessibility({ send, evaluate }, "contract comparison mobile")
+  await capture("builds", 320)
+  await interceptDownload()
+  await click(".build-actions button")
+  assert.equal(await evaluate("saved.name"), "contract-changes.json")
+  const exported = await evaluate<{ version: number, contracts: { name: string }[], changes: { kind: string }[] }>("saved.file")
+  assert.equal(exported.version, 1)
+  assert.ok(exported.contracts.some(item => item.name === "Guestbook"))
+  assert.equal("localPlan" in exported, false)
+  if (exported.changes.some(item => item.kind === "storage")) {
+    await evaluate(`(() => {
+      const select = document.querySelector(".build-content select")
+      select.value = "storage"
+      select.dispatchEvent(new Event("change", { bubbles: true }))
+    })()`)
+    await check(".build-fields", "storage")
+    await fits()
+    await capture("changes-storage", 320)
+  }
+  await evaluate(`(() => {
+    const select = document.querySelector(".build-review select")
+    select.value = "HEAD^1"
+    select.dispatchEvent(new Event("change", { bubbles: true }))
+  })()`)
+  await wait("document.querySelector('.build-review button')?.disabled === false")
+  await check(".build-content", "Guestbook")
+  await viewport(1440, 920)
+  await action("close")
   await click('[data-tab="Write"]')
   await wait("document.querySelector('input[aria-label=x]')")
   await layout("debug")
@@ -596,20 +646,7 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   await click('[data-list="events"][data-page="older"]')
   await check(".details .pager", "13–14 of 14")
   await check(".details", "Hello ∆")
-  await evaluate(`(() => {
-    const create = URL.createObjectURL
-    let download
-    URL.createObjectURL = blob => {
-      URL.createObjectURL = create
-      download = blob.text().then(JSON.parse)
-      return create(blob)
-    }
-    const original = HTMLAnchorElement.prototype.click
-    HTMLAnchorElement.prototype.click = function() {
-      HTMLAnchorElement.prototype.click = original
-      window.saved = { name: this.download, file: download }
-    }
-  })()`)
+  await interceptDownload()
   await action("export-events")
   await check("#toast", "Exported 14 events")
   assert.equal(await evaluate("saved.name"), "Guestbook-events.json")

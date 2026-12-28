@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare the running contracts with either of the latest two Git revisions from the ABI tab. Inspect signature, layout and deployment changes and download a JSON report.
+
 - Compare a simulated storage change with the live word before and after a write. A snapshot restore clears the comparison.
 
 - Check the Keccak-256 hash of deployed bytecode with a read-only RPC call. Set an expected hash per chain and address to stop reads and reviews when the code differs.

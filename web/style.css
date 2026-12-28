@@ -698,3 +698,22 @@ button.compare-slot { margin-top: 10px; min-height: 30px; font-size: 13px }
   .comparison dl { grid-template-columns: minmax(0, 1fr); gap: 3px }
   .comparison dd + dt { margin-top: 5px }
 }
+
+.abi .row, .build-actions { justify-content: space-between; flex-wrap: wrap; gap: 9px }
+.build-review { font-size: 14px; color: var(--body); overflow-wrap: anywhere }
+.build-review p { font-size: 13px; line-height: 1.55; margin: 15px 0 4px; color: var(--muted) }
+.build-review h3 { color: var(--ink); margin: 0; font-size: 15px }
+.build-actions { margin: 16px 0 10px }
+.build-actions button.link { font-size: 13px; min-height: 36px }
+.build-actions select { width: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: var(--card); font-size: 14px; padding: 8px 10px; min-height: 40px }
+.build-review [role=status] { color: var(--violet); font-weight: 550; padding: 10px 12px; background: var(--tint); border-radius: 10px; margin: 12px 0 18px }
+.build-list { margin-top: 6px; max-height: 185px; overflow: auto }
+.build-contract { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 9px 0; border-bottom: 1px solid var(--line) }
+.build-contract span { text-align: right; color: var(--muted); font-size: 13px }
+.build-contract b, .build-fields b { color: var(--ink) }
+.build-contract [data-change]:not([data-change=Unchanged]) { color: var(--violet); font-weight: 600 }
+.build-review code { font-size: 12px; white-space: pre-wrap }
+.build-fields article { padding: 12px; background: var(--subtle); border-radius: 10px; margin-bottom: 8px }
+.build-fields article > code { display: block; margin: 3px 0 8px }
+.build-fields :is(.before,.after) { display: grid; grid-template-columns: 52px minmax(0, 1fr); padding-block: 3px; font-size: 13px }
+.build-fields .after { color: var(--violet) }

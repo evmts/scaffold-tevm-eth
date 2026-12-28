@@ -77,6 +77,11 @@ export async function exercise(url: URL, request: (req: Request) => Promise<Resp
   const mine = { _tag: "Mine" }
   const browser = { origin: url.origin, "if-match": '"' + session + '"' }
   expect((await send("/api", mine, { origin: url.origin })).status).toBe(428)
+  expect((await send("/api/changes", { base: "HEAD" })).status).toBe(428)
+  expect((await send("/api/changes", { base: "unknown" }, browser)).status).toBe(400)
+  const changes = await (await send("/api/changes", { base: "HEAD" }, browser)).json()
+  expect(changes).toMatchObject({ version: 1, contracts: expect.any(Array), changes: expect.any(Array) })
+  expect(JSON.stringify(changes)).not.toContain('"localPlan"')
   expect((await send("/api/replay", { through: 0 })).status).toBe(428)
   expect((await send("/api", mine, browser)).status).toBe(200)
   expect(await (await send("/api/replay", { through: 0 }, browser)).json()).toMatchObject({

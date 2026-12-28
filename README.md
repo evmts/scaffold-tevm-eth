@@ -173,6 +173,8 @@ Solidity and server edits restart the in-memory chain. Browser code and CSS edit
 
 ### Review a contract change before committing
 
+In **Debug contracts → ABI → Compare builds**, choose the latest commit or its first parent. Filter the changes by field type, then use **Save JSON** to keep the full comparison. The dialog checks the running build, so it continues to describe the last working contracts if compilation fails. The report omits constructor values. A missing or unreadable baseline shows current sizes only.
+
 After a Solidity or deployment edit, run the following from the project root.
 
 ```sh

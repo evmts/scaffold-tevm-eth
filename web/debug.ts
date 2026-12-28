@@ -116,7 +116,7 @@ export function debug(s: Session, name: string, tab: string, pages: Pages) {
     return [method(c, item as Method, index, read)]
   })
   const content = tab === "ABI" ?
-    `<div class="abi"><button class="plain link" data-copy="${esc(JSON.stringify(c.abi, null, 2))}">${icon("copy",14)}Copy ABI</button><pre>${format(c.abi)}</pre></div>` :
+    `<div class="abi"><div class="row"><button class="plain link" data-action="changes">${icon("activity",14)} Compare builds</button><button class="plain link" data-copy="${esc(JSON.stringify(c.abi, null, 2))}">${icon("copy",14)}Copy ABI</button></div><pre>${format(c.abi)}</pre></div>` :
     tab === "Events" ? eventList(s, name, pages) : methods.join("") || '<p class="empty">No methods available.</p>'
   const choices = s.contracts.slice().reverse()
   const picker = choices.length > 3 || choices.some(entry => entry.name.length > 22)

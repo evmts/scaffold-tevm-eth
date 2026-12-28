@@ -435,6 +435,10 @@ document.addEventListener("click", event => {
         }, output)
       }, form.querySelector("output")!)
     }
+    case "changes": return run(Effect.tryPromise(() => import("./changes.ts")), module => {
+      show("Compare builds", '<div class="build-review"></div>')
+      module.mount($(".build-review"), data.session)
+    })
     case "recording": return run(recording(data.session), record => {
       show("Test replay", '<div class="recording"></div>')
       mountRecording($(".recording"), data.session, record)

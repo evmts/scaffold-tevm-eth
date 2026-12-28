@@ -1,8 +1,9 @@
-import { spawnSync } from "node:child_process"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { statSync } from "node:fs"
 import { Effect } from "effect"
 import { compilerPlan } from "./compile.ts"
-import { compareContracts, parseBaseline, parsePlan, type Contracts } from "./compatibility.ts"
+import { compareContracts, parseBaseline, parsePlan, type Contracts, type Plan } from "./compatibility.ts"
 export { parseBaseline } from "./compatibility.ts"
 
 type Comparison = ReturnType<typeof compareContracts>
@@ -46,26 +47,36 @@ export function details({ changes, limits }: Comparison) {
   return lines.join("\n")
 }
 
+// The HTTP handler and CLI accept only two fixed revisions. Read the
+// tracked blob without invoking a pager or loading old TypeScript.
+const git = promisify(execFile)
+export function changesFrom(ref: "HEAD" | "HEAD^1", current: Contracts, plan?: Plan) {
+  return Effect.gen(function* () {
+    const base = yield* Effect.tryPromise(() => git("git", ["cat-file", "blob", ref + ":./src/generated.ts"], {
+      encoding: "utf8", timeout: 3000, maxBuffer: 16 << 20
+    })).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    const previous = base && parseBaseline(base.stdout)
+    return { version: 1, baseline: previous ? ref : null,
+      ...compareContracts(current, previous, plan, base && previous ? parsePlan(base.stdout) : undefined) }
+  })
+}
+export type BuildChanges = Effect.Success<ReturnType<typeof changesFrom>>
+
 const report = Effect.gen(function* () {
   const { fresh, current } = yield* compilerPlan
   const compiled = parseBaseline(current)
   if (!fresh || !compiled) return yield* Effect.fail(Error("Stale or invalid artifacts. Run bun run build first."))
   const ref = Bun.argv.includes("--working-tree") ? "HEAD" : "HEAD^1"
-  const base = spawnSync("git", ["show", ref + ":./src/generated.ts"], {
-    encoding: "utf8", maxBuffer: 16 << 20, timeout: 3000
-  })
-  const previous = base.status === 0 ? parseBaseline(base.stdout) : undefined
-  const baseline = previous ? ref : null
-  const comparison = compareContracts(compiled, previous, parsePlan(current), previous ? parsePlan(base.stdout) : undefined)
+  const comparison = yield* changesFrom(ref, compiled, parsePlan(current))
   const initial = ["index.html", "app.js", "style.css"]
   const size = (suffix: string) => initial.reduce((sum, name) => sum + statSync("dist/" + name + suffix).size, 0)
   const assets = yield* Effect.try({
     try: () => ({ bytes: size(""), gzip: size(".gz") }),
     catch: () => Error("Missing browser output. Run bun run build first.")
   })
-  if (Bun.argv.includes("--json")) return JSON.stringify({ version: 1, baseline, ...comparison, assets }, null, 2)
+  if (Bun.argv.includes("--json")) return JSON.stringify({ ...comparison, assets }, null, 2)
   return [
-    "## Scaffold TEVM", "", overview(comparison, baseline), "", details(comparison), "",
+    "## Scaffold TEVM", "", overview(comparison, comparison.baseline), "", details(comparison), "",
     "### Initial assets", "",
     `HTML, JavaScript and CSS total **${assets.bytes} bytes** or **${assets.gzip} bytes gzip**. Lazy codecs are excluded.`
   ].join("\n")

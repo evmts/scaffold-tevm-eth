@@ -37,6 +37,8 @@ Edit [Counter.sol](contracts/Counter.sol). Install native solc 0.8.30 on PATH fo
 
 This example assumes you add a Reader contract with one address constructor parameter. The default plan deploys every concrete contract. Change the contract-specific examples in [src/demo.ts](src/demo.ts), [the native test](test/Counter.test.ts), [the browser test](web/client.test.ts) and [the browser journey](test/flows.ts) alongside your Solidity. Application entry points are [web/app.ts](web/app.ts) and [web/client.ts](web/client.ts).
 
+In **Debug contracts → ABI → Compare builds**, choose the latest commit or its first parent. Filter the changes by field type, then use **Save JSON** to keep the full comparison. The dialog checks the running build, so it continues to describe the last working contracts if compilation fails. The report omits constructor values. A missing or unreadable baseline shows current sizes only.
+
 Run `bun run build` and `bun run report --working-tree` to compare your local ABI, storage positions and deployment plan with the latest commit. For all rows in JSON add `--json`. A project without a committed baseline still gets current sizes.
 
 ## Save a local interaction as a test

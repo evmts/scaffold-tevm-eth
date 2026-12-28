@@ -5,6 +5,8 @@ import { LocalChain } from "./stack.ts"
 import { makeStudio } from "./studio.ts"
 import { compile } from "./compile.ts"
 import { build } from "./build.ts"
+import { changesFrom } from "./report.ts"
+import { artifacts, localPlan } from "./generated.ts"
 import { replay } from "./replay.ts"
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data, (_, value) =>
@@ -80,11 +82,16 @@ export const application = Effect.gen(function* () {
       )
     }
     const body = yield* Effect.tryPromise({ try: () => req.json(), catch: () => Error("Invalid JSON") })
-    if (url.pathname === "/api" || url.pathname === "/api/replay") {
+    if (url.pathname === "/api" || url.pathname === "/api/replay" || url.pathname === "/api/changes") {
       const expected = req.headers.get("if-match")
       if (origin && !expected) return json({ error: "Reload to connect to this session" }, 428)
       if (expected && expected !== '"' + session + '"') {
         return json({ error: "Local session changed. Reload before sending another command." }, 412)
+      }
+      if (url.pathname === "/api/changes") {
+        if (!expected) return json({ error: "Missing studio session." }, 428)
+        if (body?.base !== "HEAD" && body?.base !== "HEAD^1") return json({ error: "Choose HEAD or its first parent." }, 400)
+        return json(yield* verifier.withPermits(1)(changesFrom(body.base, artifacts, localPlan)))
       }
       if (url.pathname === "/api/replay") {
         if (!expected) return json({ error: "Missing studio session." }, 428)
