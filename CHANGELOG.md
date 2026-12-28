@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish any starter to your GitHub account with `--github` or to an organization with `--github owner/name`. The setup client opens Smithers installation when needed and waits for GitHub to verify access. Existing repositories can run `bun run ci:connect`. Existing enrolled projects keep their webhooks.
+
 - Moved verification, starter rehearsals and the frontend budget to isolated Cloudflare Sandboxes. A signed webhook reports results to GitHub on pushes and pull requests. Generated projects now include portable checks without enabling GitHub Actions.
 
 - Compare the running contracts with either of the latest two Git revisions from the ABI tab. Inspect signature, layout and deployment changes and download a JSON report.

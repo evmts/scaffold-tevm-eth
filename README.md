@@ -41,7 +41,9 @@ If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefi
 
 ## Publish with GitHub checks
 
-Every profile includes [Smithers CI on Cloudflare](ci/README.md). For a fresh project, run `bun run ci:connect evmts/my-app --publish` with a new repository name. GitHub CLI needs permission to create the private repository and manage its webhooks. The first push and each pull request update report three statuses. The generated app needs no cloud credentials.
+Every profile includes [Smithers CI on Cloudflare](ci/README.md). In a freshly generated project run `bun run ci:connect --publish`. GitHub CLI creates a private repository in your account. If prompted, [install Smithers](https://github.com/apps/smitherspreviewrelease/installations/new) for that repository. The first push and every PR update report three checks. No Cloudflare account, secrets or workflow files are needed.
+
+Already have a GitHub remote? Run `bun run ci:connect` and commit the updated `.scaffold-tevm.json` on the default branch.
 
 ## Generate a project with Smithers
 
@@ -53,13 +55,13 @@ cd ../my-app
 bun run dev
 ```
 
-To create a private repository and start CI on the first push, run `bun run bootstrap ../my-ballot --addon ballot --github evmts/my-ballot` with an unused name.
+To generate and publish in one step, use `bun run bootstrap ../my-app --github`. The repository defaults to your signed-in GitHub account and the folder name. For an organization use `bun run bootstrap ../my-ballot --addon ballot --github your-org/my-ballot`.
 
 Use `bun run bootstrap --help` or add `--dry-run` to preview every path and the digest before installing anything. Bootstrap checks the destination, installs the Smithers tools in the source checkout, runs the create flow, then installs, diagnoses and verifies the generated app. If installation or verification fails in the new app, fix the reported problem inside that directory and finish with `bun run verify`. The generated files stay in place.
 
 For offline generation, first install the optional tools once with `bun run tools:install`. Then `bun run create ../my-app` writes files only. Use `bun install --frozen-lockfile` in the new app before starting it. Both entry points include an `AGENTS.md` guide specific to the selected profile. Node 26 is needed for the factory test suite and Smithers CI.
 
-Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. Without `--github` the generated app has no Git history. Add `--github evmts/my-app` to either generation command to publish after generation. `--dry-run` never contacts GitHub or creates a remote.
+Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. Without `--github` the generated app has no Git history. Add `--github` to either generation command to publish after generation. `--dry-run` never contacts GitHub or creates a remote.
 
 ### Choose a profile and review upgrades
 

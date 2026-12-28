@@ -4,9 +4,9 @@ import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { checkRepo, connect } from "./connect.mjs"
+import { checkRepo, connect, originRepo } from "./connect.mjs"
 
-const repo = "evmts/my-project"
+const repo = "another-account/my-project"
 const manifest = ".scaffold-tevm.json"
 const digest = createHash("sha256").update("example").digest("hex")
 function setup(t) {
@@ -18,10 +18,10 @@ function setup(t) {
     writeFileSync(join(dir, file), "example")
     files[file] = digest
   }
-  writeFileSync(join(dir, manifest), JSON.stringify({ version: 1, profile: "app", files }))
+  writeFileSync(join(dir, manifest), JSON.stringify({ version: 1, name: "my-project", profile: "app", files }))
   writeFileSync(join(dir, ".env"), "private")
   const calls = [], hooks = []
-  const project = { full_name: repo, id: 42, private: true, owner: { id: 125341713 }, permissions: { admin: true } }
+  const project = { full_name: repo, id: 42, private: true, owner: { id: 54321 }, permissions: { admin: true } }
   const secret = "d".repeat(64)
   let pings = 0
   const request = async (url, init) => {
@@ -33,6 +33,9 @@ function setup(t) {
   const run = (cwd, program, args, input) => {
     calls.push([program, ...args].join(" "))
     assert.doesNotMatch(calls.at(-1), new RegExp(secret))
+    if (program === "git" && args[0] === "init") mkdirSync(join(dir, ".git"))
+    if (program === "git" && args[0] === "branch") return "main"
+    if (program === "gh" && args[1] === "user") return JSON.stringify({ login: "another-account" })
     if (program === "git" && args[0] === "remote") return "git@github.com:" + repo + ".git"
     if (program !== "gh" || args[0] !== "api") return ""
     if (args[1].endsWith(repo)) return JSON.stringify(project)
@@ -46,7 +49,7 @@ function setup(t) {
     hooks[0] = { id: 100, ...payload }
     return JSON.stringify(hooks[0])
   }
-  return { dir, project, hooks, calls, connect: options => connect(dir, repo, { run, request, ...options }) }
+  return { dir, project, hooks, calls, connect: (options, target = undefined) => connect(dir, target, { run, request, ...options }) }
 }
 
 test("publish only verified files, activate a private webhook before pushing, and reconnect idempotently", async t => {
@@ -55,7 +58,7 @@ test("publish only verified files, activate a private webhook before pushing, an
   const [hook] = s.hooks
   assert.deepEqual(hook.events, ["push", "pull_request"])
   assert.equal(hook.config.insecure_ssl, "0")
-  assert.match(s.calls.join("\n"), /gh repo create evmts\/my-project --private.*--method POST.*git push -u origin main/s)
+  assert.match(s.calls.join("\n"), /gh repo create another-account\/my-project --private.*--method POST.*git push -u origin main/s)
   assert.doesNotMatch(s.calls.join("\n"), /\.env/)
   const text = readFileSync(join(s.dir, manifest), "utf8")
   assert.doesNotMatch(text, /dddddddd/)
@@ -80,7 +83,7 @@ test("a failed Cloudflare ping stops the first push and leaves enrollment recove
 
 test("refuse unrelated destinations, changed templates and users without admin rights", async t => {
   const s = setup(t)
-  for (const name of ["evmts/../test", "other/app", "evmts/scaffold-tevm-eth", "https://github.com/evmts/app"]) {
+  for (const name of ["evmts/../test", "other/..", "evmts/scaffold-tevm-eth", "https://github.com/evmts/app"]) {
     assert.throws(() => checkRepo(name))
   }
   writeFileSync(join(s.dir, "ci/run.sh"), "changed")
@@ -89,4 +92,44 @@ test("refuse unrelated destinations, changed templates and users without admin r
   s.project.permissions.admin = false
   await assert.rejects(s.connect(), /administer/)
   assert.deepEqual(s.hooks, [])
+})
+
+test("open the installer once and wait for approval before pushing the new repository", async t => {
+  const s = setup(t)
+  s.project.ping = 428
+  const opened = []
+  let attempts = 0
+  const result = await s.connect({ publish: true, install: target => opened.push(target), wait: async () => {
+    assert.doesNotMatch(s.calls.join("\n"), /git push/)
+    if (++attempts === 2) s.project.ping = 200
+  } })
+  assert.equal(result.repo, repo)
+  assert.deepEqual(opened, [repo])
+  assert.equal(attempts, 2)
+  assert.equal(s.calls.at(-1), "git push -u origin main")
+})
+
+test("resume after organization approval without recreating the repository or signing key", async t => {
+  const s = setup(t)
+  s.project.ping = 428
+  await assert.rejects(s.connect({ publish: true, install() {}, wait() {} }, repo), /Waiting for GitHub/)
+  s.project.ping = 200
+  await s.connect({ publish: true, install: () => assert.fail("already approved") })
+  for (const match of ["gh repo create", "git push", "--input -"]) {
+    assert.equal(s.calls.filter(line => line.includes(match)).length, 1)
+  }
+})
+
+test("origin inference accepts GitHub SSH and HTTPS and refuses ambiguous remotes", async t => {
+  for (const prefix of ["git@github.com:", "https://github.com/", "ssh://git@github.com/"]) {
+    assert.equal(originRepo(prefix + "Org-X/Demo_1.2.git"), "Org-X/Demo_1.2")
+  }
+  for (const bad of ["https://other.com/x/y", "git@github.com:org/..", "ssh://git@github.com/org/a/b", "https://github.com/org/name?token"]) {
+    assert.throws(() => originRepo(bad))
+  }
+  const s = setup(t)
+  await assert.rejects(s.connect({}, "Other/repo"), /origin must point/)
+  assert.equal(s.hooks.length, 0)
+  await s.connect({}, repo.toUpperCase())
+  assert.equal(s.hooks.length, 1)
 })

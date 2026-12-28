@@ -5,10 +5,11 @@ import { isIP } from "node:net"
 import { gzipSync } from "node:zlib"
 import { Buffer } from "node:buffer"
 
-const parent = { repo: "evmts/scaffold-tevm-eth", repositoryId: 1514230046, profile: "full" }
-const ownerId = 125341713
-const installation = 184815774
-const app = 4163546
+import { appId as app, source as parent, validRepo, installUrl } from "./github.mjs"
+
+// Compatibility with factory and pre-upgrade jobs already in Durable Objects.
+// Every new generated delivery resolves its own installation from GitHub.
+const legacyInstallation = 184815774
 const jobs = { scaffold: 600, factory: 720, graph: 600, budget: 300 }
 const validSha = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha)
 const redeliveryWindow = 7 * 86400_000
@@ -113,9 +114,10 @@ export default {
     if (child) {
       const repositoryId = Number(child[1])
       const repo = payload?.repository?.full_name
+      const ownerId = payload?.repository?.owner?.id
       if (!Number.isSafeInteger(repositoryId) || repositoryId === parent.repositoryId ||
-        payload?.repository?.id !== repositoryId || payload?.repository?.owner?.id !== ownerId ||
-        typeof repo !== "string" || !/^evmts\/[a-z][a-z0-9-]{0,62}$/.test(repo) || repo === parent.repo) {
+        payload?.repository?.id !== repositoryId || !validRepo(repo) ||
+        !Number.isSafeInteger(ownerId) || ownerId <= 0) {
         return new Response(null, { status: 403 })
       }
       try {
@@ -123,40 +125,70 @@ export default {
       } catch {
         return new Response(null, { status: 503 })
       }
-      project = { repositoryId, repo, nonce: child[2] }
+      project = { repositoryId, repo, ownerId }
     }
-    if (kind === "ping") return new Response("pong")
     const target = eventTarget(kind, payload, project)
-    if (!target) return new Response(null, { status: 204 })
-    // The signature covers the payload, not the delivery header. Key replay suppression by the actual bytes.
-    const digest = createHash("sha256").update(bytes).digest("hex")
-    const name = (child ? project.repositoryId + "/" : "") + target.source + "/" + target.sha
+    if (kind !== "ping" && !target) return new Response(null, { status: 204 })
     if (child) {
-      // The delivery body alone is never proof of enrollment. Only read the
-      // fixed opt-in file on the repository's default branch, even for fork PRs.
       try {
+        // GitHub authenticates the installation for the *base* repository.
+        // Never accept a client-supplied installation or a fork's account.
+        const access = await lookupInstallation(env, project)
+        if (!access) return Response.json({ install: installUrl }, { status: 428 })
+        project.installation = access
+        if (kind === "ping") return new Response("pong")
         const client = await github(env, project, true)
-        const profile = await client.authorize(project.nonce)
+        // Only trust the default branch's opt-in, even on fork PRs.
+        const profile = await client.authorize(child[2])
         if (!profile) return new Response(null, { status: 403 })
-        target.project = { repo: project.repo, repositoryId: project.repositoryId, profile }
-      } catch {
-        return new Response(null, { status: 503 })
+        project.profile = profile
+      } catch (error) {
+        return new Response(null, { status: error.name === "InvalidOwner" ? 403 : 503 })
       }
     }
-    if (!child) target.project = parent
+    if (kind === "ping") return new Response("pong")
+    target.project = project
+    // The signature covers the payload, not the delivery header.
+    const digest = createHash("sha256").update(bytes).digest("hex")
+    const name = (child ? project.repositoryId + "/" : "") + target.source + "/" + target.sha
     const object = env.RUNS.get(env.RUNS.idFromName(name))
     return object.fetch("https://internal/enqueue", { method: "POST", body: JSON.stringify({ ...target, digest }) })
   }
 }
 
 const jwtPart = obj => Buffer.from(JSON.stringify(obj)).toString("base64url")
-export async function github(env, { repo, repositoryId } = parent, readOnly = false) {
+function appToken(env) {
   const now = Math.floor(Date.now() / 1000)
   const claims = jwtPart({ alg: "RS256", typ: "JWT" }) + "." + jwtPart({ iat: now - 60, exp: now + 480, iss: app })
-  const jwt = claims + "." + sign("RSA-SHA256", Buffer.from(claims), env.APP_KEY).toString("base64url")
+  return claims + "." + sign("RSA-SHA256", Buffer.from(claims), env.APP_KEY).toString("base64url")
+}
+
+export async function lookupInstallation(env, { repo, ownerId }) {
+  const response = await fetch(`https://api.github.com/repos/${repo}/installation`, {
+    method: "GET", redirect: "manual", signal: AbortSignal.timeout(2200),
+    headers: { "user-agent": "scaffold-tevm-smithers-ci", authorization: "Bearer " + appToken(env),
+      accept: "application/vnd.github+json" }
+  })
+  if (response.status === 404) return
+  if (!response.ok) throw Error("GitHub " + response.status)
+  const found = await response.json()
+  if (found.app_id !== app || found.account?.id !== ownerId ||
+    found.account?.login?.toLowerCase() !== repo.split("/")[0].toLowerCase() ||
+    !Number.isSafeInteger(found.id) || found.id < 1) {
+    throw Object.assign(Error("Installation does not match repository owner"), { name: "InvalidOwner" })
+  }
+  if (found.suspended_at || !["read", "write"].includes(found.permissions?.contents) || found.permissions?.statuses !== "write") return
+  return found.id
+}
+
+export async function github(env, project = parent, readOnly = false) {
+  const { repo, repositoryId } = project
+  const installation = project.installation ?? (repo.startsWith("evmts/") ? legacyInstallation : undefined)
+  if (!Number.isSafeInteger(installation) || installation <= 0) throw Error("Missing installation")
+  const jwt = appToken(env)
   const api = async (path, token, data) => {
     const response = await fetch("https://api.github.com/" + path, {
-      method: data ? "POST" : "GET", redirect: "manual", signal: AbortSignal.timeout(readOnly ? 3200 : 15000),
+      method: data ? "POST" : "GET", redirect: "manual", signal: AbortSignal.timeout(readOnly ? 2200 : 15000),
       headers: { "user-agent": "scaffold-tevm-smithers-ci", authorization: "Bearer " + token,
         "content-type": "application/json", accept: "application/vnd.github+json" },
       body: JSON.stringify(data)
@@ -277,7 +309,8 @@ export class Runs {
 
   async fetch(request) {
     const { sha, source, digest, project } = await request.json()
-    if (!project?.repositoryId || !project.repo || !["full", "app", "minimal"].includes(project.profile)) {
+    if (!project?.repositoryId || !project.repo || !["full", "app", "minimal"].includes(project.profile) ||
+      (project.repositoryId !== parent.repositoryId && !Number.isSafeInteger(project.installation))) {
       return new Response(null, { status: 400 })
     }
     const duplicate = await this.store.transaction(async tx => {

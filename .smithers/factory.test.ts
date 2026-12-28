@@ -133,11 +133,17 @@ test("a generated factory can explain and preview from a clean checkout before i
   const hosted = cli("bootstrap", target, "--github", "evmts/my-app", "--dry-run")
   assert.equal(hosted.status, 0, hosted.stderr)
   assert.equal(JSON.parse(hosted.stdout).github, "evmts/my-app")
-  for (const bad of ["other/project", "evmts/../project", "evmts/scaffold-tevm-eth"]) {
+  const personal = cli("bootstrap", target, "--github", "--dry-run")
+  assert.equal(personal.status, 0, personal.stderr)
+  assert.equal(JSON.parse(personal.stdout).github, "@me")
+  const external = cli("create", target, "--github", "Any-Org/project_name.v2", "--dry-run")
+  assert.equal(external.status, 0, external.stderr)
+  assert.equal(JSON.parse(external.stdout).github, "Any-Org/project_name.v2")
+  for (const bad of ["org/..", "evmts/../project", "EVmts/Scaffold-Tevm-Eth", "example.com/org/app"]) {
     assert.equal(cli("create", target, "--github", bad, "--dry-run").status, 2)
   }
   assert.equal(cli("factory:review", target, "--github", "evmts/my-app").status, 2)
-  assert.equal(cli("ci:connect", "other/forbidden").status, 1)
+  assert.equal(cli("ci:connect", "other/../forbidden").status, 1)
   const plan = JSON.parse(preview.stdout)
   assert.equal(plan.preview, true)
   assert.ok(plan.create.includes("AGENTS.md"))

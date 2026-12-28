@@ -6,7 +6,7 @@ with [this multipart metadata](worker.json). Before updating it, run
 `node --test ci/*.test.mjs` inside a sandbox. Never automatically deploy
 a pull request's controller.
 
-1. Upload the module as `controller.mjs` with the metadata to the Workers
+1. Upload `controller.mjs` and `github.mjs` as ES modules with the metadata to the Workers
    Scripts API. Include `migrations` only on first creation. Preserve the
    SQLite Durable Object binding `RUNS`, the `CFBOX` service binding to the
    existing cfbox Worker and encrypted secrets on updates.
@@ -31,10 +31,14 @@ GitHub token to the Worker.
 The Worker checks the raw payload HMAC bound to the full route, repository
 ID, owner ID, repository name and GitHub delivery network before using the
 App. It refreshes the [GitHub webhook ranges](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks)
-hourly. During an API outage it retains the last known list, seeded from the
+on an hourly schedule. During an API outage it retains the last known list, seeded from the
 reviewed snapshot in the controller, and retries after five minutes.
-A contents-only token for that single repository reads the default
-branch manifest. The ID, enrollment, profile and CI inputs must match.
+For every signed installation ping and runnable event the Worker looks up
+the [repository installation](https://docs.github.com/en/rest/apps/apps#get-a-repository-installation-for-the-authenticated-app)
+using the App JWT. It verifies the owner login and numeric ID, App ID, active
+state and permission grants. It ignores installation IDs in webhook payloads.
+Missing access returns 428 so setup can open GitHub and wait. A contents-only
+token for that single repository reads the default branch manifest. The ID, enrollment, profile and CI inputs must match.
 A fork head or unmerged branch cannot select the profile or authorize
 itself. Only then can the Worker enqueue work or request a token with
 contents read and commit statuses write. The Worker never imports repository
@@ -52,9 +56,9 @@ while preserving its bindings. Rotating the master signing key requires
 updating the source webhook and rotating each generated hook as described
 in [the project guide](README.md). Check GitHub deliveries after recovery.
 
-The hosted service is limited to `evmts`. To run an independent instance,
-deploy your own Worker, App installation and cfbox binding. Set the parent
-repository name and numeric ID, organization name and ID, installation
-and App IDs in the controller. Update the service origin and matching
-organization and repository guards in the setup client, tests and factory
-CLI before generating starters. Use unique secrets for the new installation.
+Personal accounts and organizations use the same service. No operator
+allowlist or deployment is required to onboard a new GitHub.com owner.
+The original installation ID is retained for source-factory jobs and
+already queued work. To operate a separate instance, use your own Cloudflare
+bindings and secrets, GitHub App ID and installation URL in `github.mjs`,
+source project identity and setup service origin. Update the tests together.

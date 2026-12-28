@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import worker, { Runs, archive, command, eventTarget, verdict, inNetworks } from "./controller.mjs"
+import worker, { Runs, archive, command, eventTarget, verdict, inNetworks, github, lookupInstallation } from "./controller.mjs"
 
 const repository = { id: 1514230046, full_name: "evmts/scaffold-tevm-eth" }
 const sha = "a".repeat(40)
@@ -157,7 +157,7 @@ test("GitHub network filters honor subnet boundaries and reject mixed or missing
 })
 
 test("generated projects need a signed GitHub delivery and matching default-branch enrollment before scoped work", async t => {
-  const child = { id: 42, full_name: "evmts/town-ballot", owner: { id: 125341713 } }
+  const child = { id: 42, full_name: "Other-Org/town_ballot.v1", owner: { id: 76543 } }
   const { storage, run: unscoped } = fixture()
   assert.equal((await unscoped.fetch(new Request("https://internal/enqueue", { method: "POST", body: "{}" }))).status, 400)
   const names = [], tokens = [], commands = [], statuses = []
@@ -189,22 +189,27 @@ test("generated projects need a signed GitHub delivery and matching default-bran
     }), env)
   }
   const files = Object.fromEntries(["ci/run.sh", "ci/verify.sh", ".smithers/ci.ts", ".smithers/bun.lock"].map(f => [f, "a".repeat(64)]))
+  const installed = { id: 987654, app_id: 4163546, account: { id: child.owner.id, login: "Other-Org" },
+    permissions: { contents: "read", statuses: "write" } }
+  let ready = false
   const config = { version: 1, profile: "minimal", github: { repositoryId: 42, nonce: another.nonce }, files }
   const original = globalThis.fetch
   t.after(() => { globalThis.fetch = original })
   globalThis.fetch = async (url, init) => {
     if (url.endsWith("/meta")) return Response.json({ hooks: ["192.30.252.0/22", "2606:50c0::/32"] })
+    if (url.endsWith("/installation")) return ready ? Response.json(installed) : new Response(null, { status: 404 })
     if (url.endsWith("/access_tokens")) {
+      assert.equal(url, "https://api.github.com/app/installations/987654/access_tokens")
       tokens.push(JSON.parse(init.body))
       return Response.json({ token: "scoped" })
     }
-    if (url === "https://api.github.com/repos/evmts/town-ballot/contents/.scaffold-tevm.json") {
+    if (url === "https://api.github.com/repos/Other-Org/town_ballot.v1/contents/.scaffold-tevm.json") {
       assert.equal(init.method, "GET")
       const content = Buffer.from(JSON.stringify(config))
       return Response.json({ type: "file", size: content.length, encoding: "base64", content: content.toString("base64") })
     }
-    if (url === "https://github.com/evmts/town-ballot.git/git-upload-pack") return new Response("00000008NAK\nPACK")
-    assert.equal(url, "https://api.github.com/repos/evmts/town-ballot/statuses/" + sha)
+    if (url === "https://github.com/Other-Org/town_ballot.v1.git/git-upload-pack") return new Response("00000008NAK\nPACK")
+    assert.equal(url, "https://api.github.com/repos/Other-Org/town_ballot.v1/statuses/" + sha)
     statuses.push(JSON.parse(init.body))
     return Response.json({})
   }
@@ -213,6 +218,9 @@ test("generated projects need a signed GitHub delivery and matching default-bran
   assert.equal((await deliver(event, { key: env.WEBHOOK_SECRET })).status, 401)
   assert.equal((await deliver(event, { id: 43 })).status, 401)
   assert.equal((await deliver(event, { address: "192.0.2.1" })).status, 403)
+  assert.equal((await deliver({}, { kind: "ping" })).status, 428)
+  assert.equal((await deliver(event)).status, 428)
+  ready = true
   assert.equal((await deliver({}, { address: "2606:50c0::1", kind: "ping" })).status, 200)
   for (const patch of [{ id: 43 }, { owner: { id: 1 } }, { full_name: "other/town-ballot" }, { full_name: "evmts/../app" }]) {
     assert.equal((await deliver({ ...event, repository: { ...child, ...patch } })).status, 403)
@@ -224,15 +232,41 @@ test("generated projects need a signed GitHub delivery and matching default-bran
   assert.equal((await deliver(event)).status, 403)
   config.profile = "minimal"
   assert.deepEqual(names, [])
-  const pull = { action: "opened", pull_request: { number: 9, head: { sha }, base: { repo: child } } }
+  const pull = { action: "opened", installation: { id: 111 }, pull_request: { number: 9, head: { sha }, base: { repo: child } } }
   assert.equal((await deliver(pull, { kind: "pull_request" })).status, 202)
   assert.equal((await deliver(event)).status, 202)
   assert.deepEqual(names, ["42/pr-9/" + sha, "42/push/" + sha])
+  assert.equal((await storage.get("queue"))[0].project.installation, 987654)
   assert.doesNotMatch(JSON.stringify(await storage.get("queue")), new RegExp(secret + "|" + nonce))
   await new Runs({ storage }, env).alarm()
   assert.ok(tokens.slice(0, -1).every(tok => Object.keys(tok.permissions).join() === "contents"))
   assert.ok(tokens.every(tok => tok.repository_ids.join() === "42"))
   assert.deepEqual(tokens.at(-1).permissions, { contents: "read", statuses: "write" })
   assert.deepEqual(commands.map(s => s.split(" ").at(-1)).sort(), ["budget", "graph", "scaffold"])
-  assert.ok(statuses.every(s => s.target_url.startsWith("https://github.com/evmts/town-ballot/") && s.context.startsWith("smithers/pr-9/")))
+  assert.ok(statuses.every(s => s.target_url.startsWith("https://github.com/Other-Org/town_ballot.v1/") && s.context.startsWith("smithers/pr-9/")))
+})
+
+test("a personal installation needs matching account, app, permissions and active access", async t => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const env = { APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey }
+  const project = { repo: "Alex/starters", ownerId: 100, repositoryId: 99 }
+  const installed = { id: 8484, app_id: 4163546, account: { id: 100, login: "alex", type: "User" },
+    permissions: { contents: "write", statuses: "write" } }
+  let result = installed
+  globalThis.fetch = async (url, init) => {
+    assert.equal(url, "https://api.github.com/repos/Alex/starters/installation")
+    assert.equal(init.redirect, "manual")
+    return Response.json(result)
+  }
+  assert.equal(await lookupInstallation(env, project), installed.id)
+  for (const patch of [{ suspended_at: "2026-12-01" }, { permissions: { contents: "read", statuses: "read" } }]) {
+    result = { ...installed, ...patch }
+    assert.equal(await lookupInstallation(env, project), undefined)
+  }
+  for (const patch of [{ app_id: 0 }, { id: -1 }, { account: { id: 100, login: "another" } }]) {
+    result = { ...installed, ...patch }
+    await assert.rejects(lookupInstallation(env, project), /does not match/)
+  }
+  await assert.rejects(github(env, project), /Missing installation/)
 })

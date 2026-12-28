@@ -23,7 +23,7 @@ Press Ctrl-K or Command-K to search for a method. To try a separate in-memory no
 
 ## Publish with GitHub checks
 
-In a fresh project run `bun run ci:connect evmts/my-app --publish` with a new repository name. This creates a private repository, installs a signed webhook and pushes the first commit. See [Smithers CI on Cloudflare](ci/README.md) for existing repositories, checks and recovery.
+In a fresh project run `bun run ci:connect --publish`. If prompted, [install Smithers](https://github.com/apps/smitherspreviewrelease/installations/new) for the new private repository. For an existing GitHub origin, run `bun run ci:connect` and commit the updated manifest. See [Smithers CI on Cloudflare](ci/README.md) for permissions and recovery.
 
 ## Replace the counter
 

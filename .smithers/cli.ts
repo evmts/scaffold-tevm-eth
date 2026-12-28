@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
+import { validRepo } from "../ci/github.mjs"
 import type { Profile } from "./project.ts"
 
 const root = resolve(import.meta.dirname, "..")
@@ -9,14 +10,14 @@ const profiles = [
   "  app       Playground, Debug and Explorer with Smithers CI and no generator",
   "  minimal   Counter, Debug, Explorer and dedicated tests",
   "  --addon ballot   Include the town vote app and contract (selects minimal)",
-  "  --github evmts/my-app   Create a private repository with Smithers checks before the first push (requires gh and git)",
+  "  --github [owner/name]   Publish privately with Smithers CI. Defaults to your GitHub account and project name.",
   "",
   "Choose a new directory. Use --dry-run to see paths and a digest without installing or writing files."
 ].join("\n")
 const usage = {
-  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--github evmts/my-app] [--dry-run]\n\n" + profiles +
+  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--github [owner/name]] [--dry-run]\n\n" + profiles +
     "\nBootstrap installs the locked factory tools and verifies the new app with Bun 1.4.1.",
-  create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--github evmts/my-app] [--dry-run]\n\n" + profiles +
+  create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--github [owner/name]] [--dry-run]\n\n" + profiles +
     "\nRun bun run tools:install first. Generation itself works offline.",
   "factory:contract": "bun run factory:contract Counter [--dry-run]\n\nAdd a Solidity counter and a native Effect test to a full checkout.",
   "factory:review": "bun run factory:review ../my-project\n\nCompare the generated app with its baseline and this starter. Leaves files unchanged."
@@ -26,7 +27,9 @@ const print = (data: unknown) => console.log(JSON.stringify(data, null, 2))
 
 function parse(command: Command, args: string[]) {
   const { values, positionals } = parseArgs({
-    args, strict: true, allowPositionals: true, options: {
+    args: args.map((arg, i) => arg === "--github" && (!args[i + 1] || args[i + 1].startsWith("-"))
+      ? "--github=@me" : arg),
+    strict: true, allowPositionals: true, options: {
       github: { type: "string", multiple: true },
       addon: { type: "string", multiple: true },
       profile: { type: "string", multiple: true },
@@ -38,7 +41,7 @@ function parse(command: Command, args: string[]) {
   const profile = values.profile?.[0] ?? (addon ? "minimal" : "full")
   if (positionals.length !== 1 || !positionals[0] || positionals[0].startsWith("-") ||
     values.github && (values.github.length !== 1 || command.startsWith("factory:") ||
-      !github || !/^evmts\/[a-z][a-z0-9-]{0,62}$/.test(github) || github === "evmts/scaffold-tevm-eth") ||
+      (github !== "@me" && !validRepo(github))) ||
     values.addon && (addon !== "ballot" || values.addon.length !== 1 || profile !== "minimal" || command.startsWith("factory:")) ||
     values.profile && (command.startsWith("factory:") || values.profile.length !== 1) ||
     (profile !== "full" && profile !== "app" && profile !== "minimal") ||
@@ -48,8 +51,11 @@ function parse(command: Command, args: string[]) {
 
 async function step(cwd: string, args: string[]) {
   console.error("→ bun " + args.join(" "))
-  const child = Bun.spawn([process.execPath, ...args], { cwd, stdout: "inherit", stderr: "inherit" })
-  if (await child.exited !== 0) throw Error("Failed in " + cwd + ". Retry bun " + args.join(" "))
+  const child = Bun.spawn([process.execPath, ...args], { cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" })
+  if (await child.exited !== 0) {
+    if (args[1] === "ci:connect") throw Error("Your project is safe in " + cwd + ". Finish GitHub setup from there.")
+    throw Error("Failed in " + cwd + ". Retry bun " + args.join(" "))
+  }
 }
 
 // Keep help, dry runs and argument validation available in a fresh clone.
@@ -63,6 +69,7 @@ async function run(command: Command, args: string[]) {
     return
   }
   const { target, profile, preview, addon, github } = options
+  const publish = (cwd: string) => step(cwd, ["run", "ci:connect", ...(github && github !== "@me" ? [github] : []), "--publish"])
   if (command === "bootstrap" || command === "create") {
     const { prepare, previewProject } = await import("./project.ts")
     if (preview) return print({ ...previewProject(target, profile, addon), github, publish: !!github })
@@ -81,7 +88,7 @@ async function run(command: Command, args: string[]) {
         console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify.")
         throw cause
       }
-      if (github) await step(directory, ["run", "ci:connect", github, "--publish"])
+      if (github) await publish(directory)
       console.log("\nVerified " + profile + " project in " + directory + ".\nRun bun run dev there to open the studio.")
       return
     }
@@ -102,8 +109,8 @@ async function run(command: Command, args: string[]) {
   const { createProject } = await import("./create.ts")
   const receipt = await Effect.runPromise(createProject(target, profile, addon))
   print(receipt)
-  if (github) await step(receipt.directory, ["run", "ci:connect", github, "--publish"])
-  else console.error("To publish with Smithers CI, run bun run ci:connect evmts/" + receipt.directory.split("/").pop() + " --publish in the new project.")
+  if (github) await publish(receipt.directory)
+  else console.error("To publish privately with Smithers CI, run bun run ci:connect --publish in the new project.")
 }
 
 if (import.meta.main) {

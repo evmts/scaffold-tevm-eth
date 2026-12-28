@@ -1,38 +1,50 @@
 # Smithers CI on Cloudflare
 
-## Connect a generated project
+## Publish in one command
 
-From a full factory checkout, generate, verify and publish a private project in
-one command. Pick an unused `evmts` repository name.
+From a full factory checkout with Bun 1.4.1, Git and [GitHub CLI](https://cli.github.com)
+signed in, run
 
 ```sh
-bun run bootstrap ../town --addon ballot --github evmts/town
+bun run bootstrap ../town --github
 ```
 
-Use `--profile app`, `--profile minimal` or the default full profile in place
-of `--addon ballot`. The same `--github` option works with `bun run create`.
-Local generation stays offline. `--dry-run` previews files and the repository
-name without changing GitHub.
+The factory verifies the project, creates a private `town` repository under your
+signed-in GitHub.com account and sets up the signed webhook. If the Smithers
+App needs access, setup opens [GitHub's installation page](https://github.com/apps/smitherspreviewrelease/installations/new)
+and prints the link for headless terminals. Choose your account, **Only select
+repositories**, then the new repository. If Smithers is already installed,
+choose **Configure** and add the repository. GitHub may require organization
+approval. Setup verifies the connection before the first push.
 
-The publishing step needs Git, a configured commit identity and GitHub CLI
-authenticated for repository creation and webhook administration. The hosted
-Worker serves generated projects under `evmts`. It uses the existing Smithers
-App installation. No Cloudflare login, GitHub Actions workflow, repository
-secret or local runner is needed. Run setup from a trusted checkout.
+GitHub displays the shared app as **SmithersPreviewRelease**, published by
+**smithersai**. Review its permissions before installing. The shared app
+requests broader permissions than CI uses. This Worker requests only contents
+read and commit statuses write, scoped to the repository being checked.
+GitHub CLI needs repository creation and webhook administration for new
+projects. Use `gh auth login` to sign in. No Cloudflare login, Actions runner,
+manual webhook setup, app private key or repository secrets are needed.
 
-| Starting point | What to run inside the project |
+| Starting point | Command |
 | --- | --- |
-| Fresh unchanged generation, no Git repository yet | `bun run ci:connect evmts/town --publish` |
-| Already using Git with `origin` pointing to GitHub | `bun run ci:connect evmts/town`, then commit `.scaffold-tevm.json` on the default branch |
-| Replace a signing key or repair a mismatched hook | `bun run ci:connect evmts/town --rotate`, then commit the updated manifest on the default branch |
+| Organization or custom GitHub repository name | `bun run bootstrap ../town --github your-org/town` |
+| Already generated locally with no Git repository | `bun run ci:connect --publish` |
+| Waiting for an administrator after publishing started | Once approved, resume with `bun run ci:connect --publish` in the generated folder |
+| Existing GitHub origin | `bun run ci:connect`, then commit the updated manifest on the default branch |
+| Replace a signing key or repair a mismatched hook | `bun run ci:connect --rotate`, then commit the updated manifest on the default branch |
 
-Publishing creates a private repository, installs the signed webhook and
-requires a successful ping before the first push. Only the verified generated files and manifest enter that
-commit. Connect without `--publish` leaves the index, commits and remote
-unchanged. Repeated connections reuse a matching active hook. If publishing
-stops after creating the repository, check `git remote -v` and finish in the
-same directory with the existing-repository command. If the initial commit
-already exists, retry `git push -u origin main`.
+All profiles and the ballot add-on support `--github` with both `bootstrap` and
+`create`. Plain generation stays offline. `--dry-run` never contacts GitHub.
+The app installation grants access. Each generated repository also needs the
+signed webhook and opt-in that these commands create. Installing the App by
+itself leaves your other repositories untouched.
+
+Only verified generated files and the manifest enter the initial commit.
+Reconnecting checks the active webhook without duplicating it. If a push fails
+after the initial commit, correct Git authentication and retry `git push -u origin main`.
+For an older generated project, use `bun run factory:review` in the latest
+factory to identify updated files. Upgrade the client and CI files together.
+Existing connected repositories keep their enrollment without migration.
 
 Keep `.scaffold-tevm.json` on the default branch. Its `github` field contains
 only the numeric repository ID and a public enrollment ID. The signing key
@@ -59,7 +71,8 @@ drafts and fork heads. Each checkout includes the first parent when available.
 A repository admin can inspect the webhook's recent deliveries in GitHub.
 Expect HTTP 200 for a ping, 202 for admitted work and 204 for ignored events.
 For 401 check the signing key. For 403 check the repository, default-branch
-manifest and hook URL. For 503 retry delivery after the service recovers.
+manifest and hook URL. A 428 means the App needs access to this repository
+or its permissions need approval. For 503 retry delivery after the service recovers.
 An identical payload within seven days is deduplicated. To repeat an admitted
 run, push a fresh commit. For diagnostics use `cfbox attach <job-id>` from
 a trusted, authenticated account. Do not publish private logs. Application
@@ -115,4 +128,4 @@ done
 This snapshot has no parent. The deployed Worker sends a depth-two Git pack
 and verifies the requested commit after checkout. See the [operator
 guide](https://github.com/evmts/scaffold-tevm-eth/blob/main/ci/operations.md)
-for deployment details and other GitHub organizations.
+for deployment details.
