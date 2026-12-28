@@ -21,6 +21,14 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
     await wait(`${selector(s)} && !document.body.hasAttribute('aria-busy')`)
     await evaluate(`${selector(s)}.click()`)
   }
+  const fill = async (s: string, text: string) => {
+    await wait(selector(s))
+    await evaluate(`(() => {
+      const input = ${selector(s)}
+      input.value = ${JSON.stringify(text)}
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })()`)
+  }
   const action = (name: string) => click(`[data-action="${name}"]`)
   const check = (s: string, text: string) =>
     wait(`${selector(s)}?.innerText.includes(${JSON.stringify(text)})`)
@@ -448,9 +456,43 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check(".details .pager", "1–12 of 14")
   await check(".event time", "UTC")
   await check(".filters span", "14 events")
+  await fill("#indexed input", "0x123")
+  await click("#indexed [type=submit]")
+  await check(".details [role=alert]", "20-byte address")
+  await fill("#indexed input", session.accounts[3].address)
+  await click("#indexed [type=submit]")
+  await check(".details", "No matching events")
+  await click("#indexed [data-action=me]")
+  await click("#indexed [type=submit]")
+  await check(".filters span", "14 events")
+  assert.equal(await evaluate("location.hash"), "#code/Guestbook/events?event=Signed&field=author&match=" + session.accounts[0].checksum)
+  await evaluate("window.scrollTo(0,0)")
+  await layout("events")
   await click('[data-list="events"][data-page="older"]')
   await check(".details .pager", "13–14 of 14")
   await check(".details", "Hello ∆")
+  await evaluate(`(() => {
+    const create = URL.createObjectURL
+    let download
+    URL.createObjectURL = blob => {
+      URL.createObjectURL = create
+      download = blob.text().then(JSON.parse)
+      return create(blob)
+    }
+    const original = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function() {
+      HTMLAnchorElement.prototype.click = original
+      window.saved = { name: this.download, file: download }
+    }
+  })()`)
+  await action("export-events")
+  await check("#toast", "Exported 14 events")
+  assert.equal(await evaluate("saved.name"), "Guestbook-events.json")
+  const saved = await evaluate<{ filter: {field: string}, items: { args: { message: string, tip: string } }[] }>("saved.file")
+  assert.equal(saved.filter.field, "author")
+  assert.equal(saved.items.length, 14)
+  assert.equal(saved.items[0].args.tip, "1")
+  assert.deepEqual(saved.items.map(row => row.args.message), ["Hello ∆", ...Array.from({ length: 13 }, (_, i) => "Entry " + i)])
   await action("snapshot")
   await action("revert")
   await check(".block", height(4))
@@ -537,14 +579,6 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await click('nav a[href="#play"]')
   await viewport(320, 850)
   await check("main", "Paint a pixel")
-  const fill = async (s: string, text: string) => {
-    await wait(selector(s))
-    await evaluate(`(() => {
-      const input = ${selector(s)}
-      input.value = ${JSON.stringify(text)}
-      input.dispatchEvent(new Event("input", { bubbles: true }))
-    })()`)
-  }
   await accessibility({ send, evaluate }, "playground-dark")
   await wait("!document.body.hasAttribute('aria-busy')")
   await evaluate("document.querySelector('header .account').focus()")

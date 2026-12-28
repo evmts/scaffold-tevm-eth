@@ -8,6 +8,7 @@ import { details, type Pane } from "./details.ts"
 import { mount as mountInspector } from "./inspection.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
+import { eventHistory } from "./feed.ts"
 import { Pages, filterLink } from "./history.ts"
 import { Connection } from "./connection.ts"
 import { Board } from "./board.ts"
@@ -90,10 +91,18 @@ function render(update = false) {
         if (old.isEqualNode(node)) return
         const selected = document.activeElement
         const focused = (selected instanceof HTMLButtonElement || selected instanceof HTMLSelectElement) && old.contains(selected) ? selected : null
+        // Incoming logs may replace the surrounding panel while the user
+        // types. Preserve the actual controls until the URL filter changes.
+        const draft = old.querySelector("#indexed")
+        const replacement = node.querySelector("#indexed")
+        const keepDraft = draft && replacement && draft.getAttribute("data-applied") === replacement.getAttribute("data-applied")
+        if (keepDraft) replacement.replaceWith(draft)
         const left = old.querySelector(".table-scroll")?.scrollLeft
         old.replaceWith(node)
         if (left) node.querySelector(".table-scroll")?.scrollTo(left, 0)
-        if (focused) {
+        if (keepDraft && selected instanceof HTMLElement && draft.contains(selected)) {
+          selected.focus({ preventScroll: true })
+        } else if (focused) {
           const target = [...node.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")].find(b =>
             b.tagName === focused.tagName && b.name === focused.name &&
             (b instanceof HTMLSelectElement || b.className === focused.className) &&
@@ -397,6 +406,21 @@ document.addEventListener("click", event => {
     }
     case "quick": return launch()
     case "retry-history": pages.retry(); return openRoute()
+    case "export-events": {
+      const contract = route(location.hash, data).name
+      const { event, field, match } = pages.filter ?? {}
+      const filter = { contract, event, field, match }
+      const { epoch, chainId } = data
+      return run(eventHistory(data, filter), items => {
+        const link = document.createElement("a")
+        const json = JSON.stringify({ chainId, epoch, filter, items }, null, 2)
+        link.href = URL.createObjectURL(new Blob([json], { type: "application/json" }))
+        link.download = contract + "-events.json"
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+        notice("Exported " + items.length + (items.length === 1 ? " event" : " events"))
+      })
+    }
     case "previous":
       trail.pop()
       return displayDetail()
@@ -462,6 +486,11 @@ document.addEventListener("submit", event => {
     case "transfer": return pay(form)
     case "alias": return switchAccount(get("address"))
     case "lookup": return inspect(get("query"), false, form)
+    case "indexed": {
+      const query = new URLSearchParams({ event: form.dataset.event!, field: get("field"), match: get("match").trim() })
+      location.hash = location.hash.split("?")[0] + "?" + query
+      return
+    }
   }
   const mode = get("mode") as "read" | "write" | "simulate"
   submit(command(data, { _tag: "Call", from, mode, contract: route(location.hash, data).name, index: Number(form.dataset.index),
@@ -483,6 +512,15 @@ document.addEventListener("input", e => {
 document.addEventListener("change", e => {
   if (e.target instanceof HTMLSelectElement && e.target.id === "deployed") {
     location.hash = "code/" + e.target.value + "/read"
+    return
+  }
+  if (e.target instanceof HTMLSelectElement && e.target.form?.id === "indexed") {
+    const selected = e.target.selectedOptions[0]
+    const input = $<HTMLInputElement>("#indexed input")
+    input.placeholder = selected.dataset.hint!
+    input.value = ""
+    $("#indexed button[data-action=me]").hidden = selected.dataset.type !== "address"
+    input.focus()
     return
   }
   const select = (e.target as Element).closest<HTMLSelectElement>(".filters select")

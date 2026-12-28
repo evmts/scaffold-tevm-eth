@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Filter events by indexed Solidity arguments, download a consistent JSON history, or follow live events from your app with an interruptible Effect Stream. A restore clears the discarded branch even if a new block has replaced it at the same height.
+
 - Generate a runnable Effect read or simulation from any local Debug method. The browser client now shares the native client's typed inputs. Replace string arguments for integers with numbers or bigints and pass payments as `{ value: wei }` with bigint wei. `methodCall` still accepts raw form strings.
 
 - Inspect runtime code, search Voltaire opcodes and read arbitrary storage words in Explorer. Follow address mappings and dynamic arrays, compare values across blocks and invalidate results on restore.

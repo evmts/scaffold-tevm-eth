@@ -1,7 +1,8 @@
 import { expect } from "bun:test"
 import type { Address, Hex } from "@tevm/effect"
-import { Effect } from "effect"
-import { contract, state, type Session } from "./client.ts"
+import { Effect, Fiber, Stream } from "effect"
+import { eventHistory, events, watchEvents } from "./feed.ts"
+import { command, contract, state, type Session } from "./client.ts"
 import { example } from "./recipe.ts"
 import { methodIndex } from "../src/signature.ts"
 
@@ -49,11 +50,78 @@ export const browserChecks = () => Effect.runPromise(Effect.gen(function* () {
   const hash: Hex = confirmed.hash
   expect(hash).toMatch(/^0x[\da-f]{64}$/)
   expect(confirmed.block).toBe(session.blocks[0].height + 1)
+
+  const filter = { contract: shapes.name, event: "Mark", field: "id", match: String(large) }
+  yield* command(session, { _tag: "Snapshot" })
+  yield* shapes.write("markMany", [large, 70])
+  yield* shapes.write("markMany", [large + 1n, 2])
+  const feed = events(session, shapes.name, "Mark", { field: "id", match: String(large) })
+  const rows = yield* feed.history
+  const id: string = rows[0].args.id, tag: Hex = rows[0].args.tag
+  expect([id, tag]).toEqual([String(large), "0xaa00bb"])
+  expect(rows.map(row => row.index)).toEqual(Array.from({ length: 70 }, (_, i) => i))
+  expect(rows[69].args).toMatchObject({ serial: "69", id: String(large) })
+  for (const [field, match] of [["delta", "-3"], ["tag", "0xaa00BB"]]) {
+    const all = yield* eventHistory(session, { ...filter, field, match })
+    expect(all).toHaveLength(72)
+    expect(new Set(all.map(row => row.hash + "-" + row.index)).size).toBe(72)
+  }
+  const frames: [boolean, number][] = []
+  yield* feed.stream.pipe(
+    Stream.take(3),
+    Stream.runForEach(page => Effect.gen(function* () {
+      frames.push([page.reset, page.items.length])
+      if (frames.length === 2) {
+        yield* command(session, { _tag: "Revert" })
+        yield* shapes.write("markMany", [large, 1])
+        yield* shapes.write("markMany", [large + 1n, 2])
+      }
+    })),
+    Effect.timeout("4 seconds")
+  )
+  expect(frames).toEqual([[true, 64], [false, 6], [true, 1]])
+  expect((yield* Effect.flip(eventHistory(session, filter))).message).toContain("Snapshot restored")
+  const fresh = yield* state
+  expect(fresh.blocks[0].height).toBe(rows[0].block + 1)
+  expect(yield* eventHistory(fresh, filter)).toHaveLength(1)
+
+  yield* shapes.write("tag", [""])
+  const emptyHash = "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
+  const tags = yield* events(fresh, shapes.name, "Tagged", { field: "label", match: emptyHash }).history
+  expect(tags).toHaveLength(1)
+  expect(tags[0].args).toMatchObject({ active: true, label: emptyHash })
+  expect(yield* events(fresh, shapes.name, "Tagged", { field: "active", match: "false" }).history).toHaveLength(0)
+  expect(yield* events(fresh, shapes.name, "Tagged", { field: "active", match: "true" }).history).toHaveLength(1)
+
+  // Interrupt a client with a request outstanding. Neither the request nor
+  // a polling timer should keep running after its owner has gone away.
+  const original = globalThis.fetch
+  let wake!: () => void
+  const started = new Promise<void>(resolve => { wake = resolve })
+  let calls = 0, active = 0
+  try {
+    Reflect.set(globalThis, "fetch", (_path: string, init: RequestInit) => new Promise<Response>((_, reject) => {
+      calls++
+      active++
+      init.signal!.addEventListener("abort", () => { active--; reject(Error("Aborted")) }, { once: true })
+      wake()
+    }))
+    const fiber = yield* Effect.fork(watchEvents(fresh, filter).pipe(Stream.runDrain))
+    yield* Effect.promise(() => started).pipe(Effect.timeout("2 seconds"))
+    yield* Fiber.interrupt(fiber)
+    expect({ calls, active }).toEqual({ calls: 1, active: 0 })
+  } finally { globalThis.fetch = original }
 }))
 
 // Compile-only negative examples cover the web entry point separately.
 function verify(session: Session) {
   const shapes = contract(session, "SampleShapes", session.accounts[0].address)
+  // @ts-expect-error amount is not indexed
+  events(session, "SampleVault", "Deposited", { field: "amount", match: "99" })
+  // @ts-expect-error overloaded event names do not specify a unique argument shape
+  events(session, "SampleShapes", "Changed")
+  // @ts-expect-error Mark belongs to SampleShapes
+  events(session, "SampleVault", "Mark")
   // @ts-expect-error use a full overload signature
   shapes.read("check", [3n])
   // @ts-expect-error integer required

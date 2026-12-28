@@ -5,7 +5,7 @@ import { icon } from "./icons.ts"
 
 type List = PageRequest["list"]
 
-type Filter = Pick<PageRequest, "list" | "contract" | "address" | "kind" | "event">
+type Filter = Pick<PageRequest, "list" | "contract" | "address" | "kind" | "event" | "field" | "match">
 
 export function historyFilter(hash: string): Filter | undefined {
   const [path, query] = hash.split("?")
@@ -18,7 +18,13 @@ export function historyFilter(hash: string): Filter | undefined {
   }
   const events = /^#code\/([^/]+)\/events$/.exec(path)
   const event = params.get("event")
-  if (events && event) return { list: "events", contract: events[1], event }
+  if (events && event) {
+    const filter: Filter = { list: "events", contract: events[1], event }
+    if (params.has("field") || params.has("match")) {
+      return { ...filter, field: params.get("field") ?? "", match: params.get("match") ?? "" }
+    }
+    return filter
+  }
 }
 
 export function filterLink(select: HTMLSelectElement) {

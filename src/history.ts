@@ -5,7 +5,8 @@ import {
 import { Effect } from "effect"
 import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import type { Deployment } from "./deploy.ts"
-import { account, invalid, validate, type Command } from "./inputs.ts"
+import { indexedFields } from "./topics.ts"
+import { account, invalid, parse, validate, type Command } from "./inputs.ts"
 
 type Pending = Pick<LogObject, "address" | "topics" | "data">
 const emptyHash: Hex = `0x${"0".repeat(64)}`
@@ -64,6 +65,22 @@ function page<T>(rows: T[], id: (row: T) => string, cursor = ""): Page<T> {
 }
 
 export type PageRequest = Extract<Command, { _tag: "History" }>
+type FeedRequest = Extract<Command, { _tag: "Feed" }>
+export type FeedPage = { epoch: number, reset: boolean, items: Log[], through: number, offset: number }
+
+function topicWord(field: ReturnType<typeof indexedFields>[number], raw: string) {
+  if (field.hashed) {
+    if (!/^0x[0-9a-f]{64}$/i.test(raw)) throw invalid("Enter the 32-byte indexed topic hash")
+    return raw.toLowerCase()
+  }
+  const value = parse(field, raw)
+  if (typeof value === "string") return "0x" + value.slice(2).toLowerCase().padStart(64, "0")
+  if (value instanceof Uint8Array) return "0x" + raw.slice(2).toLowerCase().padEnd(64, "0")
+  if (typeof value === "bigint" || typeof value === "boolean") {
+    return "0x" + BigInt.asUintN(256, BigInt(value)).toString(16).padStart(64, "0")
+  }
+  throw invalid("Unsupported indexed field")
+}
 
 // All lists hold references to the same rows. The empty key selects the
 // unfiltered timeline. A new filter never scans or copies the full history.
@@ -95,10 +112,23 @@ export function makeHistory(contracts: readonly Deployment[]) {
   const blockPage = (cursor?: string) => page(blocks, row => row.hash, cursor)
   const transactionPage = (cursor?: string, address?: string, kind = "") =>
     page(transactions.get((address ? account(address) : "") + kind), row => row.hash, cursor)
-  const eventPage = (name: string, cursor?: string, event = "") => {
-    if (!contracts.some(c => c.name === name)) throw invalid("Unknown contract")
-    return page(events.get(name + "/" + event), row => row.hash + "-" + row.index, cursor)
+  const fields = new Map<string, ReturnType<typeof indexedFields>>()
+  for (const c of contracts) {
+    for (const item of c.abi) {
+      if (item.type === "event" && typeof item.name === "string") fields.set(c.name + "/" + item.name, indexedFields(c, item.name))
+    }
   }
+  function matching(name: string, event = "", field?: string, match?: string) {
+    if (!contracts.some(c => c.name === name)) throw invalid("Unknown contract")
+    if (event.includes("/")) throw invalid("Invalid event name")
+    const key = name + "/" + event
+    if (field === undefined && match === undefined) return events.get(key)
+    const selected = fields.get(key)?.find(p => p.name === field)
+    if (!selected || !match) throw invalid("Choose a named indexed field and enter a value")
+    return events.get(key + "/" + selected.topic + "/" + topicWord(selected, match.trim()))
+  }
+  const eventPage = (name: string, cursor?: string, event?: string, field?: string, match?: string) =>
+    page(matching(name, event, field, match), row => row.hash + "-" + row.index, cursor)
   const trim = (height: number) => {
     epoch++
     if (blocks.length > height + 1) blocks.length = height + 1
@@ -112,7 +142,7 @@ export function makeHistory(contracts: readonly Deployment[]) {
       const b = yield* getBlockByNumber(BigInt(height))
       if (!b) return yield* Effect.fail(invalid("Missing block " + height))
       const receipts = yield* Effect.forEach(b.transactions, hash => transaction(hash, contracts))
-      for (const { decoded } of receipts) {
+      for (const { decoded, receipt } of receipts) {
         const { events: logs, ...tx } = decoded
         const timestamp = Number(b.timestamp)
         const activity = { ...tx, eventName: logs[0]?.eventName, eventCount: logs.length, timestamp }
@@ -125,7 +155,12 @@ export function makeHistory(contracts: readonly Deployment[]) {
           if (!entry.emitter) return
           const row = { ...entry, hash: tx.hash, block: tx.block, index, timestamp }
           events.add(entry.emitter + "/", row)
-          events.add(entry.emitter + "/" + entry.eventName, row)
+          const key = entry.emitter + "/" + entry.eventName
+          events.add(key, row)
+          for (const { topic } of fields.get(key) ?? []) {
+            const word = receipt.logs[index].topics[topic]
+            if (word) events.add(key + "/" + topic + "/" + word.toLowerCase(), row)
+          }
         })
       }
       blocks.push({ height, hash: b.hash, gas: Number(b.gasUsed), timestamp: Number(b.timestamp), transactionCount: receipts.length })
@@ -144,10 +179,21 @@ export function makeHistory(contracts: readonly Deployment[]) {
     switch (request.list) {
       case "blocks": return { list: request.list, page: blockPage(request.cursor) }
       case "transactions": return { list: request.list, page: transactionPage(request.cursor, request.address, request.kind) }
-      case "events": return { list: request.list, page: eventPage(request.contract, request.cursor, request.event) }
+      case "events": return { list: request.list, page: eventPage(request.contract, request.cursor, request.event, request.field, request.match) }
     }
   })))
-  return { state, read, trim, get epoch() { return epoch } }
+  // Ascending reads use a count from genesis. An export fixes its upper
+  // bound on the first page. A subscriber can leave it open to follow writes.
+  const feed = (request: FeedRequest) => sync.pipe(Effect.andThen(validate((): FeedPage => {
+    const rows = matching(request.contract, request.event, request.field, request.match)
+    const reset = request.epoch !== epoch
+    const start = reset ? 0 : request.offset
+    const through = reset ? rows.length : request.through ?? rows.length
+    if (start < 0 || through < start || through > rows.length) throw invalid("Invalid event range")
+    const offset = Math.min(through, start + 64)
+    return { epoch, reset, items: rows.slice(start, offset), offset, through }
+  })))
+  return { state, read, feed, trim, get epoch() { return epoch } }
 }
 
 export type HistoryResult = Effect.Success<ReturnType<ReturnType<typeof makeHistory>["read"]>>

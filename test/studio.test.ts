@@ -182,6 +182,17 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     const logs = latest.logs.PixelBoard
     const paint = { ...history("events", ""), event: "Painted" }
     expect(yield* run(paint)).toMatchObject({ result: { page: logs } })
+    const indexed = { ...paint, field: "artist", match: s.accounts[1].checksum }
+    expect(yield* run(indexed)).toMatchObject({ result: { page: logs } })
+    expect(yield* run({ ...indexed, match: s.accounts[0].address })).toMatchObject({ result: { page: { total: 0 } } })
+    for (const bad of [{ field: "color" }, { match: "0x123" }, { field: undefined }, { match: undefined }]) {
+      yield* Effect.flip(run({ ...indexed, ...bad }))
+    }
+    const feed = { ...indexed, _tag: "Feed", offset: 24 }
+    for (const bad of [{ offset: -1 }, { offset: 26 }, { through: 23 }, { through: 26 }]) {
+      yield* Effect.flip(run({ ...feed, ...bad }))
+    }
+    expect(yield* run(feed)).toMatchObject({ result: { reset: false, offset: 25, items: [{ index: 24 }] } })
     expect(yield* run({ ...paint, event: "Restored" })).toMatchObject({ result: { page: { total: 0 } } })
     const page2 = yield* run(history("events", logs.next!))
     expect(page2).toMatchObject({ result: { page: { items: Array.from({ length: 12 }, (_, i) => ({ index: 12 - i })) } } })
@@ -194,6 +205,8 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(old).toMatchObject({ result: { page: { items, next: end > 12 ? expect.any(String) : null } } })
     yield* run(stroke(1))
     expect(yield* run(earlier)).toMatchObject({ result: { page: { items } } })
+    expect(yield* run({ ...feed, through: 25 })).toMatchObject({ result: { through: 25, items: [{ index: 24 }] } })
+    expect(yield* run({ ...feed, offset: 25 })).toMatchObject({ result: { through: 26, items: [{ index: 0 }] } })
     yield* Effect.flip(run(history("transactions", "0.invalid")))
     yield* run({ _tag: "Revert" })
     yield* run(stroke(1))
@@ -201,6 +214,9 @@ describe("native ZEVM with Tevm Effect and Voltaire", () => {
     expect(restored.transactions.total).toBe(s.transactions.total + 2)
     expect(restored.logs.Guestbook.total).toBe(0)
     expect(restored.logs.PixelBoard.total).toBe(26)
+    expect(yield* run({ ...feed, through: 25 })).toMatchObject({ result: { reset: true, through: 26, offset: 26 } })
+    expect(yield* run({ ...feed, event: "Signed", contract: "Guestbook", field: "author" }))
+      .toMatchObject({ result: { reset: true, through: 0, items: [] } })
     expect(restored.transactions.items[0].contract).toBe("PixelBoard")
     expect(yield* run({ ...calls, epoch: restored.epoch })).toMatchObject({ result: { page: { total: 0 } } })
     expect(yield* run({ ...paint, epoch: restored.epoch })).toMatchObject({ result: { page: { total: 26 } } })

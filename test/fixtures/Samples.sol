@@ -35,6 +35,17 @@ contract SampleRouter {
 }
 
 contract SampleShapes {
+    event Changed(address indexed who);
+    event Changed(uint256 indexed what);
+    event Tagged(string indexed label, bool indexed active);
+    function tag(string calldata label) external { emit Tagged(label, true); }
+
+    event Mark(int16 indexed delta, uint256 serial, bytes3 indexed tag, uint256 indexed id);
+
+    function markMany(uint256 id, uint8 count) external {
+        for (uint256 i; i < count; ++i) emit Mark(-3, i, 0xAA00BB, id);
+    }
+
     struct Entry { int16 delta; address who; }
 
     function check(uint256 value) external pure returns (uint256) { return value + 1; }

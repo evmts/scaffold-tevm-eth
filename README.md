@@ -240,6 +240,43 @@ An overloaded method needs its full canonical signature, as in `board.write("pai
 
 Use **All actions** to narrow the list to [deployments](http://127.0.0.1:5173/#search?kind=Deploy), calls or transfers. Combine that with **All addresses** to follow a deployed contract or wallet. From any address detail, choose **View transactions** to include everything sent from or to that address, counting self-transfers once. **Debug contracts → Events** can show only [Painted events](http://127.0.0.1:5173/#code/PixelBoard/events?event=Painted), including every log in a batch. Timestamps use UTC. Copy the browser URL to reopen the latest matching page. Filters cover the entire session, including entries outside the twelve visible rows.
 
+### Follow a sender and export the results
+
+Open **Guestbook → Events**, select **Signed**, choose **Use mine** beside the indexed author and **Apply**. Share the URL or choose **Export JSON**. The file contains the chain ID, snapshot epoch, applied filter and all matching logs from oldest to newest. It includes each transaction hash, block, timestamp in Unix seconds, receipt-relative log index and decoded arguments. Each page uses the same upper bound so new messages cannot shift the export. A restore between pages cancels it.
+
+Only named, indexed arguments of unambiguous, non-anonymous events appear in the filter. Use a checksummed or lowercase address, a decimal integer, `true` or `false`, or exact hex for fixed bytes. For indexed strings, dynamic bytes, arrays and tuples, use the original 32-byte topic hash. Their contents cannot be recovered from a topic.
+
+Use [the browser feed](web/feed.ts) from an Effect in your web app. This example rebuilds its list on initial subscription or restore, then appends new logs in order. It reads at most 64 events per request and checks once a second when caught up.
+
+```ts
+import { Effect, Fiber, Stream } from "effect"
+import { state } from "./client.ts"
+import { events } from "./feed.ts"
+
+const follow = Effect.gen(function* () {
+  const session = yield* state
+  const signed = events(session, "Guestbook", "Signed", {
+    field: "author", match: session.accounts[0].address
+  })
+  const log = document.querySelector("ol")!
+  yield* signed.stream.pipe(Stream.runForEach(page => Effect.sync(() => {
+    if (page.reset) log.replaceChildren()
+    for (const item of page.items) {
+      const row = document.createElement("li")
+      row.textContent = "#" + item.block + " " + item.args.message + " · " + item.args.tip + " wei"
+      log.append(row)
+    }
+  })))
+})
+
+const subscription = Effect.runFork(follow)
+window.addEventListener("pagehide", () => Effect.runFork(Fiber.interrupt(subscription)), { once: true })
+```
+
+The snippet expects an `<ol></ol>`. In a component, interrupt the subscription on unmount. A server restart changes the session and ends the stream. Read a fresh session to start over. For a one-time list use `yield* signed.history`. The generated types check the contract, event, indexed field and decoded arguments. For dynamic contracts use `watchEvents(session, filter)` or `eventHistory(session, filter)` from the same module.
+
+### Runtime boundaries
+
 - **Server** — Effect 4, [@tevm/effect](https://github.com/evmts/tevm-effect), native [@evmts/zevm](https://github.com/evmts/zevm), and Tevm's Voltaire ABI layer. Effects own the engine lifecycle and serialize changes. Writes simulate before submission. Tests use the real engine.
 - **Browser** — Effect 3 and [voltaire-effect](https://github.com/evmts/voltaire) for EIP-55 addresses and calldata decoding. Bun isolates the workspaces because the two published Effect adapters require different major versions. Only JSON and TypeScript types cross that boundary.
 - **Tooling** — Bun serves and bundles vanilla DOM and canvas code. TypeScript and Bun types are dev tools. The direct runtime dependencies come from Tevm and Effect. Upstream packages bring their own transitive dependencies. No Foundry, Hardhat, Wagmi, viem or ethers in the lockfile.

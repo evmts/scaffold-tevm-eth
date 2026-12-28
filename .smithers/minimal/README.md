@@ -15,7 +15,7 @@ bun run dev
 Open [127.0.0.1:5173](http://127.0.0.1:5173). Select **Read** beside `count()` and expect zero.
 
 1. Choose **Snapshot**. In **Write**, enter `5` for `increase` and simulate. Inspect **Changes** and **Events**. The simulation leaves the chain untouched.
-2. Write the same call. Open **Events** and select the receipt beside `Increased`. Compare the sender, amount and total with the simulation.
+2. Write the same call. Open **Events** and select the receipt beside `Increased`. Compare the sender, amount and total with the simulation. Select **Increased** in the event filter. Choose **Use mine**, **Apply** and **Export JSON** to save the complete history for that sender. To follow it in your app use `events(session, "Counter", "Increased", { field: "sender", match: session.accounts[0].address }).stream` from [web/feed.ts](web/feed.ts). Clear earlier rows whenever a page has `reset: true`.
 3. Try `0` to see the contract's `ZeroAmount()` error. Check that no additional transaction was mined.
 4. Open **Explorer**. Look up `Counter`, a block number or a transaction hash. Restore the snapshot and read the count again.
 

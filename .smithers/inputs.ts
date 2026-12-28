@@ -33,6 +33,7 @@ export const src = [
   "src/stack.ts",
   "src/storage.ts",
   "src/studio.ts",
+  "src/topics.ts",
   "src/units.ts"
 ] as const
 export const test = [
@@ -65,6 +66,7 @@ export const web = [
   "web/debug.ts",
   "web/details.ts",
   "web/editor.ts",
+  "web/feed.ts",
   "web/history.ts",
   "web/icons.ts",
   "web/index.html",

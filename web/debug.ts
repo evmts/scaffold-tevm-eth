@@ -2,6 +2,7 @@ import type { Method, Parameter } from "../src/inputs.ts"
 import type { Session } from "./client.ts"
 import { pager, type Pages } from "./history.ts"
 import { icon } from "./icons.ts"
+import { indexedFields } from "../src/topics.ts"
 import { signature, solidityType } from "../src/signature.ts"
 import { copy, esc, filterSelect, filterTools, format, heading, short, utc } from "./views.ts"
 
@@ -63,14 +64,35 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
   </form>`
 }
 
+function eventSearch(contract: Deployment, pages: Pages) {
+  const { event, field, match } = pages.filter ?? {}
+  if (!event) return ""
+  const fields = indexedFields(contract, event)
+  if (!fields.length) return ""
+  const hint = (p: typeof fields[number]) => p.hashed ? "32-byte topic hash" : p.type === "address" ? "0x address" : "Exact " + p.type
+  const options = fields.map(p => `<option value="${esc(p.name)}" ${p.name === field ? "selected" : ""}
+    data-type="${esc(p.type)}" data-hint="${esc(hint(p))}">${esc(p.name)} · ${esc(p.type)}</option>`)
+  const selected = fields.find(p => p.name === field) ?? fields[0]
+  const reset = "#code/" + contract.name + "/events?event=" + encodeURIComponent(event)
+  return `<form id="indexed" aria-label="Filter by indexed value" data-event="${esc(event)}" data-applied="${esc(JSON.stringify([event, field, match]))}">
+    <select name="field" aria-label="Indexed field">${options.join("")}</select>
+    <input name="match" autocomplete="off" spellcheck="false" aria-label="Indexed value" placeholder="${esc(hint(selected))}" value="${esc(match ?? "")}" required>
+    <button type="button" class="plain link" data-action="me" ${selected.type === "address" ? "" : "hidden"}>Use mine</button>
+    <button type="submit">${icon("search",15)} Apply</button>
+    ${field ? `<a href="${esc(reset)}" aria-label="Clear indexed value">Clear</a>` : ""}
+  </form>`
+}
+
 function eventList(s: Session, name: string, pages: Pages) {
   const logs = pages.events(s, name)
   const options = new Map<string, string>()
-  for (const item of s.contracts.find(c => c.name === name)!.abi) {
+  const contract = s.contracts.find(c => c.name === name)!
+  for (const item of contract.abi) {
     if (item.type === "event") options.set(item.name, item.name)
   }
   const filters = filterTools(pages, logs.total, logs.total === 1 ? "event" : "events",
-    filterSelect("event", "All events", options, pages.filter?.event), "#code/" + name + "/events")
+    `<button data-action="export-events" title="Download all matching events, oldest first" ${!logs.total || pages.error ? "disabled" : ""}>${icon("download",15)} Export JSON</button>` +
+    filterSelect("event", "All events", options, pages.filter?.event), "#code/" + name + "/events") + eventSearch(contract, pages)
   if (!logs.items.length) return filters + (pages.pending || pages.error ? "" : '<p class="empty">No matching events.</p>')
   return filters + logs.items.map(e => `<article class="event">
     <div class="section-title"><h3>${esc(e.eventName)} <small>Log ${e.index}</small></h3>

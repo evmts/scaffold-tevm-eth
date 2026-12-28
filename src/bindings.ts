@@ -53,6 +53,22 @@ export type Wire<T> = T extends Uint8Array ? Hex : T extends bigint ? string :
   T extends readonly unknown[] ? "0" extends keyof T ? { [I in keyof T]: Wire<T[I]> } :
     readonly Wire<T[number]>[] & { readonly length: T["length"] } : T
 
+type Events<N extends ContractName> = Extract<typeof artifacts[N]["abi"][number], { type: "event", anonymous: false }>
+// A bare name cannot identify the argument shape of overloaded events.
+type UniqueName<I extends { name: string }, All = I> = I extends unknown
+  ? Exclude<Extract<All, { name: I["name"] }>, I> extends never ? I["name"] : never
+  : never
+export type EventName<N extends ContractName> = UniqueName<Events<N>>
+type EventInputs<N extends ContractName, E extends EventName<N>> = Extract<Events<N>, { name: E }>["inputs"][number]
+export type FieldName<N extends ContractName, E extends EventName<N>> = Exclude<
+  Extract<EventInputs<N, E>, { indexed: true }>["name"], ""
+>
+type TopicValue<P extends Parameter> = P extends { indexed: true, type: "bytes" | "string" | `tuple${string}` | `${string}[]` | `${string}[${number}]` }
+  ? Hex : Wire<Value<P, false>>
+export type EventArgs<N extends ContractName, E extends EventName<N>> = {
+  readonly [P in EventInputs<N, E> as Exclude<P["name"], "">]: TopicValue<P>
+}
+
 export type Arguments = [args?: readonly unknown[], options?: Payment]
 
 export function encodeArguments([args = [], options]: Arguments, invalid: (reason: string) => Error) {

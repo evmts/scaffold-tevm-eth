@@ -7,6 +7,9 @@ import { toBytes } from "@tevm/voltaire/Hex"
 import type { Address as Account } from "@tevm/effect"
 
 const sender = { from: Schema.String }
+const logFilter = {
+  event: Schema.optional(Schema.String), field: Schema.optional(Schema.String), match: Schema.optional(Schema.String)
+}
 export const Command = Schema.TaggedUnion({
   Call: {
     ...sender,
@@ -27,7 +30,10 @@ export const Command = Schema.TaggedUnion({
     list: Schema.Literals(["blocks", "transactions", "events"]), contract: Schema.String,
     cursor: Schema.String, epoch: Schema.Int,
     kind: Schema.optional(Schema.Literals(["Deploy", "Call", "Transfer"])),
-    address: Schema.optional(Schema.String), event: Schema.optional(Schema.String)
+    address: Schema.optional(Schema.String), ...logFilter
+  },
+  Feed: {
+    contract: Schema.String, offset: Schema.Int, epoch: Schema.Int, through: Schema.optional(Schema.Int), ...logFilter
   },
   Storage: {
     address: Schema.String, slot: Schema.String, epoch: Schema.Int, key: Schema.String,

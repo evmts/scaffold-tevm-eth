@@ -534,9 +534,29 @@ dialog:has(.launcher) { max-width: min(560px,94vw) }
 .history .filters { flex: 1 1 auto; padding: 0 }
 .history .filters span { background: var(--subtle); border-radius: 6px; padding: 4px 8px }
 .filters span { margin-right: auto; color: var(--muted); font-variant-numeric: tabular-nums }
-.filters select {
+.filters select, #indexed select {
   background: var(--card); color: var(--body); font: inherit; min-height: 36px; padding: 6px 9px;
   border-radius: 9px; border: 1px solid var(--line); max-width: 16rem; text-overflow: ellipsis; cursor: pointer;
+}
+#indexed {
+  background: var(--subtle); padding: 10px; border-radius: 12px; gap: 9px;
+  display: flex; align-items: center; flex-wrap: wrap; font-size: 13px;
+}
+#indexed select { max-width: 100%; min-width: 0; min-height: 40px }
+#indexed input { min-height: 40px; font-size: 13px; flex: 1 1 14rem; padding-inline: 10px }
+#indexed .plain, #indexed a { min-height: 36px; padding-inline: 4px; font-size: 13px; font-weight: 550 }
+#indexed [hidden] { display: none }
+.filters [data-action=export-events] { font-size: 13px; min-height: 36px; padding: 6px 10px }
+@media (max-width: 740px) {
+  .details .filters { display: grid; grid-template-columns: minmax(0,1fr) auto auto }
+  .details .filters span { grid-column: 1 / 2 }
+  .details .filters button { grid-column: 2 / -1 }
+  .details .filters select { grid-column: 1 / -1; width: 100% }
+  .details .filters:has(a) select { grid-column-end: 3 }
+  #indexed select, #indexed input { flex-basis: 100% }
+  #indexed { gap: 6px }
+  #indexed button { padding-inline: 8px }
+  #indexed button[type=submit] { flex: auto }
 }
 .filters select.active { background: var(--tint); color: var(--violet); border-color: var(--violet) }
 .filters a { width: 35px; height: 35px; justify-content: center; border: 1px solid var(--line); border-radius: 9px }
