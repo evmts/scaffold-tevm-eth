@@ -416,7 +416,8 @@ case "$*" in *--dry-run*) ;; "run create "*|"run bootstrap "*) mkdir -p "$3/src"
   for (const name of ["bun", "node", "git"]) writeFileSync(join(bin, name), tool, { mode: 0o755 })
   const rehearse = (label: string, fail: string) => {
     const temp = join(root, label)
-    mkdirSync(temp)
+    mkdirSync(join(temp, "current"), { recursive: true })
+    writeFileSync(join(temp, "current/bun"), tool, { mode: 0o755 })
     return spawnSync("bash", [".smithers/starters.sh"], {
       encoding: "utf8", env: { ...process.env, PATH: bin + ":" + process.env.PATH, RUNNER_TEMP: temp, FAIL: fail }
     })

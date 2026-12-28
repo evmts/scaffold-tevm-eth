@@ -126,6 +126,7 @@ export const compile = (force = false) => Effect.gen(function* () {
   const code = banner + "\nexport const artifacts = " + JSON.stringify(artifacts, null, 2) + " as const\n"
   // A valid Solidity build can still fail at deployment. Validate in a fresh
   // scoped ZEVM before updating the module watched by the running server.
+  let left: readonly string[] = []
   if (force || code !== current) {
     const [{ deployProject }, { chain }, { prepareFork, resolveFork }] = yield* Effect.tryPromise(() =>
       Promise.all([import("./deploy.ts"), import("./stack.ts"), import("./fork.ts")]))
@@ -133,10 +134,13 @@ export const compile = (force = false) => Effect.gen(function* () {
     const fork = yield* resolveFork(process.env)
     const { absent } = yield* (fork ? prepareFork(fork) : Effect.void).pipe(
       Effect.andThen(deployProject(artifacts, localPlan, external)), Effect.provide(Layer.fresh(chain(fork))))
-    if (absent.length) yield* Effect.logWarning(`Not on ${fork ? "chain " + fork.chainId : "an empty chain"}, so not checked: ${absent.join(", ")}`)
+    left = absent
+    if (left.length) yield* Effect.logWarning(`Left out, because an external contract has no code on this chain: ${left.join(", ")}. ` +
+      (fork ? `Check the address on chain ${fork.chainId}.` : "Set FORK_URL to check them."))
   }
   if (code !== current) yield* Effect.promise(() => Bun.write(target, code))
-  yield* Effect.log((!force && built !== undefined ? "Updated deployments for " : "Compiled ") + Object.keys(artifacts).join(", "))
+  yield* Effect.log((!force && built !== undefined ? "Updated deployments for " : "Compiled ") +
+    (Object.keys(artifacts).filter(name => !left.includes(name)).join(", ") || "no contracts"))
 })
 
 if (import.meta.main) await Effect.runPromise(compile(!Bun.argv.includes("--if-needed")).pipe(Effect.catch(error => Effect.sync(() => {
