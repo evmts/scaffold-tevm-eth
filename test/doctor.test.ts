@@ -52,3 +52,12 @@ test("the change report handles new and removed methods and a missing base revis
   expect(parseBaseline("export const artifacts = {foo: call()} as const")).toBeUndefined()
   expect(contractTable({ "<img>": old })).not.toContain("<img>")
 })
+
+test("a generated baseline can start on the first line without accepting embedded expressions", () => {
+  const artifacts = { Token: { bytecode: "0x6000", selectors: {} } }
+  const source = "export const artifacts = " + JSON.stringify(artifacts) + " as const"
+  expect(parseBaseline(source)).toEqual(artifacts)
+  expect(parseBaseline("// Generated\r\n" + source)).toEqual(artifacts)
+  expect(parseBaseline("// " + source)).toBeUndefined()
+  expect(parseBaseline(source + " + extra")).toBeUndefined()
+})

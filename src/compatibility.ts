@@ -27,7 +27,7 @@ const kinds = ["function", "event", "error", "constructor", "receive", "fallback
 // Generated modules are data at the comparison boundary. Never import, eval
 // or execute a file from the previous revision.
 export function parseBaseline(text: string): Contracts | undefined {
-  const data = /\nexport const artifacts = (\{[\s\S]*\}) as const\s*$/.exec(text)?.[1]
+  const data = /(?:^|\n)export const artifacts = (\{[\s\S]*\}) as const\s*$/.exec(text)?.[1]
   if (!data) return
   try {
     const parsed = JSON.parse(data)
