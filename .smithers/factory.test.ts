@@ -13,36 +13,31 @@ import { createProject } from "./create.ts"
 import { extend } from "./addons.ts"
 import { previewProject, template } from "./project.ts"
 
-function verifyWorkflow(source: string, jobs: string[]) {
-  const data = execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text())))"],
-    { input: source, encoding: "utf8" })
-  const workflow = JSON.parse(data)
-  assert.deepEqual(workflow.permissions, { contents: "read" })
-  assert.deepEqual(Object.keys(workflow.jobs), jobs)
-  const steps = workflow.jobs.scaffold.steps
-  assert.ok(steps.some((step: { run?: string }) => step.run?.includes("bun run doctor --compiler")))
-  assert.ok(steps.some((step: { run?: string }) => step.run?.includes("GITHUB_STEP_SUMMARY")))
-  assert.equal(steps[0].with["fetch-depth"], 2)
-  for (const job of jobs) {
-    const steps = workflow.jobs[job].steps
-    assert.ok(steps.some((step: { uses?: string }) => step.uses?.startsWith("actions/checkout@")))
-    for (const step of steps) {
-      if (!step.uses) continue
-      assert.match(step.uses, /@[0-9a-f]{40}$/, "Pin the action to a full commit")
-      if (step.uses.startsWith("actions/checkout@")) assert.equal(step.with["persist-credentials"], false)
-      if (step.uses.startsWith("oven-sh/setup-bun@")) {
-        assert.equal("bun@" + step.with["bun-version"], JSON.parse(readFileSync("package.json", "utf8")).packageManager)
-      }
-    }
+function verifyChecks(directory: string, full: boolean) {
+  const read = (file: string) => readFileSync(join(directory, file), "utf8")
+  assert.equal(existsSync(join(directory, ".github/workflows")), false)
+  const checks = read("ci/verify.sh")
+  for (const command of ["compile", "doctor --compiler", "verify", "report", "test:contracts", "bench", "test:dev", "test:browser"]) {
+    assert.ok(checks.includes("bun run " + command), command)
   }
-  assert.match(source, /[0-9a-f]{64}  \$candidate" \| sha256sum -c/)
+  assert.match(checks, /git diff --exit-code HEAD -- src\/generated.ts/)
+  assert.match(read("ci/solc.sh"), /[0-9a-f]{64}  \$candidate" \| sha256sum -c/)
+  assert.equal(existsSync(join(directory, "ci/run.sh")), full)
+  assert.equal(existsSync(join(directory, "ci/controller.mjs")), false)
+  if (full) {
+    const plan = read(".smithers/ci.ts")
+    assert.match(plan, /"bun", "run", "ci"/)
+    assert.match(plan, /bench\/frontend.mjs/)
+    assert.match(read("ci/run.sh"), /bun install --frozen-lockfile/)
+    assert.doesNotMatch(read("ci/run.sh"), /controller\.test/)
+    assert.match(read(".smithers/starters.sh"), /--addon ballot/)
+  }
 }
 
 test("install only verified Solidity, including a failed download or corrupt primary mirror", t => {
   const root = mkdtempSync(join(tmpdir(), "solc fallback "))
   t.after(() => rmSync(root, { force: true, recursive: true }))
-  const workflow = readFileSync(".github/workflows/verify.yml", "utf8")
-  const step = workflow.split("name: Recompile with Solidity 0.8.30")[1].split("run: |")[1].split('PATH="$RUNNER_TEMP:')[0]
+  const step = readFileSync("ci/solc.sh", "utf8")
   assert.ok(step.includes("https://binaries.soliditylang.org/") && step.includes("https://raw.githubusercontent.com/"))
   const fixture = "compiler fixture"
   const digest = createHash("sha256").update(fixture).digest("hex")
@@ -100,7 +95,7 @@ test("independent Smithers runs produce identical files without repository or lo
   const [a, b] = runs
   assert.equal(a.files, new Set(template).size + 1)
   assert.equal(a.profile, "full")
-  verifyWorkflow(readFileSync(join(a.directory, ".github/workflows/verify.yml"), "utf8"), ["scaffold", "smithers"])
+  verifyChecks(a.directory, true)
   assert.equal(a.digest, b.digest)
   assert.match(a.digest, /^[0-9a-f]{64}$/)
   for (const file of template) {
@@ -191,10 +186,7 @@ test("standalone app retains direct checks without shipping automation", async t
   assert.equal(pkg.name, "sample")
   assert.equal(pkg.scripts.create, undefined)
   assert.ok(pkg.scripts.verify && pkg.scripts["test:browser"] && pkg.scripts["test:site"] && pkg.scripts.export)
-  const workflow = readFileSync(file(".github/workflows/verify.yml"), "utf8")
-  verifyWorkflow(workflow, ["scaffold"])
-  assert.match(workflow, /bun run test:browser/)
-  assert.doesNotMatch(workflow, /smithers:|tools:install|factory:test/)
+  verifyChecks(receipt.directory, false)
   const report = await Effect.runPromise(review(receipt.directory))
   assert.equal(report.unchanged, receipt.files - 1)
   assert.deepEqual(report.conflicts, [])
@@ -355,7 +347,7 @@ test("minimal profile starts from one Counter and tracks its generated files for
   assert.match(read("contracts/Counter.sol"), /contract Counter/)
   assert.match(read("test/Counter.test.ts"), /app.contract\("Counter"/)
   assert.doesNotMatch(read("src/generated.ts") + read("README.md"), /PixelBoard|Guestbook/)
-  verifyWorkflow(read(".github/workflows/verify.yml"), ["scaffold"])
+  verifyChecks(destination, false)
   const initial = await Effect.runPromise(review(destination))
   assert.equal(initial.unchanged + 1, result.files)
   writeFileSync(file("contracts/Counter.sol"), read("contracts/Counter.sol") + "// edited\n")
