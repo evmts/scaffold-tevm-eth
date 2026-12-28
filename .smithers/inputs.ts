@@ -12,6 +12,7 @@ export function names(list: unknown): string[] {
 const extra = names(additions)
 export const contractTests = extra.map(name => "test/" + name + ".test.ts")
 export const src = [
+  "src/bindings.ts",
   "src/build.ts",
   "src/client.ts",
   "src/compile.ts",
@@ -43,6 +44,7 @@ export const test = [
   "test/doctor.test.ts",
   "test/fixtures/Samples.sol",
   "test/fixtures/samples.ts.fixture",
+  "test/fixtures/web.ts.fixture",
   "test/flows.ts",
   "test/http.ts",
   "test/loopback.test.ts",
@@ -75,6 +77,7 @@ export const web = [
   "web/package.json",
   "web/provider.ts",
   "web/provider.test.ts",
+  "web/recipe.ts",
   "web/remote-abi.ts",
   "web/simulation.ts",
   "web/style.css",

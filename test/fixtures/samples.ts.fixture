@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 import type { Address } from "@tevm/effect"
 import { Effect } from "effect"
+import { application } from "../src/server.ts"
+import { browserChecks } from "../web/samples.ts"
 import { makeProject } from "../src/client.ts"
 import { deployContracts } from "../src/deploy.ts"
 import { artifacts } from "../src/generated.ts"
@@ -99,4 +101,17 @@ test("omit unlisted artifacts and reject ambiguous or invalid deployment plans",
     expect((yield* Effect.flip(deploy({ ...vault, arg: [] }))).message).toContain("arg")
     const link = { name: "SampleLink", args: [{ contract: "SampleVault" }, { account: 0 }, "10"] }
     expect((yield* Effect.flip(deploy(link, vault))).message).toContain("Deploy SampleVault before")
+  }).pipe(Effect.provide(LocalChain))))
+
+test("browser SDK round trips typed calls through the HTTP serializer and a real ZEVM", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* application
+    const original = globalThis.fetch
+    yield* Effect.tryPromise(async () => {
+      try {
+        Reflect.set(globalThis, "fetch", (path: string, init: RequestInit) =>
+          app.fetch(new Request(new URL(path, "http://127.0.0.1"), init)))
+        await browserChecks()
+      } finally { globalThis.fetch = original }
+    })
   }).pipe(Effect.provide(LocalChain))))

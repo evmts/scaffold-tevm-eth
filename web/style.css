@@ -602,3 +602,17 @@ time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums 
   [data-inspector] :is(input, select) { font-size: 16px }
   .inspection .tabs button.plain { min-height: 38px }
 }
+
+dialog:has(.recipe) { max-width: min(720px, 94vw) }
+.recipe .raw, .recipe output:not(:empty) { display: block; max-height: 36dvh; overflow: auto; font: 13px/1.55 Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; background: var(--subtle); border-radius: 8px }
+.recipe output:not(:empty) { margin-top: 12px; max-height: 22dvh }
+.recipe .row { display: flex; flex-wrap: wrap; justify-content: flex-end; margin-top: 14px }
+.recipe .token-keyword { color: var(--violet); font-weight: 600 }
+.recipe .token-type { color: var(--bad) }
+.recipe .token-string, .example-status { color: var(--green) }
+.example-status:not(:empty) { margin-top: 14px; font-size: 14px; font-weight: 600 }
+@media (max-width: 400px) {
+  .recipe .row button { width: 100% }
+  .recipe .raw { max-height: 28dvh }
+}
+.recipe p { color: var(--muted); font-size: 14px }

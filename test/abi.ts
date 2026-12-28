@@ -14,7 +14,8 @@ const program = Effect.gen(function* () {
   writeFileSync(join(cwd, "contracts/deploy.json"), JSON.stringify({ steps, includeRemaining: false }))
   // The types in this file are only available after compiling Samples.sol.
   copyFileSync("test/fixtures/samples.ts.fixture", join(cwd, "test/samples.test.ts"))
-  for (const args of [["run", "compile"], ["run", "check"], ["test", "./test/samples.test.ts"]]) {
+  copyFileSync("test/fixtures/web.ts.fixture", join(cwd, "web/samples.ts"))
+  for (const args of [["run", "compile"], ["test", "./test/samples.test.ts"], ["run", "check"]]) {
     const code = yield* Effect.tryPromise(() =>
       Bun.spawn([process.execPath, ...args], { cwd, stdout: "inherit", stderr: "inherit" }).exited)
     if (code !== 0) return yield* Effect.fail(Error("Failed to run bun " + args.join(" ")))

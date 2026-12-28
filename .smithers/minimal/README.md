@@ -37,6 +37,12 @@ Edit [Counter.sol](contracts/Counter.sol). Install native solc 0.8.30 on PATH fo
 
 This example assumes you add a Reader contract with one address constructor parameter. The default plan deploys every concrete contract. Change the contract-specific examples in [src/demo.ts](src/demo.ts), [the native test](test/Counter.test.ts), [the browser test](web/client.test.ts) and [the browser journey](test/flows.ts) alongside your Solidity. Application entry points are [web/app.ts](web/app.ts) and [web/client.ts](web/client.ts).
 
+## Write your own browser app
+
+In **Debug contracts**, fill in the arguments and choose **Effect TS** on any method. The generated handler uses the full Solidity signature, the current sender, exact typed arguments and bigint wei. Run the read or simulation in the dialog. Copy the code into a local web entry point with `<button id="run">Run</button><pre id="output"></pre>`. The browser runs the call through the SDK without evaluating the generated source.
+
+Both clients infer method names, argument counts, tuples, fixed array lengths and results from the compiled ABI. Pass integers as safe numbers or bigints, byte strings as hex and tuples positionally. Only payable methods accept a final `{ value: 1n }` option in wei. The browser receives integers as decimal strings and bytes as hex over HTTP. The native client returns bigints and byte arrays. For a dynamically discovered method or raw form strings, use `methodCall` instead.
+
 ### Inspect a deployed contract
 
 Search **Explorer** for a deployed contract by name or address. Use **View events** for its decoded logs or follow the deployment hash back to the receipt.

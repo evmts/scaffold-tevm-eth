@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Generate a runnable Effect read or simulation from any local Debug method. The browser client now shares the native client's typed inputs. Replace string arguments for integers with numbers or bigints and pass payments as `{ value: wei }` with bigint wei. `methodCall` still accepts raw form strings.
+
 - Inspect runtime code, search Voltaire opcodes and read arbitrary storage words in Explorer. Follow address mappings and dynamic arrays, compare values across blocks and invalidate results on restore.
 
 - Export a standalone contract console for Cloudflare static hosting. Read public contracts without an account, select an injected wallet, review a transaction, deploy and save targets. Verify the console with simulated providers in Chrome and a Smithers build target.

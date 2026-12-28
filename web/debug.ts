@@ -50,6 +50,7 @@ function method(c: Deployment, fn: Method, index: number, read: boolean) {
       <div class="signature"><h3>${esc(fn.name)}<span>${esc(sig.slice(fn.name.length))}</span></h3>
         ${payable ? '<span class="payable">Payable</span>' : ""}
         ${selector ? `<button type="button" class="plain mono selector" data-copy="${esc(selector)}" title="Copy function selector">${esc(selector)} ${icon("copy", 12)}</button>` : ""}
+        <button type="button" class="plain link" data-action="example" title="Show a typed Effect example">${icon("code", 14)} Effect TS</button>
       </div>
       ${description}
     </div>

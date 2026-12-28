@@ -202,7 +202,11 @@ Choose **Use mine** to insert the active address. The result of a read shows the
 
 ## Write your own app
 
-[web/client.ts](web/client.ts) exposes Effects for state, typed contract and method selection, simulation, writes, transaction inspection, and a version stream. For example, run this in the web workspace.
+In **Debug contracts**, fill in the arguments and choose **Effect TS** on any method. The generated handler uses the full Solidity signature, the current sender, exact typed arguments and bigint wei. Run the read or simulation in the dialog. Copy the code into a local web entry point with `<button id="run">Run</button><pre id="output"></pre>`. The browser runs the call through the SDK without evaluating the generated source.
+
+Both clients infer method names, argument counts, tuples, fixed array lengths and results from the compiled ABI. Pass integers as safe numbers or bigints, byte strings as hex and tuples positionally. Only payable methods accept a final `{ value: 1n }` option in wei. The browser receives integers as decimal strings and bytes as hex over HTTP. The native client returns bigints and byte arrays. For a dynamically discovered method or raw form strings, use `methodCall` instead.
+
+For a local app that sends a transaction on click, add `<button id="paint">Paint</button><pre id="result"></pre>` to the page and use [the browser client](web/client.ts) from the web workspace.
 
 ```ts
 import { Effect } from "effect"
@@ -211,12 +215,23 @@ import { contract, state } from "./client.ts"
 const paint = Effect.gen(function* () {
   const session = yield* state
   const board = contract(session, "PixelBoard", session.accounts[0].address)
-  const args = ["0", "0", "7"]
+  const args = [0, 0, 7] as const
   const preview = yield* board.simulate("paint", args)
   const receipt = yield* board.write("paint", args)
-  const pixel = yield* board.read("pixel", ["0", "0"])
+  const pixel = yield* board.read("pixel", [0, 0])
   return { gas: preview.gas, hash: receipt.hash, color: pixel.result }
 })
+
+const button = document.querySelector<HTMLButtonElement>("#paint")!
+const output = document.querySelector<HTMLElement>("#result")!
+button.onclick = () => {
+  button.disabled = true
+  Effect.runFork(paint.pipe(
+    Effect.tap(result => Effect.sync(() => { output.textContent = JSON.stringify(result) })),
+    Effect.catchAllCause(error => Effect.sync(() => { output.textContent = String(error) })),
+    Effect.ensuring(Effect.sync(() => { button.disabled = false }))
+  ))
+}
 ```
 
 An overloaded method needs its full canonical signature, as in `board.write("paint(uint8,uint8,uint8)", args)`. A fresh state read provides the new event list. The UI polls a lightweight version endpoint once per second and reads the chain on changes. The explorer pages through transactions and blocks independently. Empty blocks never push transactions off the first page. The Events tab follows logs from the emitting contract. New activity keeps older pages in place. Restoring a snapshot drops the discarded branch and returns to the first page. Other tabs close open explorer details when they detect the restore. Look up a block by number, `#1` or hash. A transaction hash opens its receipt. Search by a deployed contract name or address to see its EIP-55 checksum, balance, nonce and bytecode size. Open a receipt to check gas, fee, decoded input and emitted events. Jump to a related block or account and use the back arrow to return. Copy a direct explorer link or choose **Raw JSON** to see the complete payload. Links refer to the current in-memory chain.

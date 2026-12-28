@@ -1,4 +1,5 @@
 import { Effect, Either, Stream } from "effect"
+import { example, highlight } from "./recipe.ts"
 import { command, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
@@ -141,7 +142,7 @@ const refresh = Effect.gen(function* () {
     if (modal.open) {
       const transfer = modal.querySelector<HTMLFormElement>("#transfer")
       if (transfer) clearQuote(transfer)
-      if (modal.querySelector(".inspection, .zoom, [data-action=revert]")) modal.close()
+      if (modal.querySelector(".inspection, .zoom, .recipe, [data-action=revert]")) modal.close()
     }
     notice("Snapshot restored. Results from the previous chain were cleared.")
   }
@@ -374,6 +375,26 @@ document.addEventListener("click", event => {
     return
   }
   switch (d.action) {
+    case "example": {
+      const form = button.form!
+      const inputs = new FormData(form)
+      const task = example(data, route(location.hash, data).name, Number(form.dataset.index), from,
+        inputs.getAll("arg").map(String), String(inputs.get("value") || "0"))
+      return run(task, recipe => {
+        show("Effect TypeScript", `<div class="recipe">
+          <p>Add <code>&lt;button id="run"&gt;Run&lt;/button&gt;</code> and <code>&lt;pre id="output"&gt;&lt;/pre&gt;</code> to your page. Paste this into your web entry point. Running it leaves the local chain unchanged.</p>
+          <pre class="raw" tabindex="0">${highlight(recipe.source, esc)}</pre>
+          <div class="row"><button data-action="copy-raw">${icon("copy",15)} Copy code</button>
+          <button class="primary" id="try-example">${icon("run",15)} ${recipe.mode === "read" ? "Run read" : "Run simulation"}</button></div>
+          <div class="example-status"></div><output role="status"></output></div>`)
+        const output = $<HTMLOutputElement>(".recipe output")
+        const label = $(".example-status")
+        $("#try-example").onclick = () => run(recipe.action, result => {
+          label.textContent = (recipe.mode === "read" ? "Read" : "Simulation") + " · Block #" + result.block + (result.gas ? " · " + Number(result.gas).toLocaleString("en-US") + " gas" : "")
+          output.textContent = JSON.stringify(result, null, 2)
+        }, output)
+      }, form.querySelector("output")!)
+    }
     case "quick": return launch()
     case "retry-history": pages.retry(); return openRoute()
     case "previous":

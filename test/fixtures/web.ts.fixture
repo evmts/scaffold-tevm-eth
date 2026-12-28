@@ -1,0 +1,71 @@
+import { expect } from "bun:test"
+import type { Address, Hex } from "@tevm/effect"
+import { Effect } from "effect"
+import { contract, state, type Session } from "./client.ts"
+import { example } from "./recipe.ts"
+import { methodIndex } from "../src/signature.ts"
+
+export const browserChecks = () => Effect.runPromise(Effect.gen(function* () {
+  const session = yield* state
+  const from = session.accounts[0].address
+  const shapes = contract(session, "SampleShapes", from)
+  const large = 2n ** 252n
+  const answer: string = (yield* shapes.read("check(uint256)", [large])).result
+  expect(answer).toBe(String(large + 1n))
+  const text = "Hello </script> " + String.fromCharCode(96) + " $ {output}"
+  expect((yield* shapes.read("check(string)", [text])).result).toBe(text)
+  const tuple = (yield* shapes.read("some((int16,address)[])", [[[-32768n, from]]])).result
+  const delta: string = tuple[0][0], author: Address = tuple[0][1]
+  const size: 2 = tuple[1].length
+  expect([delta, author, size]).toEqual(["-32768", from, 2])
+  expect(tuple[1]).toEqual(["2", "5"])
+  expect(tuple[1].map(value => value.padStart(2, "0"))).toEqual(["02", "05"])
+  const blobs: readonly [Hex, Hex] = (yield* shapes.read("echo", ["0x00ff07", "0x010200"])).result
+  expect(blobs).toEqual(["0x00ff07", "0x010200"])
+  const value = 1n
+  const simulated = yield* shapes.simulate("amount", [], { value })
+  const gas: string = simulated.gas
+  expect(BigInt(gas)).toBeGreaterThan(0n)
+  expect(simulated.result).toBe("1")
+  expect((yield* Effect.flip(shapes.simulate("amount", [], { value: -1n }))).message).toContain("wei")
+  expect((yield* Effect.flip(shapes.read("check(uint256)", [Number.MAX_SAFE_INTEGER + 2]))).message).toContain("bigint")
+
+  const cases = [
+    ["check(string)", [text], "0", text],
+    ["some", [JSON.stringify([["-32768", from]])], "0", tuple],
+    ["echo", ["0x00ff07", "0x010200"], "0", blobs],
+    ["amount", [], "0.000000000000000001", "1"]
+  ] as const
+  for (const [method, args, eth, expected] of cases) {
+    const snippet = yield* example(session, shapes.name, methodIndex(shapes.abi, method), from, args, eth)
+    expect(snippet.source).not.toContain("</script>")
+    expect(snippet.source).not.toContain(".write(")
+    expect((yield* snippet.action).result).toEqual(expected)
+    // The parent runs tsc on all generated snippets after this suite.
+    yield* Effect.promise(() => Bun.write("web/example-" + method.split("(")[0] + ".ts", snippet.source))
+  }
+  expect((yield* state).blocks).toEqual(session.blocks)
+  const confirmed = yield* shapes.write("amount", [], { value })
+  const hash: Hex = confirmed.hash
+  expect(hash).toMatch(/^0x[\da-f]{64}$/)
+  expect(confirmed.block).toBe(session.blocks[0].height + 1)
+}))
+
+// Compile-only negative examples cover the web entry point separately.
+function verify(session: Session) {
+  const shapes = contract(session, "SampleShapes", session.accounts[0].address)
+  // @ts-expect-error use a full overload signature
+  shapes.read("check", [3n])
+  // @ts-expect-error integer required
+  shapes.read("check(uint256)", ["42"])
+  // @ts-expect-error tuple is missing its address
+  shapes.read("some", [[[1]]])
+  // @ts-expect-error explicit bytes hex, not an integer
+  shapes.read("echo", [123, "0x000000"])
+  // @ts-expect-error an ABI argument is missing
+  shapes.read("echo", ["0xff"])
+  // @ts-expect-error pay in bigint wei
+  shapes.simulate("amount", [], { value: 0.1 })
+  // @ts-expect-error cannot send value to a nonpayable method
+  contract(session, "SampleVault", session.accounts[0].address).write("deposit", [2], { value: 1n })
+}
