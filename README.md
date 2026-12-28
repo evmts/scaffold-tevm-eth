@@ -37,7 +37,15 @@ bun run dev
 | `minimal` | Counter | Start your own contract |
 | `minimal` with `--addon ballot` | Counter and TownVote | Start from a working voting screen |
 
-Add `--dry-run` to preview every file. Add `--github` to publish a private repository with checks on every push. [Generate your own project](docs/factory.md) covers offline use, upgrades and contract generation.
+To publish it too, sign in with `gh auth login` and add `--github`:
+
+```sh
+bun run bootstrap ../my-app --github
+```
+
+This creates a private repository under your GitHub account and runs checks on every push. If the Smithers GitHub App isn't installed yet, setup opens the page where you approve it. You don't need a Cloudflare account or repository secrets. [Smithers CI on Cloudflare](ci/README.md) covers organizations and approvals.
+
+Add `--dry-run` to preview every file. [Generate your own project](docs/factory.md) covers offline use, upgrades and contract generation.
 
 ## What you can do
 
