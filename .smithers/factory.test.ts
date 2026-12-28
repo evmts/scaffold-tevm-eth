@@ -403,3 +403,33 @@ test("minimal profile starts from one Counter and tracks its generated files for
   writeFileSync(file("contracts/deploy.json"), '{"steps":[],"includeRemaining":false}')
   assert.deepEqual((await Effect.runPromise(review(destination))).local, ["contracts/Counter.sol", "contracts/deploy.json"])
 })
+
+test("one failed starter rehearsal stops there, lets the others finish and fails the job", t => {
+  const root = mkdtempSync(join(tmpdir(), "tevm-starters-"))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const bin = join(root, "bin")
+  mkdirSync(bin)
+  // Stand in for every tool. Fail one command in one project.
+  const tool = `#!/usr/bin/env bash
+case "$*" in *--dry-run*) ;; "run create "*|"run bootstrap "*) mkdir -p "$3/src"; echo > "$3/src/generated.ts" ;; esac
+[[ "$(basename "$PWD") $*" != "$FAIL" ]] || exit 7`
+  for (const name of ["bun", "node", "git"]) writeFileSync(join(bin, name), tool, { mode: 0o755 })
+  const rehearse = (label: string, fail: string) => {
+    const temp = join(root, label)
+    mkdirSync(temp)
+    return spawnSync("bash", [".smithers/starters.sh"], {
+      encoding: "utf8", env: { ...process.env, PATH: bin + ":" + process.env.PATH, RUNNER_TEMP: temp, FAIL: fail }
+    })
+  }
+  const passed = rehearse("passed", "")
+  assert.equal(passed.status, 0, passed.stderr)
+  assert.equal(passed.stdout.match(/^\[starters\] \w+: exit 0/gm)?.length, 4)
+  for (const [name, command] of [["full", "tevm-example run verify"], ["app", "standalone run verify"],
+    ["minimal", "single run demo"], ["ballot", "civic test/ballot.ts"]]) {
+    const failed = rehearse(name, command)
+    assert.equal(failed.status, 1)
+    assert.match(failed.stderr, new RegExp(`Starter rehearsal failed: ${name}\\n$`))
+    assert.match(failed.stdout, new RegExp(`\\[starters\\] ${name}: exit 7`))
+    assert.equal(failed.stdout.match(/^\[starters\] \w+: exit 0/gm)?.length, 3)
+  }
+})

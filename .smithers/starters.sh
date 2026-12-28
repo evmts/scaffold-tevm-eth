@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Each rehearsal leaves the source checkout untouched.
+# Rehearse every starter as its first user. Each rehearsal has its own project
+# and leaves the source checkout untouched, so they run side by side.
 set -euo pipefail
 : "${RUNNER_TEMP:?Use ci/run.sh for a disposable workspace}"
+
 # Validate each emitted graph with only its own tracked inputs and lockfiles.
 check_graph() {
   git init -q
@@ -10,37 +12,33 @@ check_graph() {
   bun run tools:install
   node .smithers/ci.ts graph
 }
-(
-  bun run create "$RUNNER_TEMP/tevm-example"
+
+full() {
   cd "$RUNNER_TEMP/tevm-example"
   bun install --frozen-lockfile
   bun run doctor --json
   bun run verify
-)
-(
-  cd "$RUNNER_TEMP/tevm-example"
   bun run tools:install
-  name="SmokeTest$(date +%s)"
+  local name="SmokeTest$(date +%s)"
   bun run factory:contract "$name" --dry-run
   bun run factory:contract "$name"
   bun run compile
   bun run verify
   bun run test:browser
-)
-(
-  bun run create "$RUNNER_TEMP/standalone" --profile app
+}
+
+app() {
   bun run factory:review "$RUNNER_TEMP/standalone"
   cd "$RUNNER_TEMP/standalone"
   bun install --frozen-lockfile
   bun run doctor --json
   bun run verify
   check_graph
-)
-(
-  bun run bootstrap "$RUNNER_TEMP/single" --profile minimal --dry-run
+}
+
+minimal() {
   # Rehearse a developer who has started the generated app once
   # and now wants to use the factory for the first time.
-  bun run create "$RUNNER_TEMP/nested"
   cd "$RUNNER_TEMP/nested"
   bun install --frozen-lockfile
   bun run bootstrap "$RUNNER_TEMP/single" --profile minimal
@@ -52,8 +50,9 @@ check_graph() {
   bun run compile
   cmp "$RUNNER_TEMP/counter.ts" src/generated.ts
   check_graph
-)
-(
+}
+
+ballot() {
   bun run bootstrap "$RUNNER_TEMP/civic" --addon ballot
   bun run factory:review "$RUNNER_TEMP/civic"
   cd "$RUNNER_TEMP/civic"
@@ -62,4 +61,27 @@ check_graph() {
   cmp "$RUNNER_TEMP/ballot.ts" src/generated.ts
   bun test/ballot.ts
   check_graph
-)
+}
+
+if [[ $# -gt 0 ]]; then "$1"; exit; fi
+
+# These read the source checkout, so finish them before any rehearsal starts.
+bun run create "$RUNNER_TEMP/tevm-example"
+bun run create "$RUNNER_TEMP/standalone" --profile app
+bun run create "$RUNNER_TEMP/nested"
+bun run bootstrap "$RUNNER_TEMP/single" --profile minimal --dry-run
+
+# A separate shell per rehearsal keeps `set -e` in force. Print each log whole.
+names=(full app minimal ballot) lanes=()
+for name in "${names[@]}"; do
+  (
+    SECONDS=0 status=0
+    bash "$0" "$name" > "$RUNNER_TEMP/$name.log" 2>&1 || status=$?
+    printf '[starters] %s: exit %s after %ss\n%s\n' "$name" "$status" "$SECONDS" "$(cat "$RUNNER_TEMP/$name.log")"
+    exit "$status"
+  ) &
+  lanes+=($!)
+done
+failed=()
+for i in "${!lanes[@]}"; do wait "${lanes[$i]}" || failed+=("${names[$i]}"); done
+if [[ ${#failed[@]} -gt 0 ]]; then echo "Starter rehearsal failed: ${failed[*]}" >&2; exit 1; fi
