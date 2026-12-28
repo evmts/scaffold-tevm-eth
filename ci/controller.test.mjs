@@ -84,8 +84,10 @@ test("two real commits arrive intact through the credential-free checkout, inclu
   }
   const head = git("rev-parse", "HEAD")
   const pack = execFileSync("git", ["pack-objects", "--stdout", "--revs"], { cwd, input: head + "\n" })
-  const data = archive(Buffer.concat([Buffer.from("0034shallow " + git("rev-parse", "HEAD^") + "\n00000008NAK\n"), pack]))
+  const data = archive(Buffer.concat([Buffer.from("0034shallow " + git("rev-parse", "HEAD^") + "00000008NAK\n"), pack]))
   assert.throws(() => archive(Buffer.from("ERRORPACK")))
+  assert.throws(() => archive(Buffer.from("0034shallow " + sha + "\n00000008NAK\nPACK")))
+  assert.deepEqual(archive(Buffer.concat([Buffer.from("0035shallow " + sha + "\n00000008NAK\n"), pack])), data)
   execFileSync("tar", ["-xzf", "-"], { cwd, input: data })
   execFileSync("bash", ["-c", command(head, "factory").split("exec timeout")[0]], { cwd })
   assert.equal(git("-C", "source", "rev-parse", "HEAD"), head)

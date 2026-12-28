@@ -98,8 +98,10 @@ export async function github(env) {
 // The cfbox input is one tar member. The Linux Git client verifies the pack and
 // the requested SHA before checking out tracked files, including the first parent.
 export function archive(bytes) {
+  // GitHub's 0034 shallow packet has 52 bytes including the length prefix.
+  // Some upload-pack implementations include a newline in a 0035 packet.
   const offset = bytes.indexOf("PACK")
-  if (offset < 0 || !/^(0034shallow [a-f0-9]{40}\n)*00000008NAK\n$/.test(bytes.subarray(0, offset).toString())) {
+  if (offset < 0 || !/^(?:0034shallow [a-f0-9]{40}|0035shallow [a-f0-9]{40}\n)*00000008NAK\n$/.test(bytes.subarray(0, offset).toString())) {
     throw Error("Invalid Git response")
   }
   const pack = bytes.subarray(offset)
