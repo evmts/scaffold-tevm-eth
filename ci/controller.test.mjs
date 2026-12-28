@@ -33,7 +33,7 @@ function memory() {
   return {
     get: async k => structuredClone(values.get(k)),
     put: async (k, v) => values.set(k, structuredClone(v)), delete: async k => values.delete(k),
-    setAlarm: async time => values.set("alarm", time), list: async ({ prefix }) => new Map([...values].filter(([k]) => k.startsWith(prefix)))
+    getAlarm: async () => values.get("alarm"), setAlarm: async time => values.set("alarm", time), list: async ({ prefix }) => new Map([...values].filter(([k]) => k.startsWith(prefix)))
   }
 }
 function fixture(env = {}) {
@@ -100,6 +100,7 @@ test("pending, results and a failed publish survive restarts without resubmittin
   const original = globalThis.fetch
   t.after(() => { globalThis.fetch = original })
   globalThis.fetch = async (url, init) => {
+    assert.equal(init.redirect, "manual")
     if (url.endsWith("/access_tokens")) {
       assert.deepEqual(JSON.parse(init.body), { repository_ids: [repository.id], permissions: { contents: "read", statuses: "write" } })
       return Response.json({ token: "installation-fixture" })
@@ -116,6 +117,7 @@ test("pending, results and a failed publish survive restarts without resubmittin
   }
   const env = { APP_KEY: key, CFBOX_TOKEN: "service-fixture", CFBOX: {
     fetch: async (url, options) => {
+      assert.equal(options.redirect, "manual")
       const id = new URL(url).searchParams.get("id")
       if (options.method === "POST") {
         const cmd = atob(options.headers["x-cfbox-cmd"])

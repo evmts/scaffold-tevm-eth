@@ -53,7 +53,7 @@ export async function github(env) {
   const jwt = claims + "." + sign("RSA-SHA256", Buffer.from(claims), env.APP_KEY).toString("base64url")
   const post = async (path, token, data) => {
     const response = await fetch("https://api.github.com/" + path, {
-      method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
+      method: "POST", redirect: "manual", signal: AbortSignal.timeout(15000),
       headers: { "user-agent": "scaffold-tevm-smithers-ci", authorization: "Bearer " + token,
         "content-type": "application/json", accept: "application/vnd.github+json" },
       body: JSON.stringify(data)
@@ -77,7 +77,7 @@ export async function github(env) {
       // Git smart HTTP, depth two. No side bands, credentials, remotes or checkout hooks in the input.
       const want = `want ${sha} ofs-delta no-progress\n`
       const response = await fetch(`https://github.com/${repo}.git/git-upload-pack`, {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(30000),
+        method: "POST", redirect: "manual", signal: AbortSignal.timeout(30000),
         headers: { "user-agent": "git/2.47.0", "content-type": "application/x-git-upload-pack-request",
           accept: "application/x-git-upload-pack-result", authorization: "Basic " + btoa("x-access-token:" + token) },
         body: (want.length + 4).toString(16).padStart(4, "0") + want + "000ddeepen 2\n00000009done\n"
@@ -139,7 +139,7 @@ function box(env, job, route, body) {
   }
   const url = `https://cfbox.willcory10.workers.dev/${route}?id=${job.id}&cpu=4&image=playwright&probe=1`
   return env.CFBOX.fetch(url, {
-    method: route === "status" ? "GET" : "POST", redirect: "error", headers, body,
+    method: route === "status" ? "GET" : "POST", redirect: "manual", headers, body,
     signal: AbortSignal.timeout(45000)
   })
 }
@@ -170,7 +170,12 @@ export class Runs {
       if (queue.length === 1) await tx.setAlarm(Date.now() + 1)
       return false
     })
-    return Response.json({ duplicate }, { status: 202 })
+    // Return operational metadata only to authenticated GitHub deliveries.
+    const current = await this.store.get("active")
+    const next = await this.store.getAlarm()
+    if (!next && (await this.store.get("queue"))?.length) await this.store.setAlarm(Date.now() + 100)
+    return Response.json({ duplicate, next, checks: current?.checks.map(({ name, pending, submitted, result, issue }) =>
+      ({ name, pending, submitted, result, issue })) }, { status: 202 })
   }
 
   async alarm() {
@@ -199,6 +204,7 @@ export class Runs {
       try {
         if (!job.pending) {
           await (await client()).status(run, job, "pending", "Cloudflare Sandbox • " + job.id)
+          job.issue = undefined
           job.pending = true
           await save()
         }
@@ -211,6 +217,7 @@ export class Runs {
           const response = await box(this.env, job, "submit", data)
           await response.text()
           if (!response.ok) throw Error("Submit HTTP " + response.status)
+          job.issue = undefined
           job.submitted = true
           await save()
           return
@@ -219,6 +226,7 @@ export class Runs {
           const response = await box(this.env, job, "status")
           if (!response.ok) throw Error("Poll HTTP " + response.status)
           const status = await response.json()
+          job.issue = undefined
           job.result = verdict(status)
           if (!job.result) return
           job.message = job.result === "success" ? `Passed in ${Math.round(status.secs)}s` :
@@ -226,10 +234,13 @@ export class Runs {
         }
         await save()
         await (await client()).status(run, job, job.result, job.message + " • cfbox " + job.id)
+        job.issue = undefined
         job.published = true
       } catch (error) {
         // Retry transport and reporting only. The same box ID is idempotent.
-        console.error("CI transport", job.name, job.id, error.name, String(error.message).slice(0, 80))
+        job.issue = /^(GitHub|Checkout HTTP|Submit HTTP|Poll HTTP) \d{3}$/.test(error.message)
+          ? error.message : "Worker " + error.name
+        console.error("CI transport", job.name, job.id, job.issue, error.stack?.split("\n")[1]?.slice(0, 110))
       } finally {
         await save()
       }
