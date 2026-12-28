@@ -21,12 +21,20 @@ const program = Effect.gen(function* () {
   let examples = 0
   let documented = {}
   for (const guide of [...new Bun.Glob("docs/*.md").scanSync()].sort()) {
-    const blocks = [...readFileSync(guide, "utf8").matchAll(/```(\w+)\n([^]*?)```/g)]
+    const text = readFileSync(guide, "utf8")
+    const blocks = [...text.matchAll(/```(\w+)\n([^]*?)```/g)]
+    // A deleted guide is fine. An example that this pattern misses is not.
+    const fences = text.match(/^\s*```(?:ts|tsx|typescript)\b/gm)?.length ?? 0
+    if (fences !== blocks.filter(([, language]) => language === "ts").length) {
+      return yield* Effect.fail(Error(`Could not read every TypeScript example in ${guide}. Start each one with \`\`\`ts on its own line.`))
+    }
+    let number = 0
     // The fork guide lists the contracts its script calls.
     if (guide.endsWith("fork.md")) documented = JSON.parse(blocks.find(([, language]) => language === "json")?.[2] ?? "{}")
     for (const [, language, code] of blocks) if (language === "ts") {
-      const file = `${code.includes("document.") ? "web" : "src"}/guide-${basename(guide, ".md")}-${++examples}.ts`
+      const file = `${code.includes("document.") ? "web" : "src"}/guide-${basename(guide, ".md")}-${++number}.ts`
       writeFileSync(join(cwd, file), code)
+      examples++
     }
   }
   // A project may delete its guides. Say how many examples were checked.

@@ -7,9 +7,11 @@ import { Buffer } from "node:buffer"
 
 import { appId as app, source as parent, validRepo, installUrl } from "./github.mjs"
 
-// Compatibility with factory and pre-upgrade jobs already in Durable Objects.
-// Every new generated delivery resolves its own installation from GitHub.
-const legacyInstallation = 184815774
+// The source factory's own installation. Every generated project's delivery
+// resolves the installation of its repository from GitHub.
+const parentInstallation = 184815774
+// All accounts share one sandbox pool. Each run uses three sandboxes.
+const limits = { running: 4, daily: 100, lease: 30 * 60_000 }
 const jobs = { scaffold: 600, factory: 720, graph: 600, budget: 300 }
 const validSha = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha)
 const redeliveryWindow = 7 * 86400_000
@@ -183,7 +185,7 @@ export async function lookupInstallation(env, { repo, ownerId }) {
 
 export async function github(env, project = parent, readOnly = false) {
   const { repo, repositoryId } = project
-  const installation = project.installation ?? (repo.startsWith("evmts/") ? legacyInstallation : undefined)
+  const installation = project.installation ?? (repositoryId === parent.repositoryId ? parentInstallation : undefined)
   if (!Number.isSafeInteger(installation) || installation <= 0) throw Error("Missing installation")
   const jwt = appToken(env)
   const api = async (path, token, data) => {
@@ -307,7 +309,39 @@ export class Runs {
     this.env = env
   }
 
+  // One object per GitHub account counts its runs across repositories. A lease
+  // ends by itself, so a lost release cannot block the account.
+  async slot({ id, release }) {
+    return this.store.transaction(async tx => {
+      const now = Date.now(), day = Math.floor(now / 86400_000)
+      const usage = await tx.get("usage")
+      const running = Object.fromEntries(Object.entries(usage?.running ?? {}).filter(([key, ends]) => ends > now && !(release && key === id)))
+      let started = usage?.day === day ? usage.started : 0
+      let state = "running"
+      if (!release && !running[id]) {
+        if (started >= limits.daily) state = "daily"
+        else if (Object.keys(running).length >= limits.running) state = "wait"
+        else started++
+      }
+      if (!release && state === "running") running[id] = now + limits.lease
+      await tx.put("usage", { day, started, running })
+      return state
+    })
+  }
+
+  async account(run, release = false) {
+    const { repositoryId, ownerId } = run.project ?? parent
+    if (repositoryId === parent.repositoryId || !ownerId) return "running"
+    const object = this.env.RUNS.get(this.env.RUNS.idFromName("account/" + ownerId))
+    const response = await object.fetch("https://internal/slot", {
+      method: "POST", body: JSON.stringify({ id: [repositoryId, run.source, run.sha, run.digest].join("/"), release })
+    })
+    if (!response.ok) throw Error("Account limits unavailable")
+    return (await response.json()).state
+  }
+
   async fetch(request) {
+    if (new URL(request.url).pathname === "/slot") return Response.json({ state: await this.slot(await request.json()) })
     const { sha, source, digest, project } = await request.json()
     if (!project?.repositoryId || !project.repo || !["full", "app", "minimal"].includes(project.profile) ||
       (project.repositoryId !== parent.repositoryId && !Number.isSafeInteger(project.installation))) {
@@ -349,6 +383,19 @@ export class Runs {
     }
     const save = () => this.store.put("active", run)
     await save()
+    const access = run.admitted ? "running" : await this.account(run).catch(error => {
+      console.error("CI limits", error.message)
+      return "unavailable"
+    })
+    if (access === "unavailable") run.unavailable ??= Date.now()
+    else delete run.unavailable
+    if (access === "running" && !run.admitted) {
+      run.admitted = true
+      run.started = Date.now()
+      // Replace a status that said the run was waiting.
+      for (const job of run.checks) job.pending = false
+      await save()
+    }
     let auth
     const client = () => auth ??= github(this.env, run.project)
     let input
@@ -357,11 +404,21 @@ export class Runs {
       if (job.published) return
       try {
         if (!job.pending) {
-          await (await client()).status(run, job, "pending", "Cloudflare Sandbox • " + job.id)
+          await (await client()).status(run, job, "pending", access !== "running"
+            ? "Waiting for other checks on this account" : "Cloudflare Sandbox • " + job.id)
           job.issue = undefined
           job.pending = true
           await save()
         }
+        if (!job.result && access === "daily") {
+          job.result = "error"
+          job.message = `Daily limit of ${limits.daily} runs for this account. Resets at 00:00 UTC`
+        }
+        if (!job.result && Date.now() - run.unavailable > limits.lease) {
+          job.result = "error"
+          job.message = "Account limits unavailable. Push again later"
+        }
+        if (!job.result && access !== "running") return
         if (!job.result && Date.now() - run.started > (jobs[job.name] + 300) * 1000) {
           job.result = "error"
           job.message = "Sandbox deadline exceeded"
@@ -401,6 +458,8 @@ export class Runs {
     }
     await Promise.all(run.checks.map(advance))
     if (run.checks.every(job => job.published)) {
+      // The lease expires if this fails. Never repeat a finished run for it.
+      if (run.admitted) await this.account(run, true).catch(error => console.error("CI release", error.name))
       await this.store.transaction(async tx => {
         const pending = await tx.get("queue")
         pending.shift()
@@ -409,7 +468,7 @@ export class Runs {
         await tx.setAlarm(Date.now() + (pending.length ? 1 : redeliveryWindow))
       })
     } else {
-      const slow = Date.now() - run.started > 20 * 60_000
+      const slow = access === "running" && Date.now() - run.started > 20 * 60_000
       await this.store.setAlarm(Date.now() + (slow ? 300_000 : 10_000))
     }
   }

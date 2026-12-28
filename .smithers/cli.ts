@@ -87,7 +87,8 @@ async function run(command: Command, args: string[]) {
         await step(directory, ["run", "doctor"])
         await step(directory, ["run", "verify"])
       } catch (cause) {
-        console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify.")
+        console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify" +
+          (github ? ", then bun run ci:connect " + (github === "@me" ? "" : github + " ") + "--publish." : "."))
         throw cause
       }
       if (github) await publish(directory)

@@ -411,7 +411,7 @@ test("one failed starter rehearsal stops there, lets the others finish and fails
   mkdirSync(bin)
   // Stand in for every tool. Fail one command in one project.
   const tool = `#!/usr/bin/env bash
-case "$*" in *--dry-run*) ;; "run create "*|"run bootstrap "*) mkdir -p "$3/src"; echo > "$3/src/generated.ts" ;; esac
+case "$*" in *--dry-run*) ;; "run create "*|"run bootstrap "*) mkdir -p "$3/src" "$3/docs"; echo > "$3/src/generated.ts" ;; esac
 [[ "$(basename "$PWD") $*" != "$FAIL" ]] || exit 7`
   for (const name of ["bun", "node", "git"]) writeFileSync(join(bin, name), tool, { mode: 0o755 })
   const rehearse = (label: string, fail: string) => {

@@ -127,6 +127,4 @@ done
 ```
 
 This snapshot has no parent. The deployed Worker sends a depth-two Git pack
-and verifies the requested commit after checkout. See the [operator
-guide](https://github.com/evmts/scaffold-tevm-eth/blob/main/ci/operations.md)
-for deployment details.
+and verifies the requested commit after checkout.

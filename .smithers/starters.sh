@@ -52,6 +52,10 @@ minimal() {
   cp src/generated.ts "$RUNNER_TEMP/counter.ts"
   bun run compile
   cmp "$RUNNER_TEMP/counter.ts" src/generated.ts
+  bun run test:contracts
+  # An app can replace these guides with its own.
+  rm -r docs
+  bun run test:contracts
   check_graph
 }
 

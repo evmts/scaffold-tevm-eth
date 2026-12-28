@@ -49,6 +49,17 @@ Source-factory object names stay compatible with existing queues. Replays
 are deduplicated for seven days. Retries use the same cfbox ID and preserve
 completed results across a reporting failure.
 
+## Account limits
+
+Every account shares the sandbox pool with your own work. One GitHub account
+can run four check sets at once and start 100 a day, across all its
+repositories. Each set uses three sandboxes. A fifth set shows a pending
+status that names the reason and starts when another finishes. Past the
+daily limit each check reports an error with the reset time. A pull request
+from a fork counts against the account that owns the base repository. The
+source factory has no limit. Change `limits` in [the controller](controller.mjs)
+and update its test. A run that never reports back frees its place after 30 minutes.
+
 ## Recovery and hosting elsewhere
 
 Restore a prior reviewed Worker version with Cloudflare version history

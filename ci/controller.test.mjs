@@ -270,3 +270,92 @@ test("a personal installation needs matching account, app, permissions and activ
   }
   await assert.rejects(github(env, project), /Missing installation/)
 })
+
+test("one account shares four runs and a daily limit across its repositories, without blocking another account", async t => {
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  const statuses = [], boxes = new Set(), objects = new Map()
+  let done = false
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith("/access_tokens")) return Response.json({ token: "scoped" })
+    if (url.endsWith("/git-upload-pack")) return new Response("00000008NAK\nPACK")
+    const { context, state, description } = JSON.parse(init.body)
+    statuses.push({ sha: url.slice(-40), context, state, description })
+    return Response.json({})
+  }
+  const env = {
+    APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey, CFBOX_TOKEN: "service-fixture",
+    CFBOX: { fetch: async (url, { method }) => {
+      if (method === "POST") boxes.add(new URL(url).searchParams.get("id"))
+      return method === "POST" ? new Response() : Response.json(done ? { status: "completed", code: 0, secs: 1 } : { status: "running" })
+    } },
+    RUNS: { idFromName: name => name, get: name => {
+      if (!objects.has(name)) {
+        const storage = memory()
+        storage.transaction = fn => fn(storage)
+        objects.set(name, { storage, run: new Runs({ storage }, env) })
+      }
+      const { run } = objects.get(name)
+      return { fetch: (url, init) => run.fetch(new Request(url, init)), alarm: () => run.alarm() }
+    } }
+  }
+  const start = async (letter, ownerId = 7) => {
+    const sha = letter.repeat(40), run = env.RUNS.get(letter)
+    const project = { repositoryId: 40 + letter.charCodeAt(0) % 2, repo: "Any/app", ownerId, installation: 5, profile: "minimal" }
+    await run.fetch("https://internal/enqueue", { method: "POST", body: JSON.stringify({ sha, source: "push", digest: letter, project }) })
+    await run.alarm()
+    return { run, reported: () => statuses.filter(s => s.sha === sha) }
+  }
+  const runs = []
+  for (const letter of "abcd") runs.push(await start(letter))
+  assert.equal(boxes.size, 12)
+  const fifth = await start("e")
+  assert.equal(boxes.size, 12)
+  assert.deepEqual(fifth.reported().map(s => [s.state, s.description]), Array(3).fill(["pending", "Waiting for other checks on this account"]))
+  await start("f", 8)
+  assert.equal(boxes.size, 15)
+
+  done = true
+  await runs[0].run.alarm()
+  await fifth.run.alarm()
+  assert.equal(boxes.size, 18)
+  assert.ok(fifth.reported().slice(3).every(s => s.state === "pending" && s.description.startsWith("Cloudflare Sandbox")))
+  await fifth.run.alarm()
+  assert.equal(fifth.reported().filter(s => s.state === "success").length, 3)
+
+  // A run that never reported back gives its place up when its lease ends.
+  const { storage } = objects.get("account/7")
+  const usage = await storage.get("usage")
+  assert.equal(usage.started, 5)
+  assert.equal(Object.keys(usage.running).length, 3)
+  await storage.put("usage", { ...usage, running: { x: 1, y: 1, z: 1, w: 1 } })
+  await start("1")
+  assert.equal(boxes.size, 21)
+
+  await storage.put("usage", { ...usage, running: {}, started: 100 })
+  const over = await start("2")
+  assert.equal(boxes.size, 21)
+  assert.ok(over.reported().slice(3).every(s => s.state === "error" && s.description.startsWith("Daily limit of 100 runs")))
+  assert.equal(over.reported().length, 6)
+  await storage.put("usage", { ...usage, running: {}, started: 100, day: usage.day - 1 })
+  await start("3")
+  assert.equal(boxes.size, 24)
+
+  // Without the counter nothing starts, and the commit still gets a result.
+  const { run: counter } = objects.get("account/7")
+  counter.fetch = async () => { throw Error("offline") }
+  const stuck = await start("4")
+  await stuck.run.alarm()
+  assert.deepEqual([...new Set(stuck.reported().map(s => s.state))], ["pending"])
+  const active = objects.get("4").storage
+  const long = Date.now() - 31 * 60_000
+  // A long wait is no reason to give up at the first failure.
+  await active.put("active", { ...await active.get("active"), started: long })
+  await stuck.run.alarm()
+  assert.ok(await active.get("active"))
+  await active.put("active", { ...await active.get("active"), unavailable: long })
+  await stuck.run.alarm()
+  assert.equal(stuck.reported().filter(s => s.state === "error").length, 3)
+  assert.equal((await active.get("queue")).length, 0)
+  assert.equal(boxes.size, 24)
+})
