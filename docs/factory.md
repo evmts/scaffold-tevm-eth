@@ -46,7 +46,7 @@ All profiles include `.scaffold-tevm.json` with a hash for each managed file. Co
 | `conflicts` | Both sides changed the same path differently |
 | `retired` | The template no longer manages this path |
 
-To inspect an update, generate a fresh sibling copy using the same name and profile under another parent. Compare the reported paths in your editor. Review never overwrites your work or deletes retired files.
+To inspect an update, generate a fresh sibling copy using the same name and profile under another parent. Compare the reported paths in your editor. If `src/generated.ts` is a conflict, keep yours and run `bun run build`, which adds the exports the new template expects without a compiler. Review never overwrites your work or deletes retired files.
 
 ## Generate a working voting app
 

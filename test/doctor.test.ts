@@ -14,6 +14,10 @@ test("compiler is optional for existing artifacts and required for Solidity work
   expect(compilerCheck(true, true, solc.replace("0.8.30", "0.8.31")).status).toBe("fail")
   expect(compilerCheck(false, false, solc).message).toContain("bun run compile")
   expect(compilerCheck(false, false, "").message).toContain("Install")
+  const settings = compilerCheck(false, false, "", true)
+  expect(settings.status).toBe("info")
+  expect(settings.message).not.toContain("Install")
+  expect(compilerCheck(false, true, "", true).status).toBe("fail")
 })
 
 test("a newer Bun 1.x can start the project, while older and future majors explain the fix", () => {

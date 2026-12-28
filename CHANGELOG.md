@@ -4,6 +4,8 @@
 
 - Fork a live network with `bun run fork`. Contracts in `contracts/external.json` get the same forms, events, simulation and inferred types as local Solidity. A replayed session starts from its original block.
 
+- Edit `contracts/external.json` or `contracts/deploy.json` without a Solidity compiler. Only changed Solidity needs `solc`.
+
 - Start with any Bun release from 1.4.1 up to 2.0. Previously `bootstrap` and `doctor` rejected every version except 1.4.1.
 
 - Explain an occupied port or an unreachable endpoint in one line instead of a stack trace.

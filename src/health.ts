@@ -54,10 +54,12 @@ function version(bin: string) {
   return result.status === 0 ? result.stdout.trim() : ""
 }
 
-export function compilerCheck(fresh: boolean, required: boolean, version: string): Check {
+export function compilerCheck(fresh: boolean, required: boolean, version: string, built = fresh): Check {
   const available = /\b0\.8\.30\+commit\.73712a01\b/.test(version)
-  if (!fresh) return check("contracts", false, "Solidity inputs changed or artifacts are missing. " +
+  if (!built) return check("contracts", false, "Solidity inputs changed or artifacts are missing. " +
     (available ? "" : "Install native solc 0.8.30. ") + "Run bun run compile.")
+  if (!fresh && (available || !required)) return { id: "contracts", status: "info",
+    message: "Deployment settings changed. The next bun run dev applies them." }
   if (available) return check("contracts", true, "Solidity inputs match the artifacts. Native solc 0.8.30 is available.")
   if (required) return check("contracts", false, "Install native solc 0.8.30 and put it on PATH.")
   return { id: "contracts", status: "info", message: "Solidity inputs match. Install solc 0.8.30 to edit contracts." }
@@ -86,7 +88,7 @@ export const diagnose = (options: Options) => Effect.gen(function* () {
     onSuccess: fork => check("fork", true, `${fork?.host}, chain ${fork?.chainId}, block ${fork?.block}.`)
   })))
   checks.push(yield* compilerPlan.pipe(
-    Effect.map(({ fresh }) => compilerCheck(fresh, options.compiler, version("solc"))),
+    Effect.map(({ fresh, built }) => compilerCheck(fresh, options.compiler, version("solc"), built !== undefined)),
     Effect.catchCause(() => Effect.succeed(check("contracts", false, "Cannot read the Solidity sources.")))
   ))
   if (options.factory) {

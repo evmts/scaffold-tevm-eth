@@ -47,6 +47,7 @@ export const test = [
   "test/api.test.ts",
   "test/chrome.ts",
   "test/client.test.ts",
+  "test/compile.test.ts",
   "test/doctor.test.ts",
   "test/fixtures/Samples.sol",
   "test/fixtures/samples.ts.fixture",

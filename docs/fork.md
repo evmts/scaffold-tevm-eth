@@ -39,7 +39,7 @@ List them in [contracts/external.json](../contracts/external.json). An ABI copie
 }
 ```
 
-Save the file and run `bun run fork`. **WETH** appears in Debug contracts with the same forms, simulation, events and typed Effect examples as your own Solidity. Deposit one wei, then read `balanceOf` with **Use mine**.
+Save the file and run `bun run fork`. You don't need a Solidity compiler for this. **WETH** appears in Debug contracts with the same forms, simulation, events and typed Effect examples as your own Solidity. Deposit one wei, then read `balanceOf` with **Use mine**.
 
 Your code gets the types too:
 
