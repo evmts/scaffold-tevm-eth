@@ -117,7 +117,7 @@ The generator registers the pair in `.smithers/additions.json` for CI and future
 
 ### Check the factory
 
-In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, saved scenarios, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, saved scenarios, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The source repository runs the direct checks, Smithers graph, factory rehearsals and production build budget in fresh Cloudflare Sandboxes. GitHub receives three commit statuses for every push and pull request update. No Actions runner or local cloud account is needed to develop the app. Generated projects include portable verification scripts. Configure hosting separately for each repository. See the [Smithers CI runbook](ci/README.md) for checks and recovery.
 
 See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
 
@@ -183,7 +183,7 @@ bun run report --working-tree
 bun run report --working-tree --json > dist/changes.json
 ```
 
-`--working-tree` compares the latest build with `HEAD`. Omit it to compare with `HEAD^1`, the first parent used by GitHub Actions. A shallow or newly generated checkout still reports the current byte and method counts. Check `baseline` and `limits` in JSON before treating an empty list as evidence.
+`--working-tree` compares the latest build with `HEAD`. Omit it to compare with `HEAD^1`, the first parent used by CI. A shallow or newly generated checkout still reports the current byte and method counts. Check `baseline` and `limits` in JSON before treating an empty list as evidence.
 
 A selector can stay the same while the return type, payment rules or an event's indexed fields change. Look for differences in **ABI, storage and deployment**. For instance, if `config.high` at `0:16` changes from `uint128` to `int128`, the field still occupies the upper 16 bytes of the first word. Large saved values can now read back as negative. Rehearse the migration with the old data and update consumers before shipping.
 

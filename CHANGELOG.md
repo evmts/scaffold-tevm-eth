@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Moved verification, starter rehearsals and the frontend budget to isolated Cloudflare Sandboxes. A signed webhook reports results to GitHub on pushes and pull requests. Generated projects now include portable checks without enabling GitHub Actions.
+
 - Compare the running contracts with either of the latest two Git revisions from the ABI tab. Inspect signature, layout and deployment changes and download a JSON report.
 
 - Compare a simulated storage change with the live word before and after a write. A snapshot restore clears the comparison.

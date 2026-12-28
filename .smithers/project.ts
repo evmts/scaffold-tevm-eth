@@ -23,7 +23,8 @@ const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
-  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
+  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", "ci/verify.sh", "ci/solc.sh",
+  ".smithers/ci.ts", ".smithers/starters.sh", "ci/run.sh", "bench/frontend.mjs", "bench/frontend.md",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
   ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
   ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts",
@@ -40,7 +41,7 @@ const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
 function inputs(profile: Profile, addon: Addon) {
   if (addon !== "none" && profile !== "minimal") throw Error("Use the minimal profile for the ballot add-on.")
   if (profile === "full") return template
-  const app = template.filter(f => !f.startsWith(".smithers/"))
+  const app = template.filter(f => !f.startsWith(".smithers/") && f !== "ci/run.sh")
   if (profile === "app") return app
   const omit = new Set(["docs/playground.png", "docs/quality.md", "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
     ...contractTests, ...contracts.filter(file => file.endsWith(".sol"))])
@@ -82,6 +83,11 @@ function render(file: string, name: string, profile: Profile, addon: Addon) {
     if (renderExample) return Buffer.from(renderExample("Counter"))
   }
   const input = readFileSync(checkSource(sourceFor(file, profile, addon)))
+  if (file === "README.md" && profile === "full") {
+    return Buffer.from(input.toString().replace(" See the [Smithers CI runbook](ci/README.md) for checks and recovery.", ""))
+  }
+  // The controller belongs to the source repository and is deployed separately.
+  if (file === "ci/run.sh") return Buffer.from(input.toString().replace(/^.*node --test ci\/controller\.test\.mjs.*\n/m, ""))
   if (addon === "ballot") {
     if (file === "web/style.css") return Buffer.concat([input, readFileSync(checkSource(ballot.css))])
     if (file === "README.md") {
@@ -99,11 +105,6 @@ function render(file: string, name: string, profile: Profile, addon: Addon) {
         if (script.startsWith("factory:") || ["tools:install", "ci", "create", "bootstrap"].includes(script)) delete pkg.scripts[script]
       }
       return Buffer.from(JSON.stringify(pkg, null, 2) + "\n")
-    }
-    if (file === ".github/workflows/verify.yml") {
-      const [checks, tools] = input.toString().split("\n  smithers:\n")
-      if (!tools) throw Error("Missing Smithers job in the template")
-      return Buffer.from(checks.trimEnd() + "\n")
     }
     if (profile === "app" && file === "README.md") {
       const doc = input.toString()
