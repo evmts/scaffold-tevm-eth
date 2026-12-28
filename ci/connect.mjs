@@ -84,7 +84,12 @@ export function preflight(cwd, repo, name, run = execute) {
   run(cwd, "gh", ["auth", "status", "--hostname", "github.com"])
   run(cwd, "git", ["var", "GIT_AUTHOR_IDENT"])
   run(cwd, "git", ["var", "GIT_COMMITTER_IDENT"])
-  repo ??= checkRepo(JSON.parse(run(cwd, "gh", ["api", "user"])).login + "/" + name)
+  if (repo) {
+    const owner = repo.split("/")[0]
+    try { run(cwd, "gh", ["api", "users/" + owner, "--jq", ".login"]) } catch {
+      throw Error("Can't read the GitHub owner " + owner + ". Check the spelling and your connection.")
+    }
+  } else repo = checkRepo(JSON.parse(run(cwd, "gh", ["api", "user"])).login + "/" + name)
   let found
   try { found = run(cwd, "gh", ["api", "repos/" + repo, "--jq", ".full_name"]) } catch {
     // Missing, or hidden from this account. Creating it reports the difference.
@@ -92,7 +97,7 @@ export function preflight(cwd, repo, name, run = execute) {
   }
   // GitHub redirects the old name of a moved repository. That name is free.
   if (found.toLowerCase() !== repo.toLowerCase()) return repo
-  throw Error("https://github.com/" + repo + " already exists. Choose another name with --github owner/name, or run bun run ci:connect owner/name --publish in a generated project.")
+  throw Error("https://github.com/" + repo + " already exists. Choose another owner/name. If an interrupted run left it empty, delete it and retry. To connect a repository you already use, run bun run ci:connect in its checkout.")
 }
 
 export async function connect(directory, repo, {

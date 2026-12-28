@@ -39,6 +39,10 @@ function setup(t) {
     if (program === "git" && args[0] === "remote") return "git@github.com:" + repo + ".git"
     if (program !== "gh" || args[0] !== "api") return ""
     if (args.includes("--jq")) {
+      if (args[1].startsWith("users/")) {
+        if (args[1] !== "users/another-account") throw Error("Not Found")
+        return "another-account"
+      }
       if (!project.taken) throw Error("Not Found")
       return project.taken
     }
@@ -141,7 +145,8 @@ test("origin inference accepts GitHub SSH and HTTPS and refuses ambiguous remote
 test("a taken repository name stops before anything is created, and a moved one is free", async t => {
   const s = setup(t)
   s.project.taken = "Another-Account/my-project"
-  await assert.rejects(s.connect({ publish: true }), /another-account\/my-project already exists/)
+  await assert.rejects(s.connect({ publish: true }), /another-account\/my-project already exists.*delete it and retry.*bun run ci:connect in its checkout/)
+  await assert.rejects(s.connect({ publish: true }, "anothr-account/my-project"), /GitHub owner anothr-account/)
   assert.doesNotMatch(s.calls.join("\n"), /repo create|git init/)
   s.project.taken = "another-account/renamed"
   assert.equal((await s.connect({ publish: true })).repo, repo)

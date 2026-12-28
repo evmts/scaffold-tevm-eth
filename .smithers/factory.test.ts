@@ -147,15 +147,25 @@ test("a generated factory can explain and preview from a clean checkout before i
   // Find a missing login or a taken name before installing anything.
   const bin = join(parent, "bin")
   mkdirSync(bin)
-  const publish = (gh: string) => {
+  const identity = { GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" }
+  const publish = (gh: string, env: Record<string, string>) => {
     writeFileSync(join(bin, "gh"), "#!/bin/sh\n" + gh, { mode: 0o755 })
     return spawnSync("bun", ["run", "bootstrap", target, "--github", "some-org/new-app"], { cwd: directory, encoding: "utf8", env: {
-      ...process.env, PATH: bin + ":" + process.env.PATH,
-      GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid"
+      ...process.env, PATH: bin + ":" + process.env.PATH, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", ...env
     } })
   }
-  for (const [gh, message] of [["exit 1", /gh auth login/], ["echo Some-Org/new-app", /some-org\/new-app already exists/]] as const) {
-    const refused = publish(gh)
+  // An identity set only in the factory checkout does not reach the new project.
+  for (const args of [["init", "-q"], ["config", "user.name", "Local"], ["config", "user.email", "local@example.invalid"]]) {
+    assert.equal(spawnSync("git", args, { cwd: directory }).status, 0)
+  }
+  const noIdentity = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.useConfigOnly", GIT_CONFIG_VALUE_0: "true" }
+  for (const [gh, message, env] of [
+    ["exit 1", /gh auth login/, identity],
+    ["exit 0", /Git commit name and email/, noIdentity],
+    ['[ "$1" = auth ]', /GitHub owner some-org/, identity],
+    ["echo Some-Org/new-app", /some-org\/new-app already exists/, identity]
+  ] as const) {
+    const refused = publish(gh, env)
     assert.equal(refused.status, 1)
     assert.match(refused.stderr, message)
   }

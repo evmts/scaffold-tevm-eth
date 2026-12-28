@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs"
-import { basename, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { validRepo } from "../ci/github.mjs"
 import { bunCheck } from "../src/doctor.ts"
@@ -77,7 +77,7 @@ async function run(command: Command, args: string[]) {
     const directory = prepare(target, profile, addon)
     if (github) {
       const { preflight } = await import("../ci/connect.mjs")
-      const repo = preflight(root, github === "@me" ? undefined : github, basename(directory))
+      const repo = preflight(dirname(directory), github === "@me" ? undefined : github, basename(directory))
       console.error("Publishing to https://github.com/" + repo + " once the project is ready.")
     }
     if (command === "bootstrap") {
