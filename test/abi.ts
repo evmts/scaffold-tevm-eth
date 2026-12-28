@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { workspace } from "./workspace.ts"
@@ -17,7 +17,22 @@ const program = Effect.gen(function* () {
     { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "owner", type: "address" }], outputs: [{ name: "", type: "uint256" }] },
     { type: "function", name: "transfer", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ name: "", type: "bool" }], constant: false }
   ]
-  writeFileSync(join(cwd, "contracts/external.json"), JSON.stringify({ SampleToken: { address: "0x" + "42".repeat(20), abi: erc20 } }))
+  // Type-check every example in the guides against the same project.
+  let examples = 0
+  let documented = {}
+  for (const guide of [...new Bun.Glob("docs/*.md").scanSync()].sort()) {
+    const blocks = [...readFileSync(guide, "utf8").matchAll(/```(\w+)\n([^]*?)```/g)]
+    // The fork guide lists the contracts its script calls.
+    if (guide.endsWith("fork.md")) documented = JSON.parse(blocks.find(([, language]) => language === "json")![2])
+    for (const [, language, code] of blocks) if (language === "ts") {
+      const file = `${code.includes("document.") ? "web" : "src"}/guide${examples++}.ts`
+      writeFileSync(join(cwd, file), code)
+    }
+  }
+  if (!examples) return yield* Effect.fail(Error("Found no TypeScript example in docs"))
+  writeFileSync(join(cwd, "contracts/external.json"), JSON.stringify({
+    ...documented, SampleToken: { address: "0x" + "42".repeat(20), abi: erc20 }
+  }))
   // The types in this file are only available after compiling Samples.sol.
   copyFileSync("test/fixtures/samples.ts.fixture", join(cwd, "test/samples.test.ts"))
   copyFileSync("test/fixtures/web.ts.fixture", join(cwd, "web/samples.ts"))

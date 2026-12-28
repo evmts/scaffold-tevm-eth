@@ -148,7 +148,7 @@ test("standalone wallet calls match native calldata and execute against a real Z
 test("list an external contract as absent when this chain has no code at its address", () =>
   Effect.runPromise(Effect.gen(function* () {
     const app = yield* makeProject
-    expect((yield* app.state).absent).toEqual(["SampleToken"])
+    expect((yield* app.state).absent).toContain("SampleToken")
     expect(() => app.contract("SampleToken")).toThrow("contracts/external.json")
   }).pipe(Effect.provide(LocalChain))))
 

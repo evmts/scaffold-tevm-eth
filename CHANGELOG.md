@@ -12,7 +12,7 @@
 
 - Explain an occupied port or an unreachable endpoint in one line instead of a stack trace.
 
-- Split the README into task guides and check their links in every generated profile.
+- Split the README into task guides and check their links in every generated profile. `bun run test:contracts` type-checks every example in them.
 
 - Publish any starter to your GitHub account with `--github` or to an organization with `--github owner/name`. The setup client opens Smithers installation when needed and waits for GitHub to verify access. Existing repositories can run `bun run ci:connect`. Existing enrolled projects keep their webhooks.
 
