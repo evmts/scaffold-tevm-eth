@@ -45,10 +45,13 @@ The [original ABI uploader](https://github.com/scaffold-eth/scaffold-eth/pull/67
 
 The [Scaffold-ETH 2 browser checks](https://github.com/scaffold-eth/scaffold-eth-2/blob/d3a8ed46c0f5e3ba67b50ea2934847b59ab5a5f6/e2e/README.md) inspired four checks of the [Chrome harness](../test/chrome.ts) itself. We cover the submit button, issue a console error, request an unsupported content type and mix a failing JSON-RPC request into a successful HTTP batch. Each must trip the corresponding assertion. The real journeys then exercise the app with mouse, keyboard and touch. The harness matches expected validation errors by operation and status, and limits offline simulations to specific GET routes. Set `SCREENSHOTS` to an ignored directory to capture the last view on failure. The images can contain account data and stay private by default.
 
+### Keep background requests bounded
+
+[Airplane mode](https://github.com/scaffold-eth/scaffold-eth/pull/199), [polling](https://github.com/scaffold-eth/scaffold-eth/pull/897) and [keypress requests](https://github.com/scaffold-eth/scaffold-eth-2/issues/59) inspired a [two-tab Chrome test](../test/flows.ts). It counts one initial state request, types a draft, opens another tab, mines a block and checks that the hidden page makes no polling requests. Closing the second tab causes a single state refresh with the original selection intact. The [SDK fixture](../test/fixtures/web.ts.fixture) interrupts a hidden event stream and resumes a second subscriber. [The load test](../test/scale.ts) checks that a same-session refresh with 24 contracts is less than half the complete payload, a filtered event page is under 8 KiB and a version check is under 256 bytes.
+
 ### Design the next regression cases around transitions
 
 | Recurring evidence | End-to-end acceptance target |
 | --- | --- |
 | [Overloads](https://github.com/scaffold-eth/scaffold-eth/pull/455), [tuples](https://github.com/scaffold-eth/scaffold-eth/pull/792) and [nested input UX](https://github.com/scaffold-eth/scaffold-eth-2/issues/725) | Encode a nested tuple with a large integer as a decimal string. Compare the browser calldata to the native client. Identify bad fields by path before a simulation reaches the provider. |
 | [Event examples](https://github.com/scaffold-eth/scaffold-eth/pull/525) and [test isolation](https://github.com/scaffold-eth/scaffold-eth-2/issues/1206) | Convert a local interaction into a runnable test. Recreate prerequisite writes on a fresh chain, check ordered events or a decoded error and report the first diverging step. |
-| [Airplane mode](https://github.com/scaffold-eth/scaffold-eth/pull/199), [polling](https://github.com/scaffold-eth/scaffold-eth/pull/897) and [keypress requests](https://github.com/scaffold-eth/scaffold-eth-2/issues/59) | Count calls on page load, while typing and when hidden. Keep an unfinished draft through a missed block, an offline interval and a compiler error. Reconcile once upon return. |

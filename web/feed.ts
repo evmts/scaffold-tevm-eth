@@ -2,7 +2,7 @@ import { Effect, Option, Stream } from "effect"
 import type { ContractName } from "../src/deploy.ts"
 import type { EventArgs, EventName, FieldName } from "../src/bindings.ts"
 import type { FeedPage, Log } from "../src/history.ts"
-import { command, type Session } from "./client.ts"
+import { command, nextPoll, type Session } from "./client.ts"
 
 export type EventFilter = Readonly<{
   contract: string
@@ -41,7 +41,7 @@ export function eventHistory(session: Session, filter: EventFilter) {
 export function watchEvents(session: Session, filter: EventFilter) {
   const start: Position = { epoch: -1, offset: 0 }
   return Stream.unfoldEffect(start, pos => Effect.gen(function* () {
-    if (pos.idle) yield* Effect.sleep("1 second")
+    yield* nextPoll(pos.idle ? 1000 : 0)
     const page = yield* read(session, filter, pos)
     const next: Position = { epoch: page.epoch, offset: page.offset, idle: page.offset === page.through }
     return Option.some([page, next] as const)

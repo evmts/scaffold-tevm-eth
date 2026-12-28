@@ -74,6 +74,7 @@ The console includes public ABIs, creation bytecode and NatSpec notices. Inspect
 - `bun run compile` regenerates [typed artifacts](src/generated.ts). Commit the output alongside your contracts.
 - `bun run verify` builds the browser bundle, checks types, and runs the native, HTTP and browser library tests.
 - `bun run test:contracts` checks deployment dependencies, custom errors, nested calls and ABI edge cases with solc.
+- `bun run bench` measures loopback response sizes and timings with a separate 24-contract workload and native solc.
 - `bun run test:dev` checks the live server through broken and corrected edits with solc.
 - `bun run test:browser` runs Chrome against its own local server. Set `CHROME_PATH` if needed.
 

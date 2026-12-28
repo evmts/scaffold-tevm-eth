@@ -18,6 +18,8 @@ function protocol(socket: WebSocket) {
   // Keep request metadata only. Wallet addresses, RPC parameters, response
   // bodies and URL query strings do not belong in diagnostics.
   const requests = new Map<string, string>()
+  const counts = new Map<string, number>()
+  const count = (operation: string) => counts.get(operation) ?? 0
   const expected: string[] = []
   const rpcBodies = new Set<string>()
   const checks = new Set<Promise<void>>()
@@ -57,6 +59,7 @@ function protocol(socket: WebSocket) {
         } catch {}
       }
       requests.set(id, name)
+      counts.set(name, count(name) + 1)
     }
     const label = requests.get(id)
     if (!label) return
@@ -166,7 +169,7 @@ function protocol(socket: WebSocket) {
     if (errors.length) throw Error(errors.join("\n"))
     if (expected.length) throw Error("Expected a validation response for " + expected.join(", "))
   }
-  return { send, evaluate, wait, viewport, errors, press, tap, block, expectBadInput, assertHealthy }
+  return { send, evaluate, wait, viewport, count, errors, press, tap, block, expectBadInput, assertHealthy }
 }
 
 export type Chrome = ReturnType<typeof protocol>

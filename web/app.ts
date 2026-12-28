@@ -155,7 +155,7 @@ function render(update = false) {
 const refresh = Effect.gen(function* () {
   const selected = from || preference("account")
   const candidate = /^0x[0-9a-fA-F]{40}$/.test(selected) ? selected : ""
-  const next = yield* stateFor(candidate).pipe(
+  const next = yield* stateFor(candidate, data).pipe(
     Effect.catchIf(error => !from && !!candidate && error.message === "Invalid address checksum", () => stateFor())
   )
   if (data && data.session !== next.session) {
@@ -584,9 +584,9 @@ modal.addEventListener("click", event => { if (event.target !== modal) return
   const { left, top, right, bottom } = modal.getBoundingClientRect()
   if (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom) modal.close() })
 Effect.runFork(Stream.runForEach(versions, result => Effect.sync(() => {
-  if (connection.changed) return
+  if (connection.changed || document.hidden) return
   if (Either.isLeft(result)) {
-    connection.set("offline")
+    if (!connection.offline) connection.set("offline")
     return
   }
   connection.diagnostics(result.right.issues)

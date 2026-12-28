@@ -7,7 +7,7 @@ import { LocalChain } from "../src/stack.ts"
 import { accessibility } from "./accessibility.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 
-async function exercise({ send, evaluate, wait, viewport, errors, press: click, tap, block, expectBadInput, assertHealthy }: Chrome, url: URL,
+async function exercise({ send, evaluate, wait, viewport, count, errors, press: click, tap, block, expectBadInput, assertHealthy }: Chrome, url: URL,
   report: (source: "Solidity", message?: string) => void, restart: () => void) {
   const changeElsewhere = async (_tag: "Mine" | "Revert" | "Snapshot") => {
     const response = await fetch(new URL("/api", url), {
@@ -75,6 +75,7 @@ async function exercise({ send, evaluate, wait, viewport, errors, press: click, 
   const shift = await evaluate<number>("window.loadShift")
   console.log("Initial layout shift", shift)
   assert.ok(shift < 0.1)
+  assert.equal(count("GET /api/state"), 1)
   const resources = await evaluate<{ bytes: number, gzip: number }[]>(`performance.getEntriesByType("resource")
     .filter(r => new URL(r.name).pathname.endsWith(".js"))
     .map(r => ({ bytes: r.decodedBodySize, gzip: r.encodedBodySize }))`)
@@ -274,10 +275,25 @@ async function exercise({ send, evaluate, wait, viewport, errors, press: click, 
   const selection = () => evaluate("[document.activeElement.value,document.activeElement.selectionStart,document.activeElement.selectionEnd]")
   await click('[data-contract="Guestbook"]')
   await click('[data-tab="Write"]')
-  await focus('[aria-label="note"]', "Hello ∆")
-  await mineElsewhere()
+  const snapshots = count("GET /api/state"), calls = count("POST /api Call")
+  await focus('[aria-label="note"]', "")
+  await send("Input.insertText", { text: "Hello ∆" })
+  await evaluate("document.activeElement.setSelectionRange(1, 3)")
+  const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" })
+  try {
+    await wait("document.hidden")
+    const polls = count("GET /api/version")
+    await mineElsewhere()
+    await Bun.sleep(2200)
+    assert.equal(count("GET /api/version"), polls, "The hidden tab kept polling")
+    assert.equal(count("GET /api/state"), snapshots, "The hidden tab refreshed")
+    assert.equal(count("POST /api Call"), calls, "Typing issued a contract call")
+  } finally { await send("Target.closeTarget", { targetId }) }
+  await wait("!document.hidden")
   await check(".block", height(1))
+  assert.equal(count("GET /api/state"), snapshots + 1)
   assert.deepEqual(await selection(), ["Hello ∆", 1, 3])
+  console.log("PASS  no hidden polls, one return refresh, original text and selection")
   await click('[data-tab="Read"]')
   await action("me")
   await click('.method [value="read"]')

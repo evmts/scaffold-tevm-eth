@@ -1,5 +1,5 @@
 import { methodIndex } from "../src/signature.ts"
-import { Effect, Schedule, Stream } from "effect"
+import { Effect, Either, Option, Stream } from "effect"
 import type { Command } from "../src/inputs.ts"
 import type { BuildIssue } from "../src/server.ts"
 import type { Simulation } from "../src/simulation.ts"
@@ -26,7 +26,7 @@ const request = <A>(url: string, command?: Command, session?: string) => Effect.
   try: async signal => {
     const response = await fetch(url, {
       signal, method: command ? "POST" : "GET",
-      headers: command ? { "content-type": "application/json", "if-match": '"' + session + '"' } : {},
+      headers: command ? { "content-type": "application/json", "if-match": '"' + session + '"' } : session ? { "x-scaffold-contracts": session } : {},
       body: command && JSON.stringify(command)
     })
     const payload = await response.json()
@@ -36,14 +36,47 @@ const request = <A>(url: string, command?: Command, session?: string) => Effect.
   catch: error => error instanceof Error ? error : Error("ZEVM is offline")
 }).pipe(Effect.timeout("15 seconds"))
 
-export const stateFor = (account = "") =>
-  request<Session>("/api/state" + (account ? "?account=" + encodeURIComponent(account) : ""))
+export const stateFor = (account = "", previous?: Session) =>
+  request<Omit<Session, "contracts"> & { contracts?: Session["contracts"] }>(
+    "/api/state" + (account ? "?account=" + encodeURIComponent(account) : ""), undefined, previous?.session
+  ).pipe(Effect.flatMap(next => {
+    const contracts = next.contracts ?? (previous?.session === next.session ? previous.contracts : undefined)
+    return contracts ? Effect.succeed({ ...next, contracts }) : Effect.fail(Error("Missing deployments. Refresh this page."))
+  }))
 export const state = stateFor()
 export const command = (session: Session, cmd: Command) => request<ResponseData>("/api", cmd, session.session)
-export const versions = Stream.repeatEffectWithSchedule(
-  Effect.either(request<Pick<Session, "session" | "revision"> & { issues: BuildIssue[] }>("/api/version")),
-  Schedule.spaced("1 second")
-)
+// Suspend background subscriptions without slowing explicit commands or
+// exports. The initial tick on return collapses any number of missed ticks.
+export const nextPoll = (delay: number) => Effect.suspend(() => {
+  if (typeof document === "undefined") return delay ? Effect.sleep(delay) : Effect.void
+  return Effect.promise<void>(signal => new Promise(resolve => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function finish() {
+      clearTimeout(timer)
+      signal.removeEventListener("abort", finish)
+      document.removeEventListener("visibilitychange", visibility)
+      resolve()
+    }
+    function visibility() {
+      if (document.hidden) clearTimeout(timer)
+      else finish()
+    }
+    document.addEventListener("visibilitychange", visibility)
+    signal.addEventListener("abort", finish, { once: true })
+    if (!document.hidden) {
+      if (delay) timer = setTimeout(visibility, delay)
+      else finish()
+    }
+  }))
+})
+
+const version = request<Pick<Session, "session" | "revision"> & { issues: BuildIssue[] }>("/api/version")
+export const versions = Stream.unfoldEffect(0, delay => Effect.gen(function* () {
+  yield* nextPoll(delay)
+  const status = yield* Effect.either(version)
+  const next = Either.isLeft(status) ? Math.min(8000, Math.max(1000, delay * 2)) : 1000
+  return Option.some([status, next] as const)
+}))
 
 // The optional playground is selected by its runtime ABI. Its presence
 // must never be a type requirement for projects using a different contract.

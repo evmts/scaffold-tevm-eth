@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pause hidden browser subscriptions and reuse immutable ABIs on refresh. Measure state and filtered events with `bun run bench` on a disposable ZEVM chain.
+
 - Compare current contracts to the last commit with `bun run report --working-tree`. Review fields behind unchanged selectors, event indexing, packed storage, deployment inputs and order. Use `--json` for the complete diff.
 
 - Create an interactive voting app with `bun run bootstrap ../town --addon ballot`. The generator adds a Solidity contract, a typed Effect screen, a native test and a Chrome journey. Its optional application screen shares the studio's accounts, receipts and snapshots.

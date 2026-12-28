@@ -363,10 +363,15 @@ The app's separate `/api` route permits local mutations. Browser commands send t
 | `bun run verify` | Build, typecheck and run both test suites |
 | `bun run test` | Recompile changed contracts, then run native chain, HTTP and client tests |
 | `bun run test:contracts` | Compile and exercise nested calls, revert data, event order and generated client types in a temporary project with solc 0.8.30 |
+| `bun run bench` | Measure a disposable 24-contract chain over loopback with solc 0.8.30 |
 | `bun run test:dev` | Exercise compilation, hot reload and recovery in an isolated copy with solc 0.8.30 |
 | `bun run export` | Build a standalone contract console in `site/` |
 | `bun run test:site` | Export and exercise the console in Chrome with simulated wallets |
 | `bun run test:browser` | Exercise the local ZEVM app and the standalone console in Chrome at five widths |
+
+The browser pauses background version checks and live event subscriptions when the tab is hidden. Returning to the tab immediately checks for missed changes. A refresh in the same session reuses contract ABIs. A new session always sends the complete deployment list. Failed version checks back off to eight seconds. You can still retry immediately.
+
+`bun run bench` compiles a fresh test chain, runs 40 transactions with 2,560 events, then measures the complete response bodies for a full load, a refresh, a filtered event page and a version check. The first index update is reported separately. Each warm result gives the median and 95th percentile over 25 sequential loopback requests. CI checks payload size and correctness. Timing varies with the host.
 
 The browser checks use an isolated temporary profile. Chrome dispatches mouse, touch and keyboard input. Covered controls, console errors, unhandled exceptions, unexpected local HTTP failures and JSON-RPC errors fail the run. They measure the initial layout shift and JavaScript payload. They also inspect Chrome's accessibility tree for unnamed controls, check rendered target sizes and solid text contrast, and exercise keyboard focus through live updates. These checks cover the tested views and interactions. They do not establish accessibility conformance. The server sends precompressed assets to gzip clients and loads the browser Voltaire codecs only for address validation or calldata decoding. Run `bun run build` for the raw and compressed sizes of each output. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width and the current view on a test failure. Keep the images private. Use `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.
 

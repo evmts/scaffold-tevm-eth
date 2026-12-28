@@ -2,13 +2,16 @@ import { expect } from "bun:test"
 import type { Address, Hex } from "@tevm/effect"
 import { Effect, Fiber, Stream } from "effect"
 import { eventHistory, events, watchEvents } from "./feed.ts"
-import { command, contract, state, type Session } from "./client.ts"
+import { command, contract, state, stateFor, type Session } from "./client.ts"
 import { example } from "./recipe.ts"
 import { methodIndex } from "../src/signature.ts"
 
 export const browserChecks = () => Effect.runPromise(Effect.gen(function* () {
   const session = yield* state
   const from = session.accounts[0].address
+  const same = yield* stateFor(from, session)
+  expect(same.contracts).toBe(session.contracts)
+  expect(same).toEqual(session)
   const shapes = contract(session, "SampleShapes", from)
   const large = 2n ** 252n
   const answer: string = (yield* shapes.read("check(uint256)", [large])).result
@@ -92,6 +95,30 @@ export const browserChecks = () => Effect.runPromise(Effect.gen(function* () {
   expect(tags[0].args).toMatchObject({ active: true, label: emptyHash })
   expect(yield* events(fresh, shapes.name, "Tagged", { field: "active", match: "false" }).history).toHaveLength(0)
   expect(yield* events(fresh, shapes.name, "Tagged", { field: "active", match: "true" }).history).toHaveLength(1)
+
+  // An event subscription owns its own visibility listener. Interrupting a
+  // hidden subscriber must release it without fetching on the next resume.
+  const hidden = Object.assign(new EventTarget(), { hidden: true })
+  const requests = globalThis.fetch
+  let visibleCalls = 0
+  try {
+    Reflect.set(globalThis, "document", hidden)
+    Reflect.set(globalThis, "fetch", (url: string, init: RequestInit) => { visibleCalls++; return requests(url, init) })
+    const idle = yield* Effect.fork(watchEvents(fresh, filter).pipe(Stream.runDrain))
+    yield* Effect.sleep(25)
+    expect(visibleCalls).toBe(0)
+    yield* Fiber.interrupt(idle)
+    const active = yield* Effect.fork(watchEvents(fresh, filter).pipe(Stream.take(1), Stream.runCollect))
+    yield* Effect.sleep(25)
+    expect(visibleCalls).toBe(0)
+    hidden.hidden = false
+    hidden.dispatchEvent(new Event("visibilitychange"))
+    yield* Fiber.join(active).pipe(Effect.timeout("2 seconds"))
+    expect(visibleCalls).toBe(1)
+  } finally {
+    Reflect.deleteProperty(globalThis, "document")
+    globalThis.fetch = requests
+  }
 
   // Interrupt a client with a request outstanding. Neither the request nor
   // a polling timer should keep running after its owner has gone away.

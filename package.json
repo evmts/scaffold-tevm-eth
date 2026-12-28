@@ -27,6 +27,7 @@
     "export": "bun src/compile.ts --if-needed && bun src/export.ts",
     "check": "tsc --noEmit",
     "test": "bun src/compile.ts --if-needed && bun test ./test && bun test ./web/client.test.ts ./web/provider.test.ts",
+    "bench": "bun test/scale.ts",
     "test:contracts": "bun test/abi.ts",
     "test:dev": "bun test/watch.ts",
     "test:browser": "bun run build && bun test/flows.ts && bun run test:site",

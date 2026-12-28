@@ -56,7 +56,11 @@ export const application = Effect.gen(function* () {
     }
     if (req.method === "GET" && url.pathname === "/api/state") {
       const address = url.searchParams.get("account") ?? undefined
-      return json({ ...yield* studio.stateFor(address), session })
+      const { contracts, ...state } = yield* studio.stateFor(address)
+      // Deployments are immutable within one session. New sessions always
+      // send the complete ABI, even at the same block height and revision.
+      const reuse = req.headers.get("x-scaffold-contracts") === session
+      return json({ ...state, contracts: reuse ? undefined : contracts, session })
     }
     if (req.method === "GET" && url.pathname === "/api/version") return json({
       session, revision: yield* studio.revision,

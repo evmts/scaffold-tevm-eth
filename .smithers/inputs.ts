@@ -51,6 +51,7 @@ export const test = [
   "test/http.ts",
   "test/loopback.test.ts",
   "test/report.test.ts",
+  "test/scale.ts",
   "test/site.ts",
   "test/studio.test.ts",
   "test/watch.ts",

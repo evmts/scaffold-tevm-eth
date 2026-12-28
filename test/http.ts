@@ -45,6 +45,10 @@ export async function exercise(url: URL, request: (req: Request) => Promise<Resp
     accounts: { address: string, checksum: string }[]
   }
   const { session, blocks, contracts, accounts } = await state()
+  const cached = async () => await (await request(new Request(new URL("/api/state", url),
+    { headers: { "x-scaffold-contracts": session } }))).json() as { contracts?: unknown, session: string, revision: number }
+  expect((await cached()).contracts).toBeUndefined()
+  expect({ ...await cached(), contracts }).toEqual(await state())
   const board = contracts.find(c => c.name === "PixelBoard")
   const example = board ?? contracts.find(c => c.name === "Counter")
   if (example) {
@@ -80,6 +84,7 @@ export async function exercise(url: URL, request: (req: Request) => Promise<Resp
   const after = await state()
   expect(after.revision).toBe(1)
   expect(after.session).not.toBe(session)
+  expect(await cached()).toEqual(after)
   expect(after.blocks[0].height).toBe(expected)
   expect((await send("/api", mine)).status).toBe(200)
 }

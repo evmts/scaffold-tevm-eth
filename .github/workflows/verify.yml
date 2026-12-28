@@ -46,6 +46,15 @@ jobs:
         run: bun run report >> "$GITHUB_STEP_SUMMARY"
       - name: Check nested calls and generated ABI types in a disposable project
         run: PATH="$RUNNER_TEMP:$PATH" bun run test:contracts
+      - name: Measure loopback traffic and check bounded payloads on a busy chain
+        run: |
+          PATH="$RUNNER_TEMP:$PATH" bun run bench > "$RUNNER_TEMP/scale.json"
+          {
+            echo "### ZEVM load test"
+            echo '```json'
+            cat "$RUNNER_TEMP/scale.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Recover from Solidity and browser errors in a disposable project
         run: PATH="$RUNNER_TEMP:$PATH" bun run test:dev
       - name: Exercise the app in a fresh Chrome profile
