@@ -1,0 +1,64 @@
+import { strict as assert } from "node:assert"
+import { Effect } from "effect"
+import { serve } from "../src/server.ts"
+import { LocalChain } from "../src/stack.ts"
+import { accessibility } from "./accessibility.ts"
+import { chrome } from "./chrome.ts"
+
+const main = Effect.gen(function* () {
+  const { server } = yield* serve(0)
+  const { send, evaluate, wait, viewport, errors, press } = yield* chrome
+  yield* Effect.tryPromise(async () => {
+    await send("Page.enable")
+    await send("Runtime.enable")
+    await send("Emulation.setScrollbarsHidden", { hidden: true })
+    await send("Page.navigate", { url: server.url.href })
+    const status = (value: string) => wait(`document.querySelector(".ballot-footer strong")?.textContent.includes(${JSON.stringify(value)})`)
+    const capture = async (width: number) => {
+      await viewport(width, 920)
+      await evaluate("window.scrollTo(0,0)")
+      if (process.env.SCREENSHOTS) {
+        const frame = await send<{ data: string }>("Page.captureScreenshot", { format: "png" })
+        await Bun.write(process.env.SCREENSHOTS + "/ballot-" + width + ".png", Buffer.from(frame.data, "base64"))
+      }
+      await accessibility({ send, evaluate }, "ballot " + width)
+      assert.equal(await evaluate("document.documentElement.scrollWidth"), width)
+    }
+    await status("Choose a project")
+    await press(".actions [data-action=snapshot]")
+    await press('[data-project="1"]')
+    await press("[data-preview]")
+    await wait("document.querySelector('dialog')?.innerText.includes('TownVote.vote')")
+    await press('dialog [data-action=close]')
+    await wait("document.querySelector('.ballot-footer p')?.textContent.includes('0 voters')")
+    await press("[data-vote]")
+    await status("Your vote · Community garden")
+    await press("header [data-action=wallet]")
+    await press(".accounts button:nth-child(2)")
+    await status("Choose a project")
+    await press('[data-project="2"]')
+    await capture(412)
+    await press("[data-vote]")
+    await status("Your vote · Little library")
+    await wait("document.querySelectorAll('.vote-count span')[1].textContent === '50%'")
+    await capture(1440)
+    await capture(390)
+    await press('[data-project="3"]')
+    await press("[data-vote]")
+    await status("Your vote · Cycle path")
+    await wait("document.querySelectorAll('.vote-count span')[1].textContent === '0%'")
+    await press("header [data-action=theme]")
+    await capture(320)
+    await press(".ballot-links a:last-child")
+    await wait("document.querySelector('.filters span')?.textContent === '2 events'")
+    await press('nav [href="#app"]')
+    await status("Your vote · Cycle path")
+    await press(".actions [data-action=snapshot]")
+    await press("dialog [data-action=revert]")
+    await status("Choose a project")
+    await wait("document.querySelector('.ballot-footer p')?.textContent.includes('0 voters')")
+    assert.deepEqual(errors, [])
+    console.log("PASS  ballot simulation, two voters, change of choice, event filter and rollback")
+  })
+})
+await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))

@@ -2,7 +2,7 @@ import { Smithers as S } from "@smthrs/targets"
 
 export const factory = S.Factory({
   flows: [
-    S.Flow({ flow: "create", summary: "Generate a full, standalone or minimal Counter starter and verify every file.", featured: true }),
+    S.Flow({ flow: "create", summary: "Generate a full, standalone or minimal starter, optionally with a town ballot, and verify every file.", featured: true }),
     S.Flow({ flow: "contract", summary: "Preview or add a Solidity counter, a native Effect test and Smithers CI inputs.", featured: true }),
     S.Flow({ flow: "review", summary: "Compare a generated app against its baseline and the current template without changes." })
   ],
@@ -14,7 +14,7 @@ export const home = S.Factory.Home({
     S.Home.Flows({ title: "Starter workflows" }),
     S.Home.Text({
       title: "Create and review",
-      text: "Start with bun run bootstrap ../my-app --dry-run to review the file list. Remove --dry-run to install and verify. Choose --profile app or --profile minimal for a standalone app. Use bun run factory:review ../my-app to compare local edits with template updates."
+      text: "Start with bun run bootstrap ../my-app --dry-run to review the file list. Remove --dry-run to install and verify. Use --addon ballot for a working voting app with a smart contract, page and tests. Use bun run factory:review ../my-app to compare local edits with template updates."
     }),
     S.Home.Text({
       title: "Add a contract",

@@ -10,14 +10,14 @@ const main = Effect.gen(function* () {
   yield* Effect.tryPromise(async () => {
     await send("Page.enable")
     await send("Runtime.enable")
-    await send("Page.navigate", { url: server.url.href })
+    await send("Page.navigate", { url: server.url.href + "#code/Counter/read" })
     const click = async (selector: string) => {
       const node = `document.querySelector(${JSON.stringify(selector)})`
       await wait(`${node} && !document.body.hasAttribute('aria-busy')`)
       await evaluate(`${node}.click()`)
     }
     await wait("document.querySelector('.contract-title h2')?.textContent === 'Counter'")
-    assert.equal(await evaluate("document.querySelectorAll('nav a').length"), 2)
+    assert.equal(await evaluate(`document.querySelectorAll('nav a[href="#play"]').length`), 0)
     await click('.method [value="read"]')
     await wait("document.querySelector('output pre')?.textContent === '0'")
     await viewport(320, 850)

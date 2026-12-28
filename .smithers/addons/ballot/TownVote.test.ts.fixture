@@ -1,0 +1,27 @@
+import { expect, test } from "bun:test"
+import { Effect } from "effect"
+import { LocalChain } from "../src/stack.ts"
+import { makeProject } from "../src/client.ts"
+
+test("count each voter once and recover previous choices on restore", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    const alice = app.contract("TownVote", app.accounts[0])
+    const bob = app.contract("TownVote", app.accounts[1])
+    expect((yield* Effect.flip(alice.simulate("vote", [0]))).message).toContain("UnknownProject")
+    yield* alice.write("vote", [1])
+    const before = yield* app.state
+    expect((yield* Effect.flip(alice.write("vote", [1]))).message).toContain("AlreadyChosen")
+    const preview = yield* bob.simulate("vote", [1])
+    expect(preview.simulation.events[0]).toMatchObject({ eventName: "Voted", args: { voter: app.accounts[1], project: 1n } })
+    expect((yield* app.state).blocks).toEqual(before.blocks)
+    yield* app.run({ _tag: "Snapshot" })
+    yield* bob.write("vote", [1])
+    yield* alice.write("vote", [3])
+    expect(yield* alice.read("results")).toEqual([[1n, 0n, 1n], 3n])
+    expect(yield* bob.read("results")).toEqual([[1n, 0n, 1n], 1n])
+    expect((yield* app.state).logs.TownVote.items[0].args).toMatchObject({ previous: 1n, project: 3n })
+    yield* app.run({ _tag: "Revert" })
+    expect(yield* alice.read("results")).toEqual([[1n, 0n, 0n], 1n])
+    expect((yield* app.state).logs.TownVote.total).toBe(1)
+  }).pipe(Effect.provide(LocalChain))))

@@ -107,4 +107,13 @@ export const inspectTransaction = (session: Session, query: string) => Effect.ge
   return { type: "receipt" as const, value, call }
 })
 
+// A starter can supply one application screen alongside Debug and Explorer.
+// The studio owns the account, connection state, simulations and receipts.
+export type Extension = {
+  title: string
+  contract: string
+  mount: (root: HTMLElement, session: Session, from: string,
+    submit: (task: ReturnType<typeof command>, write: boolean) => void) => () => void
+}
+
 export type Detail = Effect.Effect.Success<ReturnType<typeof inspectTransaction>>

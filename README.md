@@ -85,6 +85,21 @@ All profiles include `.scaffold-tevm.json` with a hash for each managed file. Co
 
 To inspect an update, generate a fresh sibling copy using the same name and profile under another parent. Compare the reported paths in your editor. Review never overwrites your work or deletes retired files.
 
+### Generate a working voting app
+
+```sh
+bun run bootstrap ../town --addon ballot --dry-run
+bun run bootstrap ../town --addon ballot
+cd ../town
+bun run dev
+```
+
+The ballot add-on selects the minimal profile and adds a second contract, **TownVote**. Choose a project on the [ballot](http://127.0.0.1:5173/#app). Simulate, inspect the indexed event and vote. Switch local accounts and see the percentages change. Moving a vote from one project to another preserves the number of voters. Select **My history** to see the events for the current account. Use a snapshot to roll back the entire exercise.
+
+The [catalog](.smithers/addons.ts) lists every added file and each intentional replacement. New paths cannot collide with an existing project input. The factory also supplies scoped CSS, a walkthrough, generated ABI bindings and a Chrome journey. Each file participates in the same digest and three-way upgrade review as the base project. The ballot ships precompiled with the minimal profile to work without a compiler. Its generated application has no dependency on Smithers. The factory accepts only reviewed local add-ons.
+
+To build another screen in your own app, start in `web/extension.ts`. An `Extension` declares a title, a deployed contract name and a `mount` function. The studio passes the active session, sender and a submit function. Use `contract(session, name, from)` for typed reads. Call `submit(target.simulate(...), false)` to open a preview or `submit(target.write(...), true)` to send a local transaction and refresh the studio. Return a cleanup function that interrupts any running fibers. The studio remounts on a new block, account change or restore. If the named contract is absent, the screen stays hidden.
+
 ### Add a contract and its first test
 
 From a full checkout with the tools installed and native solc 0.8.30 on PATH, preview and create a counter.

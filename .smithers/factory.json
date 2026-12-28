@@ -4,7 +4,7 @@
     {
       "id": "create",
       "description": "Create an independent Scaffold TEVM checkout and verify every emitted file.",
-      "summary": "Generate a full, standalone or minimal Counter starter and verify every file.",
+      "summary": "Generate a full, standalone or minimal starter, optionally with a town ballot, and verify every file.",
       "featured": true,
       "kind": "ts",
       "path": ".smithers/flows/create/flow.ts",
@@ -28,6 +28,20 @@
                 "full",
                 "app",
                 "minimal"
+              ]
+            },
+            "addon": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "none",
+                    "ballot"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
               ]
             }
           },

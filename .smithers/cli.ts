@@ -8,13 +8,14 @@ const profiles = [
   "  full      Playground, Debug, Explorer and the Smithers factory (default)",
   "  app       Playground, Debug and Explorer without the tooling workspace",
   "  minimal   Counter, Debug, Explorer and dedicated tests",
+  "  --addon ballot   Include the town vote app and contract (selects minimal)",
   "",
   "Choose a new directory. Use --dry-run to see paths and a digest without installing or writing files."
 ].join("\n")
 const usage = {
-  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--dry-run]\n\n" + profiles +
+  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--dry-run]\n\n" + profiles +
     "\nBootstrap installs the locked factory tools and verifies the new app with Bun 1.4.1.",
-  create: "bun run create ../my-project [--profile full|app|minimal] [--dry-run]\n\n" + profiles +
+  create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--dry-run]\n\n" + profiles +
     "\nRun bun run tools:install first. Generation itself works offline.",
   "factory:contract": "bun run factory:contract Counter [--dry-run]\n\nAdd a Solidity counter and a native Effect test to a full checkout.",
   "factory:review": "bun run factory:review ../my-project\n\nCompare the generated app with its baseline and this starter. Leaves files unchanged."
@@ -25,16 +26,19 @@ const print = (data: unknown) => console.log(JSON.stringify(data, null, 2))
 function parse(command: Command, args: string[]) {
   const { values, positionals } = parseArgs({
     args, strict: true, allowPositionals: true, options: {
+      addon: { type: "string", multiple: true },
       profile: { type: "string", multiple: true },
       "dry-run": { type: "boolean" }
     }
   })
-  const profile = values.profile?.[0] ?? "full"
+  const addon = values.addon?.[0]
+  const profile = values.profile?.[0] ?? (addon ? "minimal" : "full")
   if (positionals.length !== 1 || !positionals[0] || positionals[0].startsWith("-") ||
+    values.addon && (addon !== "ballot" || values.addon.length !== 1 || profile !== "minimal" || command.startsWith("factory:")) ||
     values.profile && (command.startsWith("factory:") || values.profile.length !== 1) ||
     (profile !== "full" && profile !== "app" && profile !== "minimal") ||
     (command === "factory:review" && values["dry-run"])) throw Error("Invalid arguments")
-  return { target: positionals[0], profile: profile as Profile, preview: !!values["dry-run"] }
+  return { addon: addon ? "ballot" as const : "none" as const, target: positionals[0], profile: profile as Profile, preview: !!values["dry-run"] }
 }
 
 async function step(cwd: string, args: string[]) {
@@ -53,17 +57,17 @@ async function run(command: Command, args: string[]) {
     process.exitCode = 2
     return
   }
-  const { target, profile, preview } = options
+  const { target, profile, preview, addon } = options
   if (command === "bootstrap" || command === "create") {
     const { prepare, previewProject } = await import("./project.ts")
-    if (preview) return print(previewProject(target, profile))
-    const directory = prepare(target, profile)
+    if (preview) return print(previewProject(target, profile, addon))
+    const directory = prepare(target, profile, addon)
     if (command === "bootstrap") {
       if (Bun.version !== "1.4.1") throw Error("Use Bun 1.4.1 for bootstrap. Found " + Bun.version + ".")
       await step(root, ["run", "tools:install"])
       // A fresh process resolves the just-installed Smithers dependencies
       // even if this checkout previously had only the application packages.
-      await step(root, ["run", "create", directory, "--profile", profile])
+      await step(root, ["run", "create", directory, "--profile", profile, ...(addon === "none" ? [] : ["--addon", addon])])
       try {
         await step(directory, ["install", "--frozen-lockfile"])
         await step(directory, ["run", "doctor"])
@@ -90,7 +94,7 @@ async function run(command: Command, args: string[]) {
     return print(await Effect.runPromise(addContract(target, preview)))
   }
   const { createProject } = await import("./create.ts")
-  print(await Effect.runPromise(createProject(target, profile)))
+  print(await Effect.runPromise(createProject(target, profile, addon)))
 }
 
 if (import.meta.main) {

@@ -7,7 +7,7 @@
     {
       "type": "text",
       "title": "Create and review",
-      "text": "Start with bun run bootstrap ../my-app --dry-run to review the file list. Remove --dry-run to install and verify. Choose --profile app or --profile minimal for a standalone app. Use bun run factory:review ../my-app to compare local edits with template updates."
+      "text": "Start with bun run bootstrap ../my-app --dry-run to review the file list. Remove --dry-run to install and verify. Use --addon ballot for a working voting app with a smart contract, page and tests. Use bun run factory:review ../my-app to compare local edits with template updates."
     },
     {
       "type": "text",

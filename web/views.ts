@@ -43,11 +43,13 @@ export function avatar(address: string) {
   return `<span class="avatar" aria-hidden="true">${squares.join("")}</span>`
 }
 
-export const navigation = (page: string, user: string, dark: boolean, playground: boolean) => {
+export const navigation = (page: string, user: string, dark: boolean, playground: boolean, app?: string) => {
   const tabs = [["play", "Playground"], ["code", "Debug contracts"], ["search", "Explorer"]] as const
   return `<div class="bar">
-    <a href="${playground ? "#play" : "#code"}" class="brand">${logo}<span>Scaffold <b>TEVM</b></span></a>
-    <nav aria-label="Workspace">${tabs.slice(playground ? 0 : 1).map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
+    <a href="${app ? "#app" : playground ? "#play" : "#code"}" class="brand">${logo}<span>Scaffold <b>TEVM</b></span></a>
+    <nav aria-label="Workspace">
+      ${app ? `<a href="#app" ${page === "app" ? 'aria-current="page"' : ""}>${icon("play",17)}${esc(app)}</a>` : ""}
+      ${tabs.slice(playground ? 0 : 1).map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
     <div class="row user">
       <button class="plain quick" data-action="quick" aria-label="Quick search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Quick search">${icon("search",17)}<kbd>${navigator.userAgent.includes("Macintosh") ? "⌘" : "Ctrl"} K</kbd></button>
       <button class="plain network" data-action="network"><i class="dot"></i>ZEVM Local ${icon("down", 14)}</button>

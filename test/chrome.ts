@@ -54,7 +54,27 @@ function protocol(socket: WebSocket) {
   }
   const viewport = (width: number, height: number) =>
     send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })
-  return { send, evaluate, wait, viewport, errors }
+  // Route pointer input through Chrome's real hit testing. A DOM click
+  // would silently bypass a dialog, a loading overlay or a disabled control.
+  const press = async (selector: string) => {
+    const target = `document.querySelector(${JSON.stringify(selector)})`
+    await wait(`${target} && !${target}.matches(":disabled") && !document.body.hasAttribute("aria-busy")`)
+    const { x, y } = await evaluate<{ x: number, y: number }>(`(async () => {
+      const node = ${target}
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })
+      await new Promise(requestAnimationFrame)
+      const rect = node.getBoundingClientRect()
+      const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2
+      const hit = document.elementFromPoint(x, y)
+      if (!hit || !node.contains(hit)) throw Error("Obscured " + ${JSON.stringify(selector)} + " by " + (hit?.tagName ?? "viewport"))
+      return { x, y }
+    })()`)
+    await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 })
+    }
+  }
+  return { send, evaluate, wait, viewport, errors, press }
 }
 
 export type Chrome = ReturnType<typeof protocol>

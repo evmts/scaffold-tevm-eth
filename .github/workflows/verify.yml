@@ -97,6 +97,15 @@ jobs:
           cp src/generated.ts "$RUNNER_TEMP/counter.ts"
           PATH="$RUNNER_TEMP:$PATH" bun run compile
           cmp "$RUNNER_TEMP/counter.ts" src/generated.ts
+      - name: Reproduce the ballot add-on and exercise its generated page
+        run: |
+          bun run bootstrap "$RUNNER_TEMP/civic" --addon ballot
+          bun run factory:review "$RUNNER_TEMP/civic"
+          cd "$RUNNER_TEMP/civic"
+          cp src/generated.ts "$RUNNER_TEMP/ballot.ts"
+          PATH="$RUNNER_TEMP:$PATH" bun run compile
+          cmp "$RUNNER_TEMP/ballot.ts" src/generated.ts
+          bun test/ballot.ts
       - name: Run the uncached Smithers graph
         id: graph
         run: |

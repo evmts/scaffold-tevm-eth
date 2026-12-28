@@ -7,7 +7,7 @@ const payload = { destination: Schema.String }
 const paths = Schema.Array(Schema.String)
 const success = Schema.Struct({
   directory: Schema.String, name: Schema.String, profile: Schema.Literals(["full", "app", "minimal"]),
-  unchanged: Schema.Number, local: paths, updates: paths, conflicts: paths,
+  addon: Schema.Literals(["none", "ballot"]), unchanged: Schema.Number, local: paths, updates: paths, conflicts: paths,
   added: paths, deleted: paths, retired: paths
 })
 const inspect = Action.make("starter/inspect", { payload, success, error: Schema.String })
@@ -20,7 +20,7 @@ export default Flow.make("review", {
   success,
   error: Schema.String,
   body: Node.capture(
-    { inspect: inspect.name, implementationVersion: "review/v2" },
+    { inspect: inspect.name, implementationVersion: "review/v3" },
     payload => inspect.call(payload)
   )
 })

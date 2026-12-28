@@ -1,0 +1,108 @@
+import { Effect, Fiber } from "effect"
+import { contract, type Extension } from "./client.ts"
+import { icon } from "./icons.ts"
+import { short } from "./views.ts"
+
+const projects = [
+  { name: "Community garden", detail: "Turn an empty lot into shared vegetable beds.", color: "garden",
+    scene: `<path d="M0 90Q60 57 130 90T300 68V130H0" fill="#96d19b"/>
+      <g stroke="#216753" stroke-width="4" stroke-linecap="round">
+        <path d="M88 100V45M150 95V27M212 98V53" fill="none"/>
+        <path d="M88 81Q54 80 54 50Q87 50 88 81M150 70Q112 70 110 35Q147 36 150 70M212 88Q249 85 247 53Q212 53 212 88" fill="#58b68b"/>
+        <path d="M88 64Q114 62 112 39Q91 37 88 64M150 52Q180 52 180 23Q151 25 150 52M212 72Q188 71 188 49Q211 48 212 72" fill="#c4ef8f"/>
+      </g><path d="M48 94H252L239 124H61Z" fill="#966040"/><path d="M43 89H257V101H43Z" fill="#df955d"/>` },
+  { name: "Little library", detail: "Build a free book exchange in the park.", color: "library",
+    scene: `<path d="M0 105Q65 81 150 101T300 92V130H0" fill="#cab8f6"/>
+      <path d="M142 68h16v65h-16z" fill="#785895"/><path d="M87 43h126v61H87z" fill="#8263b0"/>
+      <path d="M98 49H202V93H98z" fill="#332457"/><path d="M73 47L150 7L227 47Z" fill="#6950a2"/>
+      <path d="M104 57h13v36h-13z" fill="#ffc857"/><path d="M120 65h15v28h-15z" fill="#f395a9"/>
+      <path d="M139 54h12v39h-12z" fill="#a5e7dc"/><path d="M153 61l12 -4 11 32-12 4z" fill="#e59e57"/>
+      <path d="M179 62h16v31h-16z" fill="#a799ff"/><path d="M86 104h128" stroke="#402b6b" stroke-width="5"/>` },
+  { name: "Cycle path", detail: "Connect the school to the river by bike.", color: "cycle",
+    scene: `<path d="M0 90Q42 52 138 90T300 77V130H0" fill="#a8cdf6"/>
+      <path d="M0 105H300V130H0" fill="#709bd0"/><path d="M0 119H300" stroke="white" stroke-dasharray="25 16" stroke-width="3"/>
+      <g stroke="#203f6c" fill="none" stroke-width="6"><circle cx="93" cy="77" r="29"/><circle cx="206" cy="77" r="29"/></g>
+      <path d="M93 77L125 39H187L143 77H93M143 77L119 26M206 77L179 19" stroke="#cf4948" stroke-width="7" stroke-linejoin="round" fill="none"/>
+      <path d="M107 24h25M179 19h23" stroke="#203f6c" stroke-width="7" stroke-linecap="round"/><circle cx="143" cy="77" r="7" fill="#203f6c"/>` }
+] as const
+
+let draft: { owner: string, project: number, original: number } | undefined
+
+export const extension: Extension = {
+  title: "Ballot",
+  contract: "TownVote",
+  mount(root, session, from, submit) {
+    const ballot = contract(session, "TownVote", from)
+    const owner = [session.session, session.epoch, from].join("/")
+    root.className = "ballot"
+    root.innerHTML = `<div class="card ballot-intro">
+      <div><h2>What should we build next?</h2>
+        <p>One vote per address. Pick a project or change your vote at any time.</p></div>
+      <a href="#code/TownVote/read">${icon("code", 16)} TownVote</a>
+      </div>
+      <div class="proposals" role="group" aria-label="Projects">${projects.map(({ name, detail, scene, color }, i) =>
+        `<button class="card project ${color}" data-focus="project-${i + 1}" data-project="${i + 1}" aria-pressed="false" aria-label="${name}" disabled>
+          <svg class="scene" viewBox="0 0 300 130" aria-hidden="true" preserveAspectRatio="xMidYMid meet"><g>
+            <circle cx="244" cy="29" r="16" fill="#ffda79"/><path d="M24 31q10 -13 20 -6q12 -22 29 6Z" fill="white"/>${scene}</g>
+          </svg>
+          <span class="project-body"><strong>${name}</strong><span>${detail}</span>
+            <span class="vote-count"><b>…</b><span></span></span>
+            <span class="track"><i></i></span>
+          </span>
+        </button>`).join("")}
+      </div>
+      <div class="card ballot-footer">
+        <div><strong role="status">Reading results…</strong><p></p></div>
+        <div class="row"><button data-preview data-focus="preview" disabled>${icon("run",14)} Simulate</button>
+          <button class="primary" data-vote data-focus="vote" disabled>Cast vote</button></div>
+      </div>
+      <div class="ballot-links">
+        <a href="#code/TownVote/events?event=Voted">All votes ${icon("next",14)}</a>
+        <a href="#code/TownVote/events?event=Voted&field=voter&match=${encodeURIComponent(from)}">My history ${icon("next",14)}</a>
+      </div>`
+
+    const status = root.querySelector<HTMLElement>('[role="status"]')!
+    const detail = root.querySelector<HTMLElement>(".ballot-footer p")!
+    const preview = root.querySelector<HTMLButtonElement>("[data-preview]")!
+    const vote = root.querySelector<HTMLButtonElement>("[data-vote]")!
+    const cards = [...root.querySelectorAll<HTMLButtonElement>("[data-project]")]
+    const load = ballot.read("results").pipe(Effect.match({
+      onFailure: error => {
+        status.textContent = "Could not load this ballot"
+        detail.textContent = error.message
+      },
+      onSuccess: ({ result: [totals, selected], block }) => {
+        const counted = Number(selected)
+        const total = totals.reduce((sum, count) => sum + BigInt(count), 0n)
+        const show = (id: number) => {
+          draft = { owner, project: id, original: counted }
+          preview.disabled = vote.disabled = !id || id === counted
+          vote.textContent = counted ? "Change vote" : "Cast vote"
+          const name = projects[id - 1]?.name
+          status.textContent = !id ? "Choose a project" : id === counted ? "Your vote · " + name : "Selected · " + name
+          detail.textContent = short(from) + " · " + total + (total === 1n ? " voter" : " voters") + " · Block #" + block
+          cards.forEach((card, i) => {
+            card.disabled = false
+            card.setAttribute("aria-pressed", String(i + 1 === id))
+            card.onclick = () => show(i + 1)
+          })
+          preview.onclick = () => submit(ballot.simulate("vote", [id]), false)
+          vote.onclick = () => submit(ballot.write("vote", [id]), true)
+        }
+        cards.forEach((card, i) => {
+          const votes = BigInt(totals[i])
+          const percent = total ? Number((votes * 100n + total / 2n) / total) : 0
+          const label = votes + (votes === 1n ? " vote" : " votes")
+          const yours = counted === i + 1 ? " · Your vote" : ""
+          card.querySelector("b")!.textContent = label + yours
+          card.querySelector(".vote-count span")!.textContent = percent + "%"
+          card.querySelector("i")!.style.width = percent + "%"
+          card.setAttribute("aria-label", projects[i].name + ", " + label + yours)
+        })
+        show(draft?.owner === owner && draft.original === counted ? draft.project : counted)
+      }
+    }))
+    const fiber = Effect.runFork(load)
+    return () => { Effect.runFork(Fiber.interrupt(fiber)) }
+  }
+}

@@ -1,13 +1,17 @@
+import type { Addon } from "./addons.ts"
 import type { Profile } from "./project.ts"
 
 // Render the guide from the selected profile so a standalone app never
 // recommends missing factory commands or sample contracts.
-export function guide(profile: Profile) {
+export function guide(profile: Profile, addon: Addon) {
   const minimal = profile === "minimal"
   return [
     "# Developing this Scaffold TEVM project",
     "",
     "This project uses the " + profile + " profile. Start with the README and contracts/deploy.json.",
+    ...(addon === "ballot" ? [
+      "The town ballot opens at #app. Its UI is web/extension.ts and its Solidity is contracts/TownVote.sol. Test both account changes and rollback in test/ballot.ts."
+    ] : []),
     minimal
       ? "The example is Counter. Its first complete journey is increase → Increased → count. Keep test/Counter.test.ts, web/client.test.ts and src/demo.ts aligned with your contract."
       : "PixelBoard and Guestbook power the example. Use Debug contracts for arbitrary deployments. Check test/flows.ts when changing the playground.",

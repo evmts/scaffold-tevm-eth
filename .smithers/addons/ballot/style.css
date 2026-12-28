@@ -1,0 +1,45 @@
+
+/* The ballot page is scoped so the studio remains usable while customizing it. */
+.ballot { display: grid; gap: 20px }
+.ballot-intro, .ballot-footer, .ballot-links, .vote-count {
+  display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.ballot-intro, .ballot-footer { padding: 22px 24px }
+.ballot-intro h2 { font-size: clamp(20px, 2vw, 26px) }
+.ballot p { margin-top: 5px; overflow-wrap: anywhere }
+.ballot a { font-weight: 550; font-size: 14px; min-height: 34px }
+.proposals { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px }
+.project { display: flex; flex-direction: column; justify-content: start; padding: 0; overflow: hidden;
+  white-space: normal; text-align: left; gap: 0; color: var(--ink); transition: box-shadow .15s, border-color .15s }
+.project[aria-pressed=true] { border-color: var(--violet); box-shadow: 0 0 0 2px var(--violet) }
+.project:hover { border-color: var(--violet); color: var(--ink) }
+.garden { --ground: #96d19b; --sky: #e0f5e9; --bar: #19926a }
+.library { --ground: #cab8f6; --sky: #eee7ff; --bar: #8555db }
+.cycle { --ground: #709bd0; --sky: #deedff; --bar: #2877dd }
+.scene { width: 100%; display: block; background: var(--sky); aspect-ratio: 30/13 }
+.project-body { width: 100%; padding: 22px; display: grid; gap: 8px; line-height: 1.45 }
+.project-body strong { font-size: 18px; letter-spacing: -.025em }
+.project-body > span:first-of-type { font-weight: 400; color: var(--muted); min-height: 3em }
+.vote-count { font-size: 13px; margin-top: 14px; font-variant-numeric: tabular-nums }
+.track { height: 7px; background: var(--line); border-radius: 7px; overflow: hidden }
+.track i { display: block; width: 0; height: 100%; background: var(--bar) }
+.ballot-links { padding-inline: 6px }
+@media (max-width: 850px) {
+  .ballot, .proposals { gap: 13px }
+  .proposals { grid-template-columns: minmax(0,1fr) }
+  .project { flex-direction: row; align-items: stretch }
+  .scene { width: 29%; max-width: 190px; aspect-ratio: auto; overflow: hidden;
+    background: linear-gradient(var(--sky) 55%, var(--ground) 55%) }
+  .scene > g { transform-origin: center; transform: scale(1.37) }
+  .project-body { padding: 12px; gap: 5px; min-width: 0 }
+  .project-body > span:first-of-type { min-height: 0; font-size: 13px }
+  .vote-count { margin-top: 4px; font-size: 12px; gap: 3px }
+  .ballot-footer, .ballot-intro { gap: 6px; padding: 15px }
+}
+@media (max-width: 530px) {
+  .project-body strong { font-size: 16px }
+  .ballot-intro p { max-width: 33ch }
+  .ballot-footer .row { width: 100%; margin-top: 8px }
+  .ballot-footer button { flex: auto; padding-inline: 7px }
+  .ballot-links a, .ballot p { font-size: 13px }
+}

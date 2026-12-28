@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, realpathSync, lstatSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { contracts, contractTests, src, test, web } from "./inputs.ts"
+import { addonFiles, ballot, extend, type Addon } from "./addons.ts"
 import { guide } from "./guide.ts"
 import { counter, counterTest } from "./example.ts"
 
@@ -20,7 +21,7 @@ const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter
 
 // This reviewed list is the only source of output files. Never copy an entire checkout.
 export const template = [
-  ...contracts, ...src, ...test, ...web, ...minimal.values(),
+  ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
   "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
@@ -36,29 +37,35 @@ export type Profile = "full" | "app" | "minimal"
 const lock = ".scaffold-tevm.json"
 const hash = (content: Buffer) => createHash("sha256").update(content).digest("hex")
 const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
-function inputs(profile: Profile) {
+function inputs(profile: Profile, addon: Addon) {
+  if (addon !== "none" && profile !== "minimal") throw Error("Use the minimal profile for the ballot add-on.")
   if (profile === "full") return template
   const app = template.filter(f => !f.startsWith(".smithers/"))
   if (profile === "app") return app
   const omit = new Set(["docs/playground.png", "docs/quality.md", "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
     ...contractTests, ...contracts.filter(file => file.endsWith(".sol"))])
-  return [...app.filter(file => !omit.has(file)), ...exampleFiles.keys()].sort()
+  return extend([...app.filter(file => !omit.has(file)), ...exampleFiles.keys()].sort(), addon)
 }
 
-function sourceFor(file: string, profile: Profile) {
+function sourceFor(file: string, profile: Profile, addon: Addon) {
+  if (addon === "ballot") {
+    const source = ballot.files.get(file) ?? ballot.overlays.get(file)
+    if (source) return source
+  }
   if (file === "AGENTS.md") return ".smithers/guide.ts"
   if (profile !== "minimal") return file
   if (exampleFiles.has(file)) return ".smithers/example.ts"
   return minimal.get(file) ?? file
 }
 
-export function prepare(destination: string, profile: Profile) {
+export function prepare(destination: string, profile: Profile, addon: Addon = "none") {
   const path = resolve(destination)
   const slug = basename(path)
   if (!validName(slug)) throw Error("Use a lowercase project name with letters, digits and dashes.")
   const target = join(realpathSync(dirname(path)), slug)
   if (lstatSync(target, { throwIfNoEntry: false })) throw Error("Destination already exists. Choose a new directory.")
-  for (const file of inputs(profile)) checkSource(sourceFor(file, profile))
+  for (const file of inputs(profile, addon)) checkSource(sourceFor(file, profile, addon))
+  if (addon === "ballot") { checkSource(ballot.css); checkSource(ballot.intro) }
   return target
 }
 
@@ -68,17 +75,26 @@ function checkSource(file: string) {
   return source
 }
 
-function render(file: string, name: string, profile: Profile) {
-  if (file === "AGENTS.md") return Buffer.from(guide(profile))
+function render(file: string, name: string, profile: Profile, addon: Addon) {
+  if (file === "AGENTS.md") return Buffer.from(guide(profile, addon))
   if (profile === "minimal") {
     const renderExample = exampleFiles.get(file)
     if (renderExample) return Buffer.from(renderExample("Counter"))
   }
-  const input = readFileSync(checkSource(sourceFor(file, profile)))
+  const input = readFileSync(checkSource(sourceFor(file, profile, addon)))
+  if (addon === "ballot") {
+    if (file === "web/style.css") return Buffer.concat([input, readFileSync(checkSource(ballot.css))])
+    if (file === "README.md") {
+      const counter = input.toString().replace("# Counter on Scaffold TEVM", "## Counter walkthrough")
+        .replace("5173](http://127.0.0.1:5173).", "5173/#code/Counter/read](http://127.0.0.1:5173/#code/Counter/read).")
+      return Buffer.from(readFileSync(checkSource(ballot.intro), "utf8") + "\n" + counter)
+    }
+  }
   if (profile !== "full") {
     if (file === "package.json") {
       const pkg = JSON.parse(input.toString())
       pkg.name = name
+      if (addon === "ballot") pkg.scripts["test:browser"] += " && bun test/ballot.ts"
       for (const script of Object.keys(pkg.scripts)) {
         if (script.startsWith("factory:") || ["tools:install", "ci", "create", "bootstrap"].includes(script)) delete pkg.scripts[script]
       }
@@ -111,26 +127,26 @@ function render(file: string, name: string, profile: Profile) {
   return input
 }
 
-function planProject(destination: string, profile: Profile) {
-  const directory = prepare(destination, profile)
+function planProject(destination: string, profile: Profile, addon: Addon) {
+  const directory = prepare(destination, profile, addon)
   const name = basename(directory)
-  const files = inputs(profile).map(file => ({ file, content: render(file, name, profile) }))
-  const manifest = { version: 1, name, profile, files: Object.fromEntries(files.map(f => [f.file, hash(f.content)])) }
+  const files = inputs(profile, addon).map(file => ({ file, content: render(file, name, profile, addon) }))
+  const manifest = { version: 1, name, profile, addon, files: Object.fromEntries(files.map(f => [f.file, hash(f.content)])) }
   files.push({ file: lock, content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n") })
   const digest = createHash("sha256")
   for (const { file, content } of files) {
     digest.update(file).update("\0").update(String(content.length)).update("\0").update(content)
   }
-  return { directory, profile, files, digest: digest.digest("hex") }
+  return { directory, profile, addon, files, digest: digest.digest("hex") }
 }
 
-export function previewProject(destination: string, profile: Profile) {
-  const { files, ...plan } = planProject(destination, profile)
+export function previewProject(destination: string, profile: Profile, addon: Addon = "none") {
+  const { files, ...plan } = planProject(destination, profile, addon)
   return { ...plan, files: files.length, create: files.map(f => f.file), preview: true }
 }
 
-export function writeProject(destination: string, profile: Profile) {
-  const { directory, files, digest } = planProject(destination, profile)
+export function writeProject(destination: string, profile: Profile, addon: Addon = "none") {
+  const { directory, files, digest } = planProject(destination, profile, addon)
   const written: string[] = []
   const directories = new Set<string>()
   // Exclusive mkdir is the reservation. Never remove or reuse an existing destination.
@@ -151,7 +167,7 @@ export function writeProject(destination: string, profile: Profile) {
       written.push(path)
       if (!readFileSync(path).equals(content)) throw Error("Content mismatch for " + file)
     }
-    return { directory, profile, files: files.length, digest }
+    return { directory, profile, addon, files: files.length, digest }
   } catch (error) {
     for (const path of written.reverse()) unlinkSync(path)
     for (const path of [...directories].reverse()) rmdirSync(path)
@@ -177,20 +193,20 @@ export function reviewProject(destination: string) {
   const directory = realpathSync(resolve(destination))
   const raw = existing(directory, lock)
   if (!raw) throw Error("No .scaffold-tevm.json in " + directory)
-  const { version, name, profile, files } = JSON.parse(raw.toString())
+  const { version, name, profile, addon = "none", files } = JSON.parse(raw.toString())
   if (version !== 1 || typeof name !== "string" || !validName(name) || !["full", "app", "minimal"].includes(profile)
-    || !files || typeof files !== "object" || Array.isArray(files)
+    || (addon !== "none" && addon !== "ballot") || !files || typeof files !== "object" || Array.isArray(files)
     || !Object.values(files).every(v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v))) {
     throw Error("Invalid starter manifest")
   }
   const changes = { local: [] as string[], updates: [] as string[], conflicts: [] as string[],
     added: [] as string[], deleted: [] as string[], retired: [] as string[] }
   let unchanged = 0
-  const paths = inputs(profile)
+  const paths = inputs(profile, addon)
   for (const file of paths) {
     const previous = Object.hasOwn(files, file) ? files[file] : undefined
     const current = existing(directory, file)
-    const upstream = hash(render(file, name, profile))
+    const upstream = hash(render(file, name, profile, addon))
     const local = current && hash(current)
     if (local === upstream) unchanged++
     else if (!previous && !current) changes.added.push(file)
@@ -200,5 +216,5 @@ export function reviewProject(destination: string) {
     else changes.local.push(file)
   }
   changes.retired = Object.keys(files).filter(file => !paths.includes(file)).sort()
-  return { directory, name, profile: profile as Profile, unchanged, ...changes }
+  return { directory, name, profile: profile as Profile, addon: addon as Addon, unchanged, ...changes }
 }

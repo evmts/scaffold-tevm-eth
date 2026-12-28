@@ -10,6 +10,7 @@ import { Effect } from "effect"
 import { review } from "./review.ts"
 import { addContract } from "./contract.ts"
 import { createProject } from "./create.ts"
+import { extend } from "./addons.ts"
 import { previewProject, template } from "./project.ts"
 
 function verifyWorkflow(source: string, jobs: string[]) {
@@ -41,6 +42,8 @@ test("projected Smithers flows expose their typed inputs", () => {
   const flow = (id: string) => JSON.parse(readFileSync(".smithers/factory.json", "utf8"))
     .flows.find((f: { id: string }) => f.id === id)
   assert.deepEqual(flow("create").inputSchema.schema.properties.profile.enum, ["full", "app", "minimal"])
+  assert.deepEqual(flow("create").inputSchema.schema.properties.addon.anyOf[0].enum, ["none", "ballot"])
+  assert.ok(!flow("create").inputSchema.schema.required.includes("addon"))
   for (const name of ["create", "review"]) {
     assert.equal(flow(name).inputSchema.schema.properties.destination.type, "string")
   }
@@ -256,6 +259,47 @@ test("contract generation preserves the project on collisions, invalid paths and
   symlinkSync(parent, join(directory, "contracts"), "dir")
   assert.match(String(await fail(name)), /Unsafe project directory/)
   assert.deepEqual(readFileSync(registry), original)
+})
+
+test("the ballot add-on previews all files, detects collisions and participates in three-way review", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-ballot-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const destination = join(parent, "community")
+  const path = (file: string) => join(destination, file)
+  assert.throws(() => extend(["contracts/TownVote.sol"], "ballot"), /overwrite/)
+  assert.throws(() => extend([], "ballot"), /integration point/)
+  assert.throws(() => previewProject(destination, "app", "ballot"), /minimal/)
+  const plan = previewProject(destination, "minimal", "ballot")
+  assert.ok(!existsSync(destination))
+  const receipt = await Effect.runPromise(createProject(destination, "minimal", "ballot"))
+  assert.equal(receipt.digest, plan.digest)
+  assert.equal(receipt.files, plan.create.length)
+  assert.equal(receipt.addon, "ballot")
+  for (const file of ["contracts/TownVote.sol", "test/TownVote.test.ts", "web/extension.ts", "test/ballot.ts"]) {
+    assert.ok(plan.create.includes(file))
+    assert.ok(existsSync(path(file)))
+  }
+  const initial = await Effect.runPromise(review(destination))
+  assert.equal(initial.unchanged, receipt.files - 1)
+  assert.equal(initial.addon, "ballot")
+  const manifest = path(".scaffold-tevm.json")
+  const lock = JSON.parse(readFileSync(manifest, "utf8"))
+  const oldVersion = createHash("sha256").update("earlier").digest("hex")
+  lock.files["test/ballot.ts"] = oldVersion
+  lock.files["contracts/TownVote.sol"] = oldVersion
+  writeFileSync(path("web/extension.ts"), "preserve my UI")
+  writeFileSync(path("test/ballot.ts"), "earlier")
+  writeFileSync(path("contracts/TownVote.sol"), "my edits")
+  writeFileSync(manifest, JSON.stringify(lock))
+  const result = await Effect.runPromise(review(destination))
+  assert.deepEqual(result.updates, ["test/ballot.ts"])
+  assert.deepEqual(result.conflicts, ["contracts/TownVote.sol"])
+  assert.deepEqual(result.local, ["web/extension.ts"])
+  await Effect.runPromise(Effect.flip(createProject(destination, "minimal", "ballot")))
+  assert.equal(readFileSync(path("web/extension.ts"), "utf8"), "preserve my UI")
+  lock.addon = "../other"
+  writeFileSync(manifest, JSON.stringify(lock))
+  assert.match(String(await Effect.runPromise(Effect.flip(review(destination)))), /Invalid starter manifest/)
 })
 
 test("minimal profile starts from one Counter and tracks its generated files for upgrades", async t => {

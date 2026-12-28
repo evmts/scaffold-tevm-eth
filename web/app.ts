@@ -8,6 +8,7 @@ import { details, type Pane } from "./details.ts"
 import { mount as mountInspector } from "./inspection.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
+import { extension } from "./extension.ts"
 import { eventHistory } from "./feed.ts"
 import { Pages, filterLink } from "./history.ts"
 import { Connection } from "./connection.ts"
@@ -61,10 +62,32 @@ function network() {
     <p>Restarting the server resets this in-memory chain.</p>`)
 }
 
+let unmount: (() => void) | undefined
 function render(update = false) {
   pages.update(data, location.hash)
   const { page, name, tab } = route(location.hash, data)
   const main = $("main")
+  const screen = data.contracts.some(c => c.name === extension?.contract) ? extension : undefined
+  if (unmount) {
+    unmount()
+    unmount = undefined
+    document.body.append(toast)
+  }
+  if (screen && (!location.hash || location.hash === "#app")) {
+    editor.detach()
+    document.title = screen.title + " · Scaffold TEVM"
+    document.documentElement.classList.toggle("dark", dark)
+    $("header").innerHTML = navigation("app", from, dark, !!data.width, screen.title)
+    const active = document.activeElement?.getAttribute("data-focus")
+    main.innerHTML = heading(data, esc(screen.title)) + '<div id="application"></div>'
+    main.append(toast)
+    unmount = screen.mount($("#application"), data, from, (task, write) => {
+      if (connection.blocked) return notice("Reconnect to ZEVM to continue", true)
+      submit(task, write)
+    })
+    if (active) main.querySelector<HTMLElement>(`[data-focus="${CSS.escape(active)}"]`)?.focus({ preventScroll: true })
+    return
+  }
   document.title = (page === "code" ? (name || "Debug contracts") + " · " + tab : page === "search" ? "Explorer" : "Playground") + " · Scaffold TEVM"
   // Live changes must not replace the form node under the user's cursor.
   if (update && main.querySelector(".heading")) {
@@ -115,7 +138,7 @@ function render(update = false) {
   }
   editor.detach()
   document.documentElement.classList.toggle("dark", dark)
-  $("header").innerHTML = navigation(page, from, dark, data.width > 0)
+  $("header").innerHTML = navigation(page, from, dark, data.width > 0, screen?.title)
   main.innerHTML = page === "code" ? debug(data, name, tab, pages) : page === "search" ?
     explorer(data, pages) : editor.view(data, from)
   if (page === "play") editor.attach(main, () => busy)

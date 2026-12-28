@@ -135,6 +135,7 @@ label input { display: block; margin-top: 6px }
 [aria-pressed=true].plain { background: var(--tint); color: var(--violet) }
 #toast { position: fixed; z-index: 5; bottom: 22px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 92%; overflow-wrap: anywhere; color: white; border-radius: 12px; background: #211d37; padding: 14px 22px; box-shadow: 0 5px 15px #1c15382b; font-size: 14px }
 #toast.failure { background: #99284d }
+main #toast { position: static; transform: none; max-width: 100%; margin: 12px auto 0; padding: 9px 14px }
 [aria-busy=true] button { cursor: progress }
 .debug { display: grid; grid-template-columns: minmax(198px, 23%) minmax(0, 1fr); gap: 22px; align-items: start }
 .deploy-picker { display: none }
@@ -367,7 +368,7 @@ dialog .copied { position: absolute; right: 38px; background: var(--positive); c
 .inspection .raw-copy { margin: 0 0 10px; font-size: 13px }
 .tx .count { color: var(--muted); font-size: 12px; font-weight: 550 }
 .inspection .values code { display: block; max-height: 120px; overflow: auto; white-space: pre-wrap }
-#toast button.plain { color: #cdbaff; margin-left: 6px }
+#toast button.plain { color: #cdbaff; margin: -4px 0 -4px 6px; padding: 4px; min-height: 32px }
 @media (max-width: 530px) {
   .inspection .tabs { gap: 10px }
   .inspection .tabs button.plain { font-size: 12px }
