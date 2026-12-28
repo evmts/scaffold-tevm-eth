@@ -155,6 +155,11 @@ test("read, simulate and write an upstream contract, and pass its address to a c
     const project = yield* deployProject({ Peer, Next: Peer, Free: { ...Peer, abi: [] } }, chained, elsewhere)
     expect(project.contracts.map(c => c.name)).toEqual(["Free"])
     expect(project.absent).toEqual(["Upstream", "Peer", "Next"])
+    // A malformed reference fails here too, as it would on a fork.
+    for (const arg of [{ contract: ["Upstream"] }, { contract: "Upstream", account: 0 }]) {
+      const error = yield* Effect.flip(deployProject({ Peer }, { ...plan, steps: [{ name: "Peer", args: [arg] }] }, elsewhere))
+      expect(error.message).toContain("Use an address reference")
+    }
   }).pipe(Effect.provide(LocalChain)))
 }, 30_000)
 
@@ -179,7 +184,7 @@ test("accept explorer ABIs from old compilers and name the field to fix in a bad
   expect(() => parseExternal({ WETH: { address: address.replace("C02a", "c02a"), abi: [] } })).toThrow("Check the address of WETH")
   expect(() => parseExternal({ WETH: { address, abi: ["deposit()"] } })).toThrow("Check the ABI of WETH")
   for (const entry of [{ type: "function" }, { type: "event", inputs: [] }, { type: "function", name: "f", inputs: [{ name: "x" }] },
-    { type: "function", name: "f", inputs: {} }, { type: "function", name: "f", outputs: [{ type: "tuple" }] }]) {
+    { type: "function", name: "f", inputs: null }, { type: "event", name: "E", inputs: null }, { type: "function", name: "f", inputs: {} }, { type: "function", name: "f", outputs: [{ type: "tuple" }] }]) {
     expect(() => parseExternal({ WETH: { address, abi: [entry] } })).toThrow("Check the ABI of WETH")
   }
   expect(() => parseExternal({ WETH: { address, abi: [] } }, ["WETH"])).toThrow("also a local contract")
@@ -312,7 +317,9 @@ test("compile, script and test a project whose constructor needs an upstream con
   }
   for (const url of [base + "rpc?key=secret", ""]) {
     writeFileSync(file("src/generated.ts"), readFileSync(file("src/generated.ts"), "utf8").replace(/export const external = [^]*?(?=\nexport const artifacts)/, "export const external = {} as const"))
-    expect(execute("src/compile.ts", url)).toContain("Updated deployments")
+    const log = execute("src/compile.ts", url)
+    expect(log).toContain("Updated deployments")
+    expect(log.includes("not checked: Upstream, Peer")).toBe(!url)
     const [names, absent] = JSON.parse(execute("src/script.ts", url))
     expect(names.includes("Peer")).toBe(!!url)
     expect(names.includes("Upstream")).toBe(!!url)

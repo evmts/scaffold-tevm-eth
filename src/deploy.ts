@@ -51,7 +51,8 @@ function resolve(value: unknown, accounts: readonly Address[], deployed: Map<str
 
 const references = (value: unknown, names: readonly string[]): boolean => Array.isArray(value)
   ? value.some(v => references(v, names))
-  : !!value && typeof value === "object" && "contract" in value && names.includes(String(value.contract))
+  : !!value && typeof value === "object" && Object.keys(value).length === 1 &&
+    "contract" in value && typeof value.contract === "string" && names.includes(value.contract)
 
 // Resolve references against this chain only. A failed deployment stops the
 // sequence, so no later step can accidentally receive an address from a prior run.

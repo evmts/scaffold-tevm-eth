@@ -131,8 +131,9 @@ export const compile = (force = false) => Effect.gen(function* () {
       Promise.all([import("./deploy.ts"), import("./stack.ts"), import("./fork.ts")]))
     // A constructor may call a contract that only exists on the forked network.
     const fork = yield* resolveFork(process.env)
-    yield* (fork ? prepareFork(fork) : Effect.void).pipe(
+    const { absent } = yield* (fork ? prepareFork(fork) : Effect.void).pipe(
       Effect.andThen(deployProject(artifacts, localPlan, external)), Effect.provide(Layer.fresh(chain(fork))))
+    if (absent.length) yield* Effect.logWarning(`Not on ${fork ? "chain " + fork.chainId : "an empty chain"}, so not checked: ${absent.join(", ")}`)
   }
   if (code !== current) yield* Effect.promise(() => Bun.write(target, code))
   yield* Effect.log((!force && built !== undefined ? "Updated deployments for " : "Compiled ") + Object.keys(artifacts).join(", "))

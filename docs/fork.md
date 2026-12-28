@@ -64,7 +64,7 @@ console.log(await Effect.runPromise(program.pipe(Effect.provide(chain(fork)))))
 FORK_URL=https://ethereum-rpc.publicnode.com bun src/weth.ts
 ```
 
-It prints `1n`. Each run starts a fresh fork.
+It prints the new balance, `1n` if the account held no WETH before. Each run starts a fresh fork.
 
 To pass the address to a constructor, reference the name in [contracts/deploy.json](../contracts/deploy.json) as you would a local contract:
 
@@ -72,7 +72,7 @@ To pass the address to a constructor, reference the name in [contracts/deploy.js
 { "steps": [{ "name": "Vault", "args": [{ "contract": "WETH" }] }], "includeRemaining": true }
 ```
 
-On a chain where WETH has no code, both WETH and Vault are left out and Debug contracts names them. `bun run dev`, `bun run test` and `bun run demo` keep working with your other contracts. To check Vault's constructor when you compile, set `FORK_URL`.
+On a chain where WETH has no code, both WETH and Vault are left out and Debug contracts names them. `bun run dev`, `bun run test` and `bun run demo` keep working with your other contracts. The compiler lists what it could not check. To check Vault's constructor too, set `FORK_URL`.
 
 ## Act as any account
 

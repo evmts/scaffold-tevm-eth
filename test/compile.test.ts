@@ -60,7 +60,17 @@ test("doctor names the entry to fix in the external contracts", async () => {
   await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const { path } = yield* project
     writeFileSync(path("contracts/external.json"), JSON.stringify({ Token: { address: "0x12", abi: [] } }))
-    yield* Effect.acquireRelease(Effect.sync(() => process.chdir(path("."))), () => Effect.sync(() => process.chdir(cwd)))
+    // Never contact an endpoint from the developer's own .env.
+    const { FORK_URL, FORK_BLOCK } = process.env
+    yield* Effect.acquireRelease(Effect.sync(() => {
+      process.chdir(path("."))
+      delete process.env.FORK_URL
+      delete process.env.FORK_BLOCK
+    }), () => Effect.sync(() => {
+      process.chdir(cwd)
+      if (FORK_URL !== undefined) process.env.FORK_URL = FORK_URL
+      if (FORK_BLOCK !== undefined) process.env.FORK_BLOCK = FORK_BLOCK
+    }))
     expect(yield* doctor).toMatchObject({ status: "fail", message: expect.stringContaining("Check the address of Token") })
   })))
 }, 30_000)
