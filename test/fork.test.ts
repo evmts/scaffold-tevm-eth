@@ -42,12 +42,19 @@ const run = <A, E>(origin: Fork, program: Effect.Effect<A, E, any>) =>
 test("deploy on top of upstream state without writing back or walking its history", async () => {
   const before = await state()
   const origin = await fork()
-  expect(origin).toMatchObject({ block: before.blocks[0].height, chainId: 900 })
+  expect(origin).toMatchObject({ block: before.blocks[0].height, chainId: 1 })
   await run(origin, Effect.gen(function* () {
     const app = yield* createStudio(origin)
     const initial = yield* app.stateFor(friend)
     expect(initial).toMatchObject({ first: origin.block, fork: { host: origin.host, block: origin.block } })
     expect(initial.accounts.at(-1)!.balance).toBe("2500000000000000000")
+    // Permits name the network, so contracts here must see the upstream ID.
+    // This code returns CHAINID.
+    const reader = "0x" + "46".repeat(20)
+    yield* tevmSetCode(reader as `0x${string}`, "0x4660005260206000f3")
+    const call = yield* app.rpc({ jsonrpc: "2.0", id: 1, method: "eth_call", params: [{ to: reader }, "latest"] })
+    expect(call).toMatchObject({ result: "0x" + "1".padStart(64, "0") })
+    expect(initial.chainId).toBe(1)
     // ZEVM omits the transactions of the forked block. Never report that as zero.
     const [starting] = initial.blocks.slice(-1)
     expect(starting).toMatchObject({ height: origin.block, hash: before.blocks[0].hash, upstream: true })
@@ -209,12 +216,12 @@ test("replay a forked session at its original block after the upstream moves on"
       return api("api/replay", { through: 0 }, session)
     })
   }))
-  expect(recording).toMatchObject({ version: 1, fork: { chainId: 900, block: origin.block }, steps: [{ expect: { status: "confirmed" } }] })
+  expect(recording).toMatchObject({ version: 1, fork: { chainId: 1, block: origin.block }, steps: [{ expect: { status: "confirmed" } }] })
   expect(JSON.stringify(recording)).not.toContain("127.0.0.1")
   expect(await Effect.runPromise(replay(recording, await fork(origin.block)))).toEqual({ passed: 1 })
   for (const upstream of [undefined, await fork()]) {
     const error = await Effect.runPromise(Effect.flip(replay(recording, upstream)))
-    expect(error.message).toContain("Recorded on a fork of chain 900 at block " + origin.block)
+    expect(error.message).toContain("Recorded on a fork of chain 1 at block " + origin.block)
   }
 }, 30_000)
 

@@ -1,16 +1,16 @@
 import { Effect } from "effect"
 
 // ZEVM reads its upstream synchronously, so an upstream needs its own process.
-// This one is another copy of the starter. No test here contacts a public RPC.
+// This one is another copy of the starter, posing as chain 1. No test here contacts a public RPC.
 const source = `
 import { Effect } from "effect"
 import { serve } from "./src/server.ts"
-import { LocalChain } from "./src/stack.ts"
+import { chain } from "./src/stack.ts"
 await Effect.runPromise(Effect.gen(function* () {
   const { server } = yield* serve(0)
   console.log(server.url.href)
   yield* Effect.never
-}).pipe(Effect.scoped, Effect.provide(LocalChain)))`
+}).pipe(Effect.scoped, Effect.provide(chain(undefined, 1))))`
 
 export async function startUpstream() {
   const child = Bun.spawn([process.execPath, "-e", source], { stdout: "pipe", stderr: "inherit", stdin: "ignore" })

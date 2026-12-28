@@ -1,6 +1,6 @@
 # Fork a live network
 
-Run your contracts against real mainnet state. ZEVM reads accounts, code and storage from an RPC endpoint when it first needs them, and keeps every write on your machine.
+Run your contracts against real mainnet state. ZEVM reads accounts, code and storage from an RPC endpoint when it first needs them, and keeps every write on your machine. The fork reports the upstream chain ID, so `block.chainid` and permits behave as they do on the live network.
 
 ```sh
 bun run fork
@@ -84,7 +84,6 @@ Open the local wallet and enter any address to impersonate it. Transfers and wri
 
 ## Limits
 
-- The chain ID stays 900, so `block.chainid` differs from the upstream network. Signatures and permits that hard-code another chain ID will fail.
 - The explorer starts at the forked block. Use a public explorer for earlier transactions and events.
 - Many public endpoints drop state after a few minutes. If a read fails later in a session, restart the fork or use an archive endpoint.
 - Reads block the local server while they wait for the endpoint. The first call to a large contract can take a few seconds.

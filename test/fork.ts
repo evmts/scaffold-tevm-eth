@@ -42,7 +42,7 @@ const main = Effect.gen(function* () {
       await check(".contract-title", "contracts/external.json")
       assert.equal(await evaluate("document.querySelectorAll('.record-tools [data-query]').length"), 0)
       await check("header .network", "Fork #" + fork.block)
-      await wait("document.querySelector('.absent')?.textContent.includes('Elsewhere. Check the address on chain 900')")
+      await wait("document.querySelector('.absent')?.textContent.includes('Elsewhere. Check the address on chain 1')")
       await inspect("fork-debug")
       assert.equal(await evaluate("document.querySelector('.absent').checkVisibility()"), true)
       await press("header .network")
