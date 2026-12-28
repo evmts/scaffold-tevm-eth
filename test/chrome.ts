@@ -3,7 +3,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { Effect } from "effect"
+import { Effect, Exit } from "effect"
 
 const browserPath = () => {
   const path = process.env.CHROME_PATH ?? Bun.which("google-chrome") ?? Bun.which("chromium")
@@ -15,9 +15,78 @@ const browserPath = () => {
 function protocol(socket: WebSocket) {
   let seq = 0
   const errors: string[] = []
+  // Keep request metadata only. Wallet addresses, RPC parameters, response
+  // bodies and URL query strings do not belong in diagnostics.
+  const requests = new Map<string, string>()
+  const expected: string[] = []
+  const rpcBodies = new Set<string>()
+  const checks = new Set<Promise<void>>()
+  const checkReply = async (requestId: string, label: string) => {
+    try {
+      const { body, base64Encoded } = await send<{ body: string, base64Encoded: boolean }>(
+        "Network.getResponseBody", { requestId })
+      const response = JSON.parse(base64Encoded ? Buffer.from(body, "base64").toString() : body)
+      const replies: unknown[] = Array.isArray(response) ? response : [response]
+      if (!replies.length) throw Error()
+      for (const reply of replies) {
+        if (!reply || typeof reply !== "object" || !("jsonrpc" in reply) || reply.jsonrpc !== "2.0") throw Error()
+        if ("error" in reply) errors.push(label + " JSON-RPC error")
+        else if (!("result" in reply)) throw Error()
+      }
+    } catch { errors.push(label + " unreadable response") }
+  }
+  const expectBadInput = (command: string) => expected.push("POST /api " + command + " 400")
+  let blocked: string | undefined
+  function networkFailure(message: string) {
+    if (expected[0] === message) expected.shift()
+    else errors.push(message)
+  }
+  const network = (method: string, params: {
+    requestId: string, request: { url: string, method: string, postData?: string },
+    response: { status: number }, blockedReason?: string, errorText?: string, canceled?: boolean
+  }) => {
+    const id = params.requestId
+    if (method === "Network.requestWillBeSent") {
+      const url = new URL(params.request.url)
+      if (!["127.0.0.1", "localhost"].includes(url.hostname)) return
+      let name = params.request.method + " " + url.pathname
+      if (url.pathname === "/api" && params.request.postData) {
+        try {
+          const operation = JSON.parse(params.request.postData)._tag
+          if (typeof operation === "string" && /^[A-Za-z]+$/.test(operation)) name += " " + operation
+        } catch {}
+      }
+      requests.set(id, name)
+    }
+    const label = requests.get(id)
+    if (!label) return
+    if (method === "Network.responseReceived" && params.response.status >= 400) {
+      networkFailure(label + " " + params.response.status)
+    }
+    if (method === "Network.responseReceived" && ["POST /rpc", "POST /public"].includes(label) && params.response.status === 200) {
+      rpcBodies.add(id)
+    }
+    if (method === "Network.loadingFinished" && rpcBodies.has(id)) {
+      const check = checkReply(id, label)
+      checks.add(check)
+      void check.finally(() => checks.delete(check))
+    }
+    if (method === "Network.loadingFailed" && !params.canceled &&
+        !(label === "GET " + blocked && params.blockedReason === "inspector")) {
+      networkFailure(label + " " + params.errorText)
+    }
+    if (method === "Network.loadingFailed" || method === "Network.loadingFinished") {
+      rpcBodies.delete(id)
+      requests.delete(id)
+    }
+  }
   const pending = new Map<number, { resolve: (r: unknown) => void, reject: (e: Error) => void }>()
   socket.onmessage = event => {
     const { id, result, error, method, params } = JSON.parse(event.data)
+    if (method?.startsWith("Network.")) network(method, params)
+    if (method === "Runtime.consoleAPICalled" && ["error", "assert"].includes(params.type)) {
+      errors.push("console." + params.type + " in the browser")
+    }
     if (method === "Runtime.exceptionThrown") {
       const detail = params.exceptionDetails
       errors.push(detail.exception?.description ?? detail.text)
@@ -56,9 +125,9 @@ function protocol(socket: WebSocket) {
     send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false })
   // Route pointer input through Chrome's real hit testing. A DOM click
   // would silently bypass a dialog, a loading overlay or a disabled control.
-  const press = async (selector: string) => {
+  const hit = async (selector: string) => {
     const target = `document.querySelector(${JSON.stringify(selector)})`
-    await wait(`${target} && !${target}.matches(":disabled") && !document.body.hasAttribute("aria-busy")`)
+    await wait(`${target}?.getClientRects().length && !${target}.matches(":disabled") && !document.body.hasAttribute("aria-busy")`)
     const { x, y } = await evaluate<{ x: number, y: number }>(`(async () => {
       const node = ${target}
       node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })
@@ -69,12 +138,35 @@ function protocol(socket: WebSocket) {
       if (!hit || !node.contains(hit)) throw Error("Obscured " + ${JSON.stringify(selector)} + " by " + (hit?.tagName ?? "viewport"))
       return { x, y }
     })()`)
+    return { x, y }
+  }
+  const press = async (selector: string) => {
+    const { x, y } = await hit(selector)
     await send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y })
     for (const type of ["mousePressed", "mouseReleased"]) {
       await send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 })
     }
   }
-  return { send, evaluate, wait, viewport, errors, press }
+  const tap = async (selector: string) => {
+    await send("Emulation.setTouchEmulationEnabled", { enabled: true })
+    try {
+      const point = await hit(selector)
+      await send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+      await send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    } finally { await send("Emulation.setTouchEmulationEnabled", { enabled: false }) }
+  }
+  const block = async (path?: "/api/state" | "/api/version") => {
+    if (path) blocked = path
+    await send("Network.setBlockedURLs", { urls: path ? ["*" + path + "*"] : [] })
+    blocked = path
+  }
+  async function assertHealthy() {
+    await evaluate("true")
+    await Promise.all(checks)
+    if (errors.length) throw Error(errors.join("\n"))
+    if (expected.length) throw Error("Expected a validation response for " + expected.join(", "))
+  }
+  return { send, evaluate, wait, viewport, errors, press, tap, block, expectBadInput, assertHealthy }
 }
 
 export type Chrome = ReturnType<typeof protocol>
@@ -120,5 +212,17 @@ export const chrome = Effect.gen(function* () {
     socket.onopen = () => resolve()
     socket.onerror = () => reject(Error("Cannot connect to Chrome"))
   })).pipe(Effect.timeout("10 seconds"))
-  return protocol(socket)
+  const browser = protocol(socket)
+  yield* Effect.tryPromise(() => browser.send("Network.enable"))
+  // Only capture failures when explicitly requested, while the profile and
+  // socket are alive. A diagnostic failure must not obscure the original.
+  yield* Effect.addFinalizer(exit => {
+    const directory = process.env.SCREENSHOTS
+    if (!Exit.isFailure(exit) || !directory) return Effect.void
+    return Effect.tryPromise(async () => {
+      const screenshot = await browser.send<{ data: string }>("Page.captureScreenshot", { format: "png" })
+      await Bun.write(join(directory, "failure-" + Date.now() + ".png"), Buffer.from(screenshot.data, "base64"))
+    }).pipe(Effect.timeout("3 seconds"), Effect.ignore)
+  })
+  return browser
 })

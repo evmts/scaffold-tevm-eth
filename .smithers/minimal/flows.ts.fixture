@@ -6,16 +6,11 @@ import { chrome } from "./chrome.ts"
 
 const main = Effect.gen(function* () {
   const { server } = yield* serve(0)
-  const { send, evaluate, wait, viewport, errors } = yield* chrome
+  const { send, evaluate, wait, viewport, press: click, assertHealthy } = yield* chrome
   yield* Effect.tryPromise(async () => {
     await send("Page.enable")
     await send("Runtime.enable")
     await send("Page.navigate", { url: server.url.href + "#code/Counter/read" })
-    const click = async (selector: string) => {
-      const node = `document.querySelector(${JSON.stringify(selector)})`
-      await wait(`${node} && !document.body.hasAttribute('aria-busy')`)
-      await evaluate(`${node}.click()`)
-    }
     await wait("document.querySelector('.contract-title h2')?.textContent === 'Counter'")
     assert.equal(await evaluate(`document.querySelectorAll('nav a[href="#play"]').length`), 0)
     await click('.method [value="read"]')
@@ -41,7 +36,7 @@ const main = Effect.gen(function* () {
     await wait("document.querySelector('output pre')?.textContent === '5'")
     await click('nav a[href="#search"]')
     await wait("document.querySelector('.history')?.innerText.includes('Increased')")
-    assert.deepEqual(errors, [])
+    await assertHealthy()
     console.log("PASS  Counter read, simulation, write, decoded event, receipt and explorer")
   })
 })

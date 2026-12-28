@@ -7,7 +7,7 @@ import { chrome } from "./chrome.ts"
 
 const main = Effect.gen(function* () {
   const { server } = yield* serve(0)
-  const { send, evaluate, wait, viewport, errors, press } = yield* chrome
+  const { send, evaluate, wait, viewport, assertHealthy, press } = yield* chrome
   yield* Effect.tryPromise(async () => {
     await send("Page.enable")
     await send("Runtime.enable")
@@ -57,7 +57,7 @@ const main = Effect.gen(function* () {
     await press("dialog [data-action=revert]")
     await status("Choose a project")
     await wait("document.querySelector('.ballot-footer p')?.textContent.includes('0 voters')")
-    assert.deepEqual(errors, [])
+    await assertHealthy()
     console.log("PASS  ballot simulation, two voters, change of choice, event filter and rollback")
   })
 })

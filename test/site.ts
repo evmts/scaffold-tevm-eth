@@ -46,7 +46,7 @@ function inject() {
 }
 
 async function exercise(browser: Chrome, url: string) {
-  const { send, evaluate, wait, viewport, errors } = browser
+  const { send, evaluate, wait, viewport, press: click, assertHealthy } = browser
   const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`
   const set = (selector: string, value: string) => evaluate(`(() => {
     const el = ${q(selector)}
@@ -54,22 +54,6 @@ async function exercise(browser: Chrome, url: string) {
     if (el.value !== ${JSON.stringify(value)}) throw Error("Invalid selection")
     el.dispatchEvent(new Event(el.tagName === "SELECT" ? "change" : "input", {bubbles:true}))
   })()`)
-  const click = async (selector: string) => {
-    const el = q(selector)
-    await wait(`${el} && !${el}.disabled && ${el}.getClientRects().length`)
-    const { x, y } = await evaluate<{ x: number, y: number }>(`(async () => {
-      const node = ${el}
-      node.scrollIntoView({block:'center'})
-      await new Promise(requestAnimationFrame)
-      const box = node.getBoundingClientRect()
-      const x = box.left + box.width / 2, y = box.top + box.height / 2
-      if (!node.contains(document.elementFromPoint(x, y))) throw Error("Obscured " + node.outerHTML.slice(0,100))
-      return {x,y}
-    })()`)
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await send("Input.dispatchMouseEvent", { x, y, button: "left", clickCount: 1, type })
-    }
-  }
   const check = (message: string, selector = "#status") => wait(`${q(selector)}?.innerText.includes(${JSON.stringify(message)})`)
   const capture = async (name: string, width: number) => {
     await viewport(width, 920)
@@ -171,7 +155,7 @@ async function exercise(browser: Chrome, url: string) {
   assert.equal(await evaluate("state.sends[1].to"), undefined)
   await evaluate("scrollTo(0,0)")
   await capture("console-dark", 390)
-  assert.deepEqual(errors, [])
+  await assertHealthy()
 }
 
 const suite = Effect.gen(function* () {

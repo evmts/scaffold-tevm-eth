@@ -7,9 +7,9 @@ import { LocalChain } from "../src/stack.ts"
 import { accessibility } from "./accessibility.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 
-async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url: URL,
+async function exercise({ send, evaluate, wait, viewport, errors, press: click, tap, block, expectBadInput, assertHealthy }: Chrome, url: URL,
   report: (source: "Solidity", message?: string) => void, restart: () => void) {
-  const changeElsewhere = async (_tag: "Mine" | "Revert") => {
+  const changeElsewhere = async (_tag: "Mine" | "Revert" | "Snapshot") => {
     const response = await fetch(new URL("/api", url), {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ _tag })
     })
@@ -17,10 +17,6 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   }
   const mineElsewhere = () => changeElsewhere("Mine")
   const selector = (s: string) => `document.querySelector(${JSON.stringify(s)})`
-  const click = async (s: string) => {
-    await wait(`${selector(s)} && !document.body.hasAttribute('aria-busy')`)
-    await evaluate(`${selector(s)}.click()`)
-  }
   const fill = async (s: string, text: string) => {
     await wait(selector(s))
     await evaluate(`(() => {
@@ -90,6 +86,29 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   assert.equal(script.headers.get("content-encoding"), null)
   assert.equal((await script.arrayBuffer()).byteLength, resources[0].bytes)
   assert.equal((await fetch(new URL("chunk-00000000.js", url))).status, 404)
+  // Self-test the harness against four failures. Their signatures are
+  // checked in isolation before the real journey starts.
+  await evaluate(`(() => {
+    const cover = document.createElement("div")
+    cover.id = "cover"
+    cover.style.cssText = "inset:0;position:fixed;z-index:9999"
+    document.body.append(cover)
+  })()`)
+  await assert.rejects(click('[data-action="paint"]'), /Obscured/)
+  await evaluate("document.getElementById('cover').remove()")
+  await evaluate("console.error('expected harness check')")
+  await assert.rejects(assertHealthy, /console\.error/)
+  assert.deepEqual(errors.splice(0), ["console.error in the browser"])
+  assert.equal(await evaluate("fetch('/rpc', {method:'POST'}).then(r => r.status)"), 415)
+  await assert.rejects(assertHealthy, /POST \/rpc 415/)
+  assert.deepEqual(errors.splice(0), ["POST /rpc 415"])
+  await evaluate(`fetch("/rpc", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify([{ jsonrpc: "2.0", id: 1, method: "eth_chainId" },
+      { jsonrpc: "2.0", id: 2, method: "unknown" }]) }).then(r => r.text())`)
+  await assert.rejects(assertHealthy, /POST \/rpc JSON-RPC error/)
+  assert.deepEqual(errors.splice(0), ["POST /rpc JSON-RPC error"])
+  console.log("PASS  rejected overlay, browser console error, HTTP failure and partial JSON-RPC failure")
+  await evaluate("window.scrollTo(0,0)")
   await layout("playground")
   await evaluate("document.querySelector('.skip').focus()")
   await key("Enter", "Enter")
@@ -102,7 +121,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await key("ArrowUp", "ArrowUp")
   await key("ArrowRight", "ArrowRight")
   await wait("document.activeElement.title === 'Orange'")
-  await action("snapshot")
+  await changeElsewhere("Snapshot")
   await check("main", "Restore snapshot")
   assert.equal(await evaluate("document.activeElement.title"), "Orange")
   assert.equal(await evaluate(`document.querySelectorAll('.palette [tabindex="0"]').length`), 1)
@@ -238,8 +257,9 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await evaluate(`(() => {
     const form = document.querySelector("input[aria-label='x']").form
     for (const [key, value] of Object.entries({ x: 28, y: 0, color: 0 })) form.querySelector('[aria-label="' + key + '"]').value = value
-    form.querySelector('[value="simulate"]').click()
   })()`)
+  expectBadInput("Call")
+  await click('form:has([aria-label=x]) [value="simulate"]')
   await check("body", "Outside the board")
   await check(".block", height(0))
   const focus = async (selector: string, text: string) => {
@@ -307,16 +327,14 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check("main", "Transactions")
   const lookup = async (value: string) => {
     await wait("!document.body.hasAttribute('aria-busy')")
-    await evaluate(`(() => {
-      const input = document.querySelector('#lookup input')
-      input.value = ${JSON.stringify(value)}
-      input.dispatchEvent(new Event("input", { bubbles: true }))
-      input.form.requestSubmit()
-    })()`)
+    await fill("#lookup input", value)
+    await click("#lookup button")
   }
+  expectBadInput("Inspect")
   await lookup("0x123")
   await check("#lookup-message", "20-byte address")
   await wait("document.activeElement.matches('#lookup [aria-invalid=true]')")
+  expectBadInput("Inspect")
   await lookup("0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
   await check("#lookup-message", "Invalid address checksum")
   await viewport(320, 780)
@@ -362,6 +380,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await viewport(1440, 920)
   await capture("mapping", 1440)
   await focus('#slots [name=slot]', '-1')
+  expectBadInput("Storage")
   await click("#slots button")
   await check(".slot-status", "Enter a slot")
   await wait("document.querySelectorAll('.word').length === 0")
@@ -456,6 +475,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check(".details .pager", "1–12 of 14")
   await check(".event time", "UTC")
   await check(".filters span", "14 events")
+  expectBadInput("History")
   await fill("#indexed input", "0x123")
   await click("#indexed [type=submit]")
   await check(".details [role=alert]", "20-byte address")
@@ -586,7 +606,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await check("dialog", "Funded accounts")
   await key("Escape", "Escape")
   await wait("!document.querySelector('dialog').open && document.activeElement.matches('header .account')")
-  await action("wallet")
+  await tap("header .account")
   await check("dialog", "Funded accounts")
   await fill("#alias input", "0xF39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
   await click("#alias button")
@@ -621,8 +641,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await accessibility({ send, evaluate }, "transfer")
   await capture("transfer", 320)
   const beforePayment = (await (await fetch(new URL("/api/state", url))).json() as State).transactions.total
-  await send("Network.enable")
-  await send("Network.setBlockedURLs", { urls: ["*/api/state*"] })
+  await block("/api/state")
   await click("#transfer [type=submit]")
   await check("#toast", "Sent local ETH")
   await check("#connection", "Confirmed on ZEVM")
@@ -630,7 +649,7 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await action("retry")
   await wait("!document.body.hasAttribute('aria-busy')")
   await check("#connection", "Confirmed on ZEVM")
-  await send("Network.setBlockedURLs", { urls: [] })
+  await block()
   await check(".funds", "0 ETH")
   await wait("document.querySelector('#connection').hidden")
   const afterPayment = (await (await fetch(new URL("/api/state", url))).json() as State).transactions
@@ -656,11 +675,10 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   assert.equal(await evaluate("document.querySelectorAll('#connection img').length"), 0)
   report("Solidity")
   await wait("document.querySelector('#connection').hidden")
-  await send("Network.enable")
-  await send("Network.setBlockedURLs", { urls: ["*/api/version*"] })
+  await block("/api/version")
   await check("#connection", "ZEVM is offline")
   await capture("offline", 320)
-  await send("Network.setBlockedURLs", { urls: [] })
+  await block()
   await wait("document.querySelector('#connection').hidden && document.body.dataset.connection === 'online'")
   await evaluate("document.querySelector('canvas').focus()")
   await key(" ", "Space")
@@ -674,13 +692,13 @@ async function exercise({ send, evaluate, wait, viewport, errors }: Chrome, url:
   await action("reload")
   await wait("document.body?.dataset.connection === 'online' && document.querySelector('#draft')?.hidden")
   console.log("PASS  escaped build diagnostics, connection recovery, draft retained on restart and stale write blocked")
-  assert.deepEqual(errors, [])
+  await assertHealthy()
   console.log("PASS  rejected simulation, three pages at five widths, dark mode and no uncaught browser errors")
 }
 
 const main = Effect.gen(function* () {
   const { server, report, refresh } = yield* serve(0)
   const browser = yield* chrome
-  yield* Effect.tryPromise(() => exercise(browser, server.url, report, refresh)).pipe(Effect.timeout("90 seconds"))
+  yield* Effect.tryPromise(() => exercise(browser, server.url, report, refresh)).pipe(Effect.timeout("120 seconds"))
 })
 await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))

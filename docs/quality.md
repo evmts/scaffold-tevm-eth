@@ -37,6 +37,10 @@ The [original ABI uploader](https://github.com/scaffold-eth/scaffold-eth/pull/67
 
 [First-run confusion](https://github.com/scaffold-eth/scaffold-eth/pull/1), [removing examples](https://github.com/scaffold-eth/scaffold-eth-2/issues/576) and [generator consolidation](https://github.com/scaffold-eth/scaffold-eth-2/issues/1351) led to a clean-checkout preview and a single bootstrap command. The generated minimal app has neither example contract. The ballot option includes a typed voting page and its own contract, tests and pinned compiler output. Generation tests check that a local page edit, an upstream test update and conflicting Solidity changes are classified separately without overwrites. The Chrome journey simulates a vote before casting it, changes account, changes a vote, opens a filtered history and rolls back.
 
+### Catch interaction failures before shipping
+
+The [Scaffold-ETH 2 browser checks](https://github.com/scaffold-eth/scaffold-eth-2/blob/d3a8ed46c0f5e3ba67b50ea2934847b59ab5a5f6/e2e/README.md) inspired four checks of the [Chrome harness](../test/chrome.ts) itself. We cover the submit button, issue a console error, request an unsupported content type and mix a failing JSON-RPC request into a successful HTTP batch. Each must trip the corresponding assertion. The real journeys then exercise the app with mouse, keyboard and touch. The harness matches expected validation errors by operation and status, and limits offline simulations to specific GET routes. Set `SCREENSHOTS` to an ignored directory to capture the last view on failure. The images can contain account data and stay private by default.
+
 ### Design the next regression cases around transitions
 
 | Recurring evidence | End-to-end acceptance target |
