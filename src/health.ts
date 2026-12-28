@@ -89,6 +89,7 @@ export const diagnose = (options: Options) => Effect.gen(function* () {
   })))
   checks.push(yield* compilerPlan.pipe(
     Effect.map(({ fresh, built }) => compilerCheck(fresh, options.compiler, version("solc"), built !== undefined)),
+    Effect.catch(error => Effect.succeed(check("contracts", false, error.message))),
     Effect.catchCause(() => Effect.succeed(check("contracts", false, "Cannot read the Solidity sources.")))
   ))
   if (options.factory) {

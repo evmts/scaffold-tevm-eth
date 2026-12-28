@@ -103,8 +103,9 @@ function eventList(s: Session, name: string, pages: Pages) {
 }
 
 export function debug(s: Session, name: string, tab: string, pages: Pages) {
+  const absent = s.absent.length ? `<p class="absent">Not on this chain: ${esc(s.absent.join(", "))}. ${s.fork ? `Check the address on chain ${s.fork.chainId}.` : "Start with <code>bun run fork</code>."}</p>` : ""
   const c = s.contracts.find(c => c.name === name)
-  if (!c) return heading(s, "Debug contracts") + `<section class="card empty">
+  if (!c) return heading(s, "Debug contracts") + absent + `<section class="card empty">
     <h2>No contracts deployed</h2>
     <p>Add a Solidity contract under <code>contracts/</code> and check <code>contracts/deploy.json</code>.
     Set <code>includeRemaining</code> to <code>true</code> to deploy all compiled contracts.</p>
@@ -120,14 +121,13 @@ export function debug(s: Session, name: string, tab: string, pages: Pages) {
     tab === "Events" ? eventList(s, name, pages) : methods.join("") || '<p class="empty">No methods available.</p>'
   const choices = s.contracts.slice().reverse()
   const picker = choices.length > 3 || choices.some(entry => entry.name.length > 22)
-  return `${heading(s,"Debug contracts")}<div class="debug">
+  return `${heading(s,"Debug contracts")}${absent}<div class="debug">
     ${picker ? `<label class="deploy-picker">Deployed contracts (${choices.length})
       <select id="deployed">${choices.map(item => `<option ${item === c ? "selected" : ""} value="${esc(item.name)}">${esc(item.name)}</option>`).join("")}</select>
     </label>` : ""}
     <aside class="card"><div class="aside-label">Deployed contracts</div>
       ${choices.map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">
         ${icon("block",19)}<span>${esc(item.name)}<small class="mono">${short(item.address)}</small></span>${icon("next",15)}</button>`).join("")}
-      ${s.absent.length ? `<p class="absent">Not on this chain: ${esc(s.absent.join(", "))}. ${s.fork ? `Check the address on chain ${s.fork.chainId}.` : "Start with <code>bun run fork</code>."}</p>` : ""}
     </aside>
     <section class="card details"><div class="contract-title">
       <div><div class="row"><h2>${esc(c.name)}</h2>${copy(c.address)}</div>

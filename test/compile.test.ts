@@ -16,6 +16,10 @@ const project = Effect.gen(function* () {
   return { compile, generated: () => readFileSync(target, "utf8"), overwrite: (text: string) => writeFileSync(target, text),
     path: (file: string) => join(cwd, file) }
 })
+const doctor = Effect.gen(function* () {
+  const { diagnose } = yield* Effect.promise(() => import("../src/health.ts"))
+  return (yield* diagnose({ compiler: false, factory: false })).checks.find(item => item.id === "contracts")!
+})
 const built = (code: string) => code.slice(code.indexOf("\nexport const artifacts = "))
 
 test("add an external contract without a Solidity compiler", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
@@ -50,3 +54,13 @@ test("never reuse artifacts for changed Solidity or an incomplete file", () => E
   expect(compile()).toMatchObject({ ok: false, output: expect.stringContaining("Install native solc 0.8.30") })
   expect(generated()).toBe(before)
 }))), 30_000)
+
+test("doctor names the entry to fix in the external contracts", async () => {
+  const cwd = process.cwd()
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const { path } = yield* project
+    writeFileSync(path("contracts/external.json"), JSON.stringify({ Token: { address: "0x12", abi: [] } }))
+    yield* Effect.acquireRelease(Effect.sync(() => process.chdir(path("."))), () => Effect.sync(() => process.chdir(cwd)))
+    expect(yield* doctor).toMatchObject({ status: "fail", message: expect.stringContaining("Check the address of Token") })
+  })))
+}, 30_000)

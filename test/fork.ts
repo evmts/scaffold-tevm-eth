@@ -44,6 +44,7 @@ const main = Effect.gen(function* () {
       await check("header .network", "Fork #" + fork.block)
       await wait("document.querySelector('.absent')?.textContent.includes('Elsewhere. Check the address on chain 900')")
       await inspect("fork-debug")
+      assert.equal(await evaluate("document.querySelector('.absent').checkVisibility()"), true)
       await press("header .network")
       await check("dialog", "Forked from " + fork.host)
       assert.equal(await evaluate("document.body.innerHTML.includes('secret')"), false)

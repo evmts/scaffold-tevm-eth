@@ -31,13 +31,12 @@ const Step = Schema.Struct({
 })
 const Plan = Schema.Struct({ steps: Schema.Array(Step), includeRemaining: Schema.Boolean })
 
-function resolve(value: unknown, accounts: readonly Address[], deployed: Map<string, Address>, absent: readonly string[]): unknown {
-  if (Array.isArray(value)) return value.map(v => resolve(v, accounts, deployed, absent))
+function resolve(value: unknown, accounts: readonly Address[], deployed: Map<string, Address>): unknown {
+  if (Array.isArray(value)) return value.map(v => resolve(v, accounts, deployed))
   if (!value || typeof value !== "object") return value
   if (Object.keys(value).length === 1) {
     if ("contract" in value && typeof value.contract === "string") {
       const address = deployed.get(value.contract)
-      if (absent.includes(value.contract)) throw invalid(value.contract + " has no code on this chain. Start with bun run fork")
       if (!address) throw invalid("Deploy " + value.contract + " before referencing its address")
       return address
     }
@@ -50,10 +49,14 @@ function resolve(value: unknown, accounts: readonly Address[], deployed: Map<str
   throw invalid('Use an address reference like {"contract":"Token"} or {"account":0}')
 }
 
+const references = (value: unknown, names: readonly string[]): boolean => Array.isArray(value)
+  ? value.some(v => references(v, names))
+  : !!value && typeof value === "object" && "contract" in value && names.includes(String(value.contract))
+
 // Resolve references against this chain only. A failed deployment stops the
 // sequence, so no later step can accidentally receive an address from a prior run.
 export function deployContracts<T extends Record<string, Artifact>>(compiled: T, config: unknown,
-  known: readonly { name: string, address: Address }[] = [], absent: readonly string[] = []) {
+  known: readonly { name: string, address: Address }[] = [], absent: string[] = []) {
   return Effect.gen(function* () {
     const plan = yield* Schema.decodeUnknownEffect(Plan)(config, { onExcessProperty: "error" }).pipe(
       Effect.mapError(error => Error("Invalid contracts/deploy.json. " + error.message)))
@@ -73,6 +76,12 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
     const deployed: Instance<T>[] = []
     for (const step of steps) {
       const name = step.name as keyof T & string
+      // Without its external contract this one cannot start here either. Leave
+      // both out, so tests of the other contracts still run on an empty chain.
+      if (references(step.args, absent)) {
+        absent.push(name)
+        continue
+      }
       const { abi, source, bytecode, selectors, notices, slots } = compiled[name]
       const item = abi.find(entry => entry.type === "constructor")
       const inputs = (item?.inputs ?? []) as readonly Parameter[]
@@ -84,7 +93,7 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
           if ((step.args?.length ?? 0) !== inputs.length) {
             throw invalid("Expected " + inputs.length + " constructor arguments in contracts/deploy.json")
           }
-          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses, absent), i))
+          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses), i))
         })
         const amount = step.valueWei ?? "0"
         if (!/^\d{1,78}$/.test(amount) || BigInt(amount) >= 2n ** 256n) return yield* Effect.fail(invalid("Invalid valueWei"))

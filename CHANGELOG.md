@@ -4,6 +4,8 @@
 
 - Fork a live network with `bun run fork`. Contracts in `contracts/external.json` get the same forms, events, simulation and inferred types as local Solidity. A replayed session starts from its original block.
 
+- Script a fork with `createProject(fork)`. A contract whose constructor needs a missing external contract is left out with it, so the rest of the project still runs on an empty chain.
+
 - Edit `contracts/external.json` or `contracts/deploy.json` without a Solidity compiler. Only changed Solidity needs `solc`.
 
 - Start with any Bun release from 1.4.1 up to 2.0. Previously `bootstrap` and `doctor` rejected every version except 1.4.1.

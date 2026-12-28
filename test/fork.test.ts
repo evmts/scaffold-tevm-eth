@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { getAccounts, getCode, getTransactionCount, tevmSetCode } from "@tevm/effect"
 import { Effect } from "effect"
+import { readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { deployProject, type Deployment } from "../src/deploy.ts"
 import { parseExternal } from "../src/external.ts"
 import { resolveFork, type Fork } from "../src/fork.ts"
@@ -10,6 +12,7 @@ import { createApplication } from "../src/server.ts"
 import { chain, LocalChain } from "../src/stack.ts"
 import { createStudio } from "../src/studio.ts"
 import { startUpstream } from "./upstream.ts"
+import { projectCopy } from "./workspace.ts"
 
 const friend = "0x" + "42".repeat(20)
 let node: Awaited<ReturnType<typeof startUpstream>>
@@ -27,6 +30,11 @@ beforeAll(async () => {
   await send({ _tag: "Transfer", from: accounts[0].address, to: friend, value: "2.5" })
 }, 30_000)
 afterAll(() => node.stop())
+
+// Creation code that returns its own constructor argument as runtime code.
+const constructor = [{ type: "constructor", inputs: [{ name: "peer", type: "address" }], stateMutability: "nonpayable" }] as const
+const Peer = { abi: constructor, source: "contracts/Peer.sol", bytecode: "0x60206012600039602060006000f3000000000000" as const,
+  selectors: {}, slots: {}, notices: {} }
 
 const run = <A, E>(origin: Fork, program: Effect.Effect<A, E, any>) =>
   Effect.runPromise(program.pipe(Effect.provide(chain(origin))) as Effect.Effect<A, E>)
@@ -111,10 +119,6 @@ test("read, simulate and write an upstream contract, and pass its address to a c
   // The fork sees the upstream deployment. An empty local chain does not.
   const imports = parseExternal({ Upstream: { address: target.address, abi: target.abi } })
   expect(imports.Upstream.selectors).toEqual({ ...target.selectors })
-  const constructor = [{ type: "constructor", inputs: [{ name: "peer", type: "address" }], stateMutability: "nonpayable" }] as const
-  // Creation code that returns its own constructor argument as runtime code.
-  const Peer = { abi: constructor, source: "contracts/Peer.sol", bytecode: "0x60206012600039602060006000f3000000000000" as const,
-    selectors: {}, slots: {}, notices: {} }
   const plan = { steps: [{ name: "Peer", args: [{ contract: "Upstream" }] }], includeRemaining: false }
   await run(origin, Effect.gen(function* () {
     const app = yield* createStudio(origin, imports)
@@ -146,8 +150,11 @@ test("read, simulate and write an upstream contract, and pass its address to a c
     const local = yield* app.state
     expect(local.absent).toEqual(["Upstream"])
     expect(local.contracts.map(c => String(c.name))).not.toContain("Upstream")
-    const error = yield* Effect.flip(deployProject({ Peer }, plan, elsewhere))
-    expect(error.message).toContain("Upstream has no code on this chain. Start with bun run fork")
+    // Leave out a contract that needs it, and one that needs that in turn. Keep the others.
+    const chained = { steps: [...plan.steps, { name: "Next", args: [{ contract: "Peer" }] }], includeRemaining: true }
+    const project = yield* deployProject({ Peer, Next: Peer, Free: { ...Peer, abi: [] } }, chained, elsewhere)
+    expect(project.contracts.map(c => c.name)).toEqual(["Free"])
+    expect(project.absent).toEqual(["Upstream", "Peer", "Next"])
   }).pipe(Effect.provide(LocalChain)))
 }, 30_000)
 
@@ -171,6 +178,10 @@ test("accept explorer ABIs from old compilers and name the field to fix in a bad
   expect(() => parseExternal({ WETH: { address } })).toThrow("Give WETH an address and an ABI")
   expect(() => parseExternal({ WETH: { address: address.replace("C02a", "c02a"), abi: [] } })).toThrow("Check the address of WETH")
   expect(() => parseExternal({ WETH: { address, abi: ["deposit()"] } })).toThrow("Check the ABI of WETH")
+  for (const entry of [{ type: "function" }, { type: "event", inputs: [] }, { type: "function", name: "f", inputs: [{ name: "x" }] },
+    { type: "function", name: "f", inputs: {} }, { type: "function", name: "f", outputs: [{ type: "tuple" }] }]) {
+    expect(() => parseExternal({ WETH: { address, abi: [entry] } })).toThrow("Check the ABI of WETH")
+  }
   expect(() => parseExternal({ WETH: { address, abi: [] } }, ["WETH"])).toThrow("also a local contract")
 })
 
@@ -224,8 +235,8 @@ test("explain a bad endpoint before starting an empty chain and never print its 
 })
 
 test("the starter reports an occupied port and an unreachable upstream in one line", async () => {
-  const start = async (env: Record<string, string>) => {
-    const child = Bun.spawn([process.execPath, "src/server.ts"], {
+  const start = async (env: Record<string, string>, ...flags: string[]) => {
+    const child = Bun.spawn([process.execPath, "src/server.ts", ...flags], {
       env: { ...process.env, FORK_URL: "", FORK_BLOCK: "", ...env }, stdout: "ignore", stderr: "pipe"
     })
     const output = await new Response(child.stderr).text()
@@ -237,7 +248,79 @@ test("the starter reports an occupied port and an unreachable upstream in one li
     `Scaffold TEVM could not start. Port ${port} is in use. Choose another one, for example PORT=${port + 1} bun run dev.`)
   expect(await start({ PORT: "0", FORK_URL: "http://127.0.0.1:1/key-secret" })).toBe(
     "Scaffold TEVM could not start. 127.0.0.1:1 did not answer eth_chainId.")
+  // `bun run fork <url>` wins over FORK_URL, and `bun run fork` alone uses it.
+  const env = { PORT: "0", FORK_URL: "http://127.0.0.1:2/key-secret" }
+  expect(await start(env, "--dev", "--fork", "http://127.0.0.1:1/key-secret")).toContain("start. 127.0.0.1:1 did not answer")
+  expect(await start(env, "--dev", "--fork")).toContain("start. 127.0.0.1:2 did not answer")
 }, 30_000)
+
+test("keep the endpoint private when it fails during a session", async () => {
+  const other = await startUpstream()
+  try {
+    const origin = (await Effect.runPromise(resolveFork({ FORK_URL: other.base + "rpc?key=secret" })))!
+    await run(origin, Effect.gen(function* () {
+      const { fetch } = yield* createApplication(origin)
+      yield* Effect.promise(async () => {
+        const request = async (path: string, body?: unknown, session = "") => (await fetch(new Request("http://127.0.0.1:5173/" + path,
+          body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json", "if-match": '"' + session + '"' },
+            body: JSON.stringify(body) }))).text()
+        const { session, accounts } = JSON.parse(await request("api/state"))
+        await other.stop()
+        const from = accounts[0].address
+        const replies = [
+          await request("api", { _tag: "Transfer", from, to: "0x" + "77".repeat(20), value: "1" }, session),
+          await request("api", { _tag: "Inspect", query: "0x" + "78".repeat(20) }, session),
+          await request("rpc", { jsonrpc: "2.0", id: 1, method: "eth_getBalance", params: ["0x" + "79".repeat(20), "latest"] }),
+          await request("api/state?account=0x" + "80".repeat(20)),
+          await request("api/replay", { through: 0 }, session)
+        ]
+        // At least one of these needed the upstream and reported the failure.
+        expect(replies.join("\n")).toMatch(/error/i)
+        for (const reply of replies) {
+          expect(reply).not.toContain("secret")
+          expect(reply).not.toContain(new URL(other.base).host + "/rpc")
+        }
+      })
+    }))
+  } finally { await other.stop() }
+}, 30_000)
+
+test("compile, script and test a project whose constructor needs an upstream contract", () => Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const cwd = yield* projectCopy
+  const { contracts } = yield* Effect.promise(state)
+  const [target] = contracts as Deployment[]
+  const file = (name: string) => join(cwd, name)
+  writeFileSync(file("contracts/external.json"), JSON.stringify({ Upstream: { address: target.address, abi: target.abi } }))
+  writeFileSync(file("contracts/deploy.json"), JSON.stringify({ steps: [{ name: "Peer", args: [{ contract: "Upstream" }] }], includeRemaining: true }))
+  // Add a compiled contract without needing solc.
+  const code = readFileSync(file("src/generated.ts"), "utf8")
+  writeFileSync(file("src/generated.ts"), code.replace("\nexport const artifacts = {", "$&\n  \"Peer\": " + JSON.stringify(Peer) + ","))
+  // The same shape as the script in docs/fork.md.
+  writeFileSync(file("src/script.ts"), `
+    import { Effect } from "effect"
+    import { createProject } from "./client.ts"
+    import { resolveFork } from "./fork.ts"
+    import { chain } from "./stack.ts"
+    const fork = await Effect.runPromise(resolveFork(process.env))
+    const names = createProject(fork).pipe(Effect.flatMap(app => app.state), Effect.map(s => [s.contracts.map(c => c.name), s.absent]))
+    console.log(JSON.stringify(await Effect.runPromise(names.pipe(Effect.provide(chain(fork))))))`)
+  const { FORK_BLOCK: _block, ...env } = process.env
+  const execute = (script: string, url: string) => {
+    const child = Bun.spawnSync([process.execPath, script, "--if-needed"], { cwd, env: { ...env, FORK_URL: url, PATH: "/nowhere" } })
+    expect(child.stderr.toString()).toBe("")
+    return child.stdout.toString()
+  }
+  for (const url of [base + "rpc?key=secret", ""]) {
+    writeFileSync(file("src/generated.ts"), readFileSync(file("src/generated.ts"), "utf8").replace(/export const external = [^]*?(?=\nexport const artifacts)/, "export const external = {} as const"))
+    expect(execute("src/compile.ts", url)).toContain("Updated deployments")
+    const [names, absent] = JSON.parse(execute("src/script.ts", url))
+    expect(names.includes("Peer")).toBe(!!url)
+    expect(names.includes("Upstream")).toBe(!!url)
+    expect(absent).toEqual(url ? [] : ["Upstream", "Peer"])
+    // The other contracts always run.
+    expect(names.length).toBe(contracts.length + (url ? 2 : 0))
+  }
+}))), 60_000)
 
 test("a local studio stays local and starts at genesis", () => Effect.runPromise(Effect.gen(function* () {
   const app = yield* createStudio()

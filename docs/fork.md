@@ -41,13 +41,30 @@ List them in [contracts/external.json](../contracts/external.json). An ABI copie
 
 Save the file and run `bun run fork`. You don't need a Solidity compiler for this. **WETH** appears in Debug contracts with the same forms, simulation, events and typed Effect examples as your own Solidity. Deposit one wei, then read `balanceOf` with **Use mine**.
 
-Your code gets the types too:
+A script gets the types too. Save this as `src/weth.ts`:
 
 ```ts
-const weth = app.contract("WETH", app.accounts[0])
-yield* weth.write("deposit", [], { value: 1n })
-const balance = yield* weth.read("balanceOf", [app.accounts[0]])
+import { Effect } from "effect"
+import { createProject } from "./client.ts"
+import { resolveFork } from "./fork.ts"
+import { chain } from "./stack.ts"
+
+const fork = await Effect.runPromise(resolveFork(process.env))
+const program = Effect.gen(function* () {
+  const app = yield* createProject(fork)
+  const weth = app.contract("WETH", app.accounts[0])
+  yield* weth.write("deposit", [], { value: 1n })
+  return yield* weth.read("balanceOf", [app.accounts[0]])
+})
+
+console.log(await Effect.runPromise(program.pipe(Effect.provide(chain(fork)))))
 ```
+
+```sh
+FORK_URL=https://ethereum-rpc.publicnode.com bun src/weth.ts
+```
+
+It prints `1n`. Each run starts a fresh fork.
 
 To pass the address to a constructor, reference the name in [contracts/deploy.json](../contracts/deploy.json) as you would a local contract:
 
@@ -55,7 +72,7 @@ To pass the address to a constructor, reference the name in [contracts/deploy.js
 { "steps": [{ "name": "Vault", "args": [{ "contract": "WETH" }] }], "includeRemaining": true }
 ```
 
-A contract with no code on the current chain is left out, and Debug contracts names it. The plan above therefore needs a fork: `bun run dev` and `bun run compile` report that WETH has no code. Set `FORK_URL` for both.
+On a chain where WETH has no code, both WETH and Vault are left out and Debug contracts names them. `bun run dev`, `bun run test` and `bun run demo` keep working with your other contracts. To check Vault's constructor when you compile, set `FORK_URL`.
 
 ## Act as any account
 

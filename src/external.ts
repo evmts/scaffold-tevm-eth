@@ -17,10 +17,16 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const selector = (text: string) =>
   "0x" + Buffer.from(Keccak256.hash(new TextEncoder().encode(text))).subarray(0, 4).toString("hex")
 
+const parameters = (value: unknown): boolean => Array.isArray(value) && value.every(entry =>
+  record(entry) && typeof entry.type === "string" && (!entry.type.startsWith("tuple") || parameters(entry.components)))
+
 // Explorers still serve ABIs from old compilers. Fill in the fields that
 // newer ones always write, without changing any type or name.
 function item(entry: unknown, name: string) {
-  if (!record(entry) || typeof entry.type !== "string") throw Error(`Check the ABI of ${name} in ${externalSource}.`)
+  const named = record(entry) && (typeof entry.name === "string" || !["function", "event", "error"].includes(String(entry.type)))
+  if (!named || typeof entry.type !== "string" || !parameters(entry.inputs ?? []) || !parameters(entry.outputs ?? [])) {
+    throw Error(`Check the ABI of ${name} in ${externalSource}.`)
+  }
   const { constant, payable, ...rest } = entry
   if (rest.type === "event") return { anonymous: false, inputs: [], ...rest }
   if (rest.type !== "function") return rest

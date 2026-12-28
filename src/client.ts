@@ -6,7 +6,8 @@ import { encodeArguments, type Args, type Arguments, type Lookup, type ReadName,
 export type { ReadName, WriteName } from "./bindings.ts"
 import { methodIndex } from "./signature.ts"
 import type { Frame, Simulation } from "./simulation.ts"
-import { makeStudio, type Studio } from "./studio.ts"
+import type { Fork } from "./fork.ts"
+import { createStudio, type Studio } from "./studio.ts"
 
 export type Confirmation = { hash: Hex, block: number, gas: number }
 export type Preview<T> = { result: T, block: number, gas: bigint, trace: Frame, simulation: Simulation }
@@ -47,4 +48,6 @@ export function project(studio: Studio) {
   return { ...studio, contract }
 }
 
-export const makeProject = makeStudio.pipe(Effect.map(project))
+// Provide chain(fork) from src/stack.ts to a project created on that fork.
+export const createProject = (fork?: Fork) => createStudio(fork).pipe(Effect.map(project))
+export const makeProject = createProject()
