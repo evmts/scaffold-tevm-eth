@@ -58,3 +58,7 @@ The [Scaffold-ETH 2 browser checks](https://github.com/scaffold-eth/scaffold-eth
 ### Verify nested values across clients
 
 [Overloads](https://github.com/scaffold-eth/scaffold-eth/pull/455), [tuples](https://github.com/scaffold-eth/scaffold-eth/pull/792) and [nested input UX](https://github.com/scaffold-eth/scaffold-eth-2/issues/725) informed the [standalone wallet fixture](../test/fixtures/web.ts.fixture). It encodes a list of nested structs containing a 253-bit integer. The [native test](../test/fixtures/samples.ts.fixture) compares calldata byte for byte, then passes the browser provider's RPC requests to a real, isolated ZEVM. It checks the return tuple and previews a one-wei payment and a deployment whose constructor reads another contract. The transport refuses sends. In [Chrome](../test/site.ts), an unquoted unsafe integer identifies its exact row and field before the first provider request. Correcting it clears the error and allows the read.
+
+### Follow the simulated change through a real write
+
+[Storage inspection](https://github.com/scaffold-eth/scaffold-eth-2/blob/d3a8ed46c0f5e3ba67b50ea2934847b59ab5a5f6/templates/base/packages/nextjs/app/blockexplorer/_components/ContractTabs.tsx) is useful for checking the result of a write. [The Chrome journey](../test/flows.ts) follows an unlabeled word from a one-wei tip simulation, reads zero at the preview block, confirms the write, and checks for one at the new block. It resolves the same index independently from the sender and the mapping's base slot, then checks the watch clears on rollback.

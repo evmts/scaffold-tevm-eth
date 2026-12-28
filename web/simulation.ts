@@ -1,3 +1,4 @@
+import type { Comparison } from "./inspection.ts"
 import type { Simulation } from "../src/simulation.ts"
 import { units } from "../src/units.ts"
 import type { ResponseData, Session } from "./client.ts"
@@ -48,7 +49,7 @@ function overview(data: Session, result: ResponseData, sim: Simulation) {
     ${result.result === undefined ? "" : `<section class="decoded"><h3>Return value</h3><pre>${format(result.result)}</pre></section>`}`
 }
 
-function change(row: Simulation["changes"][number]) {
+function change(row: Simulation["changes"][number], index: number) {
   const field = row.slot ? row.labels?.join(", ") ?? "Storage" : "Balance"
   const word = (value: string) => row.slot ? `<code>0x${BigInt(value).toString(16)}</code>` : units(value) + " ETH"
   return `<article><h3>${esc(row.name ?? short(row.address))} · ${esc(field)}</h3>
@@ -56,10 +57,11 @@ function change(row: Simulation["changes"][number]) {
       ${row.slot ? `<dt>Slot</dt><dd>${copy(row.slot)}</dd>` : ""}
       <dt>Before</dt><dd>${word(row.before)}</dd>
       <dt>After</dt><dd class="after">${word(row.after)}</dd>
-    </dl></article>`
+    </dl>
+    ${row.slot ? `<button class="plain link compare-slot" data-slot-word="${BigInt(row.slot)}" data-compare="${index}">${icon("search",15)} Compare in storage</button>` : ""}</article>`
 }
 
-export function showSimulation(dialog: HTMLDialogElement, data: Session, result: ResponseData, sim: Simulation) {
+export function showSimulation(dialog: HTMLDialogElement, data: Session, result: ResponseData, sim: Simulation, watch: (comparison: Comparison) => void) {
   const root = dialog.querySelector<HTMLElement>(".preview")!
   const items = { Overview: 0, Changes: sim.changes.length, Events: sim.events.length, Trace: 0 }
   let active = "Overview", limit = 20
@@ -81,7 +83,15 @@ export function showSimulation(dialog: HTMLDialogElement, data: Session, result:
     root.querySelector<HTMLButtonElement>("[aria-pressed=true]")?.focus({ preventScroll: true })
   }
   root.addEventListener("click", event => {
-    const key = (event.target as Element).closest("button")?.dataset.preview
+    const button = (event.target as Element).closest("button")
+    const index = button?.dataset.compare
+    if (index !== undefined) {
+      const row = sim.changes[Number(index)]
+      if (!row?.slot || result.block === undefined) return
+      return watch({ address: row.address, slot: row.slot, before: row.before, after: row.after,
+        block: result.block, method: sim.method })
+    }
+    const key = button?.dataset.preview
     if (!key) return
     if (key === "more") limit += 20
     else { active = key; limit = 20 }

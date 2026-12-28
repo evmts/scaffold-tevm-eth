@@ -7,7 +7,7 @@ import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
 import { details, type Pane } from "./details.ts"
-import { mount as mountInspector } from "./inspection.ts"
+import { mount as mountInspector, type Comparison } from "./inspection.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
 import { extension } from "./extension.ts"
@@ -27,6 +27,7 @@ let data: Session, from = ""
 const connection = new Connection()
 let dark = preference("theme") === "dark", busy = false
 const forms = new Forms()
+let watched: Comparison | undefined
 let timer: ReturnType<typeof setTimeout>
 
 function notice(text: string, failed = false, hash?: string) {
@@ -60,6 +61,8 @@ function network() {
     <form id="advance"><label>Advance time in seconds<input name="seconds" type="number" min="1" max="31536000" value="3600" required></label>
     <button>${icon("clock")}Advance and mine</button></form>
     <button class="plain link open-recording" data-action="recording">${icon("run", 15)} Replay a test</button>
+    ${watched ? `<div class="watch-controls"><button class="plain link" data-action="recheck">${icon("search", 15)} Recheck slot · ${esc(short(watched.slot))}</button>
+      <button class="plain" data-action="forget-slot">Forget</button></div>` : ""}
     <p>Read-only JSON-RPC endpoint</p>
     <button class="plain mono copy" data-copy="${location.origin}/rpc">${location.origin}/rpc ${icon("copy",14)}</button>
     <p>Restarting the server resets this in-memory chain.</p>`)
@@ -172,6 +175,7 @@ const refresh = Effect.gen(function* () {
   // A restore can replace a branch at the same height. Preserve drafts
   // and the active field, but invalidate results from the discarded chain.
   if (data && next.epoch !== data.epoch) {
+    watched = undefined
     forms.clearResults()
     toast.hidden = true
     if (modal.open) {
@@ -227,7 +231,7 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
     } else if (result.simulation) {
       if (output) output.innerHTML = `<span class="success">${icon("check",14)}Simulated · ${Number(result.gas).toLocaleString("en-US")} gas</span>`
       show("Simulation succeeded", '<div class="inspection preview"></div>')
-      showSimulation(modal, data, result, result.simulation)
+      showSimulation(modal, data, result, result.simulation, watch => inspect(watch.address, false, undefined, watch))
     } else if (output) output.innerHTML = readResult(result.result, height)
     else notice(String(result.result))
   }, output, () => changes)
@@ -236,7 +240,7 @@ function submit(task: ReturnType<typeof command>, changes: boolean, output?: HTM
 const mutate = (cmd: Command) => {
   if (!connection.blocked) submit(command(data, cmd), true)
 }
-type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number }
+type OpenDetail = { query: string, result: Detail, pane: Pane, limit: number, watch?: Comparison }
 const trail: OpenDetail[] = []
 const routeQuery = () => /^#search\/(0x[\da-f]{40}(?:[\da-f]{24})?|\d{1,15})$/i.exec(location.hash)?.[1]
 let pending = routeQuery()
@@ -259,13 +263,13 @@ function displayDetail(keepScroll = false) {
   show(title, details(data, result, pane, path, trail.length > 1, limit))
   const root = modal.querySelector<HTMLElement>("[data-inspector]")
   if (root && result.type === "account" && result.value.address && result.value.code) {
-    mountInspector(root, data, result.value.address, from, result.value.code)
+    mountInspector(root, data, result.value.address, from, result.value.code, entry.watch)
   }
   modal.scrollTop = keepScroll ? top : 0
   if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
 }
 
-function inspect(input: string, linked = false, lookup?: HTMLFormElement) {
+function inspect(input: string, linked = false, lookup?: HTMLFormElement, watch?: Comparison) {
   const text = input.trim().replace(/^#(?=\d+$)/, "")
   const query = data.contracts.find(c => c.name === text)?.address ?? text
   const field = lookup?.querySelector("input")
@@ -287,7 +291,8 @@ function inspect(input: string, linked = false, lookup?: HTMLFormElement) {
       dialogRoute = linked ? query : undefined
     }
     if (trail.length >= 12) trail.shift()
-    trail.push({ query, result, pane: "Overview", limit: 20 })
+    if (watch) watched = watch
+    trail.push({ query, result, pane: watch ? "Storage" : "Overview", limit: 20, watch })
     toast.hidden = true
     displayDetail()
   })
@@ -473,6 +478,11 @@ document.addEventListener("click", event => {
       return
     case "wallet": return show("Local wallet", walletView(data, from))
     case "network": return network()
+    case "recheck": return watched && inspect(watched.address, false, undefined, watched)
+    case "forget-slot":
+      watched = undefined
+      network()
+      return
     case "expand":
       show("PixelBoard", '<canvas class="zoom"></canvas>')
       editor.preview($("dialog canvas"))

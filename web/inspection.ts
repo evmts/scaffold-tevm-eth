@@ -9,11 +9,32 @@ const copy = (text: string, label: string) =>
 
 const field = <T extends HTMLElement>(root: Element, name: string) => root.querySelector<T>(name)!
 
-function storage(root: HTMLElement, session: Session, address: string, from: string) {
+export type Comparison = { method: string, block: number, address: string, slot: string, before: string, after: string }
+
+function compare(watch: Comparison, current: string, height: number) {
+  const before = BigInt(watch.before), after = BigInt(watch.after), live = BigInt(current)
+  const status = live === after ? "Matches preview" : live === before ? "Still at original value" : "Different value"
+  const bytes = (n: bigint) => n.toString(16).padStart(64, "0").match(/../g)!
+  const source = bytes(before)
+  const line = (label: string, n: bigint) => {
+    const body = bytes(n).map((pair, i) => pair === source[i] ? pair : "<mark>" + pair + "</mark>").join("")
+    return `<dt>${label}</dt><dd><code>0x${body}</code></dd>`
+  }
+  const differences = bytes(after).filter((v, i) => v !== source[i]).length
+  return `<section class="comparison" aria-label="Storage comparison">
+    <div class="word-head"><b>${esc(watch.method)}</b><span class="${live === after ? "changed" : ""}">${status}</span></div>
+    <div class="word-head">Slot ${esc(short(watch.slot))}${copy(watch.slot, "Copy watched slot")}
+      <button class="plain link" data-watch-refresh>${icon("run",14)} Recheck</button></div>
+    <dl>${line("Before #" + watch.block, before)}${line("Preview", after)}${line("Live #" + height, live)}</dl>
+    <p>${differences} changed ${differences === 1 ? "byte" : "bytes"} in the preview. Underlines show changes from the original. Reopen from Chain controls.</p>
+    </section>`
+}
+
+function storage(root: HTMLElement, session: Session, address: string, from: string, watch?: Comparison) {
   const labels = session.contracts.find(c => c.address === address)?.slots ?? {}
   const shortcuts = Object.entries(labels).map(([slot, names]) =>
     `<button type="button" data-slot="${esc(slot)}">${esc(names.join(" · "))} <code>${esc(slot)}</code></button>`)
-  root.innerHTML = `<h3>Storage words</h3>
+  root.innerHTML = `<div class="watch-result" role="status"></div><h3>Storage words</h3>
     ${shortcuts.length ? '<div class="slot-labels">' + shortcuts.join("") + '</div>' : ""}
     <form id="slots">
       <label>Base slot<input name="slot" value="0" autocomplete="off" spellcheck="false"></label>
@@ -31,6 +52,8 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
   const layout = field<HTMLSelectElement>(root, "select")
   const status = field<HTMLElement>(root, ".slot-status")
   const words = field<HTMLElement>(root, ".words")
+  const comparison = field<HTMLElement>(root, ".watch-result")
+  if (watch) slot.value = watch.slot
   let generation = 0, previous: StoragePage | undefined
   function hint() {
     key.parentElement!.hidden = layout.value !== "address"
@@ -39,6 +62,11 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
       : "Read keccak256(base slot) for dynamic arrays and long byte strings."
   }
   function display(page: StoragePage) {
+    if (watch && page.address.toLowerCase() === watch.address.toLowerCase()) {
+      const live = page.words.find(w => w.slot === String(BigInt(watch.slot)))
+      comparison.innerHTML = live ? compare(watch, live.value, page.block)
+        : '<button data-watch-refresh>Return to watched slot</button>'
+    }
     const rows = page.words.map(({ slot: n, value }) => {
       const prev = previous?.words.find(w => w.slot === n)
       const changed = prev && prev.value !== value
@@ -61,8 +89,10 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
     status.textContent = "Block #" + page.block + " · " + page.words.length + (page.words.length === 1 ? " word" : " words")
   }
   function load() {
+    const refocus = !!comparison.querySelector(":focus")
     const current = ++generation
     const valid = () => current === generation && root.isConnected
+    comparison.replaceChildren()
     status.textContent = "Reading storage…"
     status.classList.remove("error")
     words.replaceChildren()
@@ -70,7 +100,11 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
       _tag: "Storage", address, slot: slot.value.trim(), key: key.value.trim(),
       epoch: session.epoch, layout: layout.value as "address" | "dynamic" | "direct"
     }).pipe(
-      Effect.tap(({ result }) => Effect.sync(() => { if (valid()) display(result as StoragePage) })),
+      Effect.tap(({ result }) => Effect.sync(() => {
+        if (!valid()) return
+        display(result as StoragePage)
+        if (refocus) comparison.querySelector<HTMLButtonElement>("[data-watch-refresh]")?.focus()
+      })),
       Effect.catchAllCause(cause => Effect.sync(() => {
         if (!valid()) return
         status.classList.add("error")
@@ -80,6 +114,7 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
   }
   form.oninput = () => {
     generation++
+    comparison.replaceChildren()
     words.replaceChildren()
     status.textContent = ""
     hint()
@@ -88,6 +123,13 @@ function storage(root: HTMLElement, session: Session, address: string, from: str
   root.onclick = event => {
     const button = (event.target as Element).closest("button")
     if (!button) return
+    if (watch && button.hasAttribute("data-watch-refresh")) {
+      slot.value = watch.slot
+      layout.value = "direct"
+      hint()
+      load()
+      return
+    }
     const index = button.dataset.slot ?? button.dataset.next
     if (!index) return
     slot.value = index
@@ -132,7 +174,7 @@ function runtime(root: HTMLElement, code: string) {
   ))
 }
 
-export function mount(root: HTMLElement, session: Session, address: string, from: string, code: string) {
+export function mount(root: HTMLElement, session: Session, address: string, from: string, code: string, watch?: Comparison) {
   if (root.dataset.inspector === "Code") runtime(root, code)
-  else storage(root, session, address, from)
+  else storage(root, session, address, from, watch)
 }

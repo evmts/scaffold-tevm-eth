@@ -680,3 +680,21 @@ dialog:has(.recording) { max-width: min(94vw, 760px); overflow-wrap: anywhere }
 .json-help summary { padding-block: 3px; color: var(--violet); font-weight: 600; cursor: pointer }
 .json-help code { display: block; font-size: 12px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; color: inherit }
 [name=arg][aria-invalid] { border-color: var(--bad); outline-color: var(--bad) }
+
+button.compare-slot { margin-top: 10px; min-height: 30px; font-size: 13px }
+.watch-controls { display: flex; margin-top: 8px; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.watch-controls button { font-size: 13px }
+.comparison { padding: 14px; background: var(--subtle); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 18px; font-size: 13px; overflow-wrap: anywhere }
+.comparison .word-head { gap: 8px; margin-bottom: 5px; font-size: 13px }
+.comparison .word-head button { font-size: 13px; min-height: 30px; gap: 4px }
+.comparison b { font-size: 15px }
+.comparison dl { display: grid; gap: 9px; grid-template-columns: 90px minmax(0, 1fr); align-items: baseline; margin-block: 12px }
+.comparison dt { font-weight: 600; color: var(--body) }
+.comparison dd { margin: 0 }
+.comparison code { display: block; font-size: 12px; user-select: all; overflow-wrap: anywhere }
+.comparison mark { background: var(--tint); color: var(--violet); text-decoration: underline; font-weight: 650 }
+.comparison p { font-size: 13px; color: var(--muted); margin: 0 }
+@media (max-width: 540px) {
+  .comparison dl { grid-template-columns: minmax(0, 1fr); gap: 3px }
+  .comparison dd + dt { margin-top: 5px }
+}

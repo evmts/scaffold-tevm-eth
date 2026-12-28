@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare a simulated storage change with the live word before and after a write. A snapshot restore clears the comparison.
+
 - Check the Keccak-256 hash of deployed bytecode with a read-only RPC call. Set an expected hash per chain and address to stop reads and reviews when the code differs.
 
 - Inspect the JSON format for arrays and structs in Debug contracts and the static console. Invalid values identify the nested field and put focus on its input.
