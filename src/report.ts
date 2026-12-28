@@ -1,58 +1,73 @@
 import { spawnSync } from "node:child_process"
 import { statSync } from "node:fs"
 import { Effect } from "effect"
-import { artifacts } from "./generated.ts"
+import { compilerPlan } from "./compile.ts"
+import { compareContracts, parseBaseline, parsePlan, type Contracts } from "./compatibility.ts"
+export { parseBaseline } from "./compatibility.ts"
 
-type Artifact = { bytecode: string, selectors: Readonly<Record<string, string>> }
-type Contracts = Record<string, Artifact>
-
-// Read the previous revision as data. Never execute TypeScript from a base ref.
-export function parseBaseline(text: string): Contracts | undefined {
-  const data = /\nexport const artifacts = (\{[\s\S]*\}) as const\s*$/.exec(text)?.[1]
-  if (!data) return
-  try {
-    const parsed: Contracts = JSON.parse(data)
-    for (const item of Object.values(parsed)) {
-      if (typeof item?.bytecode !== "string" || !item.selectors || typeof item.selectors !== "object") return
-    }
-    return parsed
-  } catch { return }
-}
-
-const bytes = (c: Artifact) => (c.bytecode.length - 2) / 2
+type Comparison = ReturnType<typeof compareContracts>
 const delta = (n: number) => (n > 0 ? "+" : "") + n
-const safe = (value: string) => value.replace(/[^a-zA-Z0-9_$(),[\]]/g, "?")
-const keys = (c?: Artifact) => Object.keys(c?.selectors ?? {}).sort()
+// Limit only the GitHub summary. JSON callers get the complete comparison.
+const safe = (value: string) => value.slice(0, 160).replace(/[^a-zA-Z0-9_$(),[\] .:=>\/]/g, "?")
+  .replaceAll(">", "&gt;") + (value.length > 160 ? "…" : "")
 
-export function contractTable(current: Contracts, previous?: Contracts) {
-  const names = [...new Set([...Object.keys(current), ...Object.keys(previous ?? {})])].sort()
-  const title = previous ? "Compared with the first parent of this commit." : "Previous artifacts unavailable. Showing current contracts."
-  const rows = [title, "", "| Contract | Creation bytes | Functions | Function signature changes |", "| --- | ---: | ---: | --- |"]
-  for (const name of names) {
-    const before = previous && Object.hasOwn(previous, name) ? previous[name] : undefined
-    const now = Object.hasOwn(current, name) ? current[name] : undefined
-    const change = before && now ? " (" + delta(bytes(now) - bytes(before)) + ")" : ""
-    const added = keys(now).filter(signature => !Object.hasOwn(before?.selectors ?? {}, signature))
-    const removed = keys(before).filter(signature => !Object.hasOwn(now?.selectors ?? {}, signature))
-    const changes = [...added.map(key => "+ " + safe(key)), ...removed.map(key => "− " + safe(key))]
-    const brief = changes.slice(0, 8).join("<br>") + (changes.length > 8 ? "<br>…" : "")
-    const summary = !previous ? "—" : !now ? "Removed" : !before ? "New" : brief || "Unchanged"
-    rows.push(`| ${safe(name)} | ${now ? bytes(now) + change : "—"} | ${keys(now).length} | ${summary} |`)
+function overview({ contracts }: Comparison, base: string | null) {
+  const rows = [
+    base ? "Compared with " + base + "." : "Previous artifacts unavailable. Showing current contracts.", "",
+    "| Contract | Creation bytes | Bytecode | Functions | Function signature changes |", "| --- | ---: | --- | ---: | --- |"
+  ]
+  for (const { name, previousBytes, creationBytes, methods, bytecode, added, removed } of contracts.slice(0, 100)) {
+    const change = creationBytes !== null && previousBytes !== null ? " (" + delta(creationBytes - previousBytes) + ")" : ""
+    const signatures = [...added.map(key => "+ " + safe(key)), ...removed.map(key => "− " + safe(key))]
+    const brief = signatures.slice(0, 6).join("<br>") + (signatures.length > 6 ? "<br>…" : "")
+    const size = creationBytes === null ? "—" : creationBytes + change
+    rows.push(`| ${safe(name)} | ${size} | ${bytecode} | ${methods} | ${brief || "—"} |`)
   }
+  if (contracts.length > 100) rows.push("", "Showing 100 of " + contracts.length + " contracts.")
   return rows.join("\n")
 }
 
-const report = Effect.try(() => {
-  const base = spawnSync("git", ["show", "HEAD^1:./src/generated.ts"], {
+export function contractTable(current: Contracts, previous?: Contracts) {
+  return overview(compareContracts(current, previous), previous ? "the first parent of this commit" : null)
+}
+
+export function details({ changes, limits }: Comparison) {
+  const lines = ["### ABI, storage and deployment", ""]
+  if (changes.length) {
+    lines.push("| Contract | Area | Item | Before | After |", "| --- | --- | --- | --- | --- |")
+    for (const { contract, kind, key, before, after } of changes.slice(0, 60)) {
+      lines.push(`| ${safe(contract)} | ${kind} | ${safe(key)} | ${before ? safe(before) : "—"} | ${after ? safe(after) : "—"} |`)
+    }
+    if (changes.length > 60) lines.push("", "Showing 60 of " + changes.length + " changes. Run `bun run report --json` for all rows.")
+    lines.push("", "Storage uses slot:byte offset. Struct members are relative to their struct. Deployment positions start at 1.")
+  } else if (!limits.length) lines.push("No changes detected in the compared fields.")
+  for (const limit of limits) lines.push("", limit)
+  lines.push("", "Review behavior and migration safety separately. Constructor values are omitted.")
+  return lines.join("\n")
+}
+
+const report = Effect.gen(function* () {
+  const { fresh, current } = yield* compilerPlan
+  const compiled = parseBaseline(current)
+  if (!fresh || !compiled) return yield* Effect.fail(Error("Stale or invalid artifacts. Run bun run build first."))
+  const ref = Bun.argv.includes("--working-tree") ? "HEAD" : "HEAD^1"
+  const base = spawnSync("git", ["show", ref + ":./src/generated.ts"], {
     encoding: "utf8", maxBuffer: 16 << 20, timeout: 3000
   })
   const previous = base.status === 0 ? parseBaseline(base.stdout) : undefined
+  const baseline = previous ? ref : null
+  const comparison = compareContracts(compiled, previous, parsePlan(current), previous ? parsePlan(base.stdout) : undefined)
   const initial = ["index.html", "app.js", "style.css"]
   const size = (suffix: string) => initial.reduce((sum, name) => sum + statSync("dist/" + name + suffix).size, 0)
+  const assets = yield* Effect.try({
+    try: () => ({ bytes: size(""), gzip: size(".gz") }),
+    catch: () => Error("Missing browser output. Run bun run build first.")
+  })
+  if (Bun.argv.includes("--json")) return JSON.stringify({ version: 1, baseline, ...comparison, assets }, null, 2)
   return [
-    "## Scaffold TEVM", "", contractTable(artifacts, previous), "",
+    "## Scaffold TEVM", "", overview(comparison, baseline), "", details(comparison), "",
     "### Initial assets", "",
-    `HTML, JavaScript and CSS total **${size("")} bytes** or **${size(".gz")} bytes gzip**. Lazy codecs are excluded.`
+    `HTML, JavaScript and CSS total **${assets.bytes} bytes** or **${assets.gzip} bytes gzip**. Lazy codecs are excluded.`
   ].join("\n")
 })
 

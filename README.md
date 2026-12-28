@@ -173,7 +173,21 @@ Solidity and server edits restart the in-memory chain. Browser code and CSS edit
 
 ### Compare contract changes
 
-Run `bun run build` and then `bun run report` for the same Markdown summary that appears in GitHub Actions. It shows creation bytecode size, added and removed function signatures and initial browser asset sizes. The comparison uses the first parent of the checked-out commit. A shallow or generated project with no parent still gets current sizes. This report covers function signatures only. Review events, return types, mutability and storage changes separately.
+### Review a contract change before committing
+
+After a Solidity or deployment edit, run the following from the project root.
+
+```sh
+bun run build
+bun run report --working-tree
+bun run report --working-tree --json > dist/changes.json
+```
+
+`--working-tree` compares the latest build with `HEAD`. Omit it to compare with `HEAD^1`, the first parent used by GitHub Actions. A shallow or newly generated checkout still reports the current byte and method counts. Check `baseline` and `limits` in JSON before treating an empty list as evidence.
+
+A selector can stay the same while the return type, payment rules or an event's indexed fields change. Look for differences in **ABI, storage and deployment**. For instance, if `config.high` at `0:16` changes from `uint128` to `int128`, the field still occupies the upper 16 bytes of the first word. Large saved values can now read back as negative. Rehearse the migration with the old data and update consumers before shipping.
+
+The report lists constructor and error signatures, mutability, results, event fields, storage positions and deployment order. It flags changed sender, value or arguments without printing their values. Slot offsets are in bytes. Struct positions are relative to the start of the struct. Older layouts can have only slot labels. The Markdown summary is bounded. JSON retains every row. Review behavioral changes, proxy layouts, custom assembly and initialization separately.
 
 ## Run a native Effect script
 

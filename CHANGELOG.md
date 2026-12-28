@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compare current contracts to the last commit with `bun run report --working-tree`. Review fields behind unchanged selectors, event indexing, packed storage, deployment inputs and order. Use `--json` for the complete diff.
+
 - Create an interactive voting app with `bun run bootstrap ../town --addon ballot`. The generator adds a Solidity contract, a typed Effect screen, a native test and a Chrome journey. Its optional application screen shares the studio's accounts, receipts and snapshots.
 
 - Bootstrap and verify a project from a clean checkout with Bun 1.4.1. Preview all generated paths and their digest without installing dependencies. Include a profile-specific development guide in each project.

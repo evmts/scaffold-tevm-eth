@@ -4,10 +4,37 @@ import { Effect } from "effect"
 import type { Abi } from "@tevm/effect"
 import type { Artifact } from "./deploy.ts"
 
+type Variable = { label: string, slot: string, offset: number, type: string }
+type Layout = {
+  storage: Variable[] | null
+  types: Record<string, { label: string, encoding: string, numberOfBytes: string, members?: Variable[] }> | null
+}
+
+// Solc's type IDs contain unstable AST numbers. Describe each absolute
+// position once and give struct fields their own relative positions. This
+// stays finite for mappings whose values refer back to the same struct.
+export function describeLayout(layout: Layout) {
+  const rows: Record<string, string> = {}
+  const add = (prefix: string, field: Variable) => {
+    const type = layout.types?.[field.type]
+    if (!type) throw Error("Missing Solidity storage type for " + field.label)
+    const key = prefix + field.slot + ":" + field.offset
+    const value = field.label + " " + type.label + " (" + type.numberOfBytes + " bytes, " + type.encoding + ")"
+    // Nested contracts can share a struct name. Keep all distinct rows.
+    if (rows[key] && rows[key] !== value) rows[key] += " / " + value
+    else rows[key] = value
+  }
+  for (const field of layout.storage ?? []) add("", field)
+  for (const type of Object.values(layout.types ?? {})) {
+    for (const field of type.members ?? []) add(type.label + " ", field)
+  }
+  return rows
+}
+
 type Output = {
   contracts: Record<string, Record<string, {
     abi: Abi
-    storageLayout: { storage: { label: string, slot: string }[] | null }
+    storageLayout: Layout
     userdoc: { methods: Record<string, { notice?: string }> }
     evm: { bytecode: { object: string }, methodIdentifiers: Record<string, string> }
   }>>
@@ -69,7 +96,7 @@ export const compile = (force = false) => Effect.gen(function* () {
         info.notice === undefined ? [] : [[signature, info.notice]]))
       const slots: Record<string, string[]> = {}
       for (const { slot, label } of storageLayout.storage ?? []) (slots[slot] ??= []).push(label)
-      artifacts[name] = { source, abi, selectors, notices, slots, bytecode: `0x${evm.bytecode.object}` }
+      artifacts[name] = { source, abi, selectors, notices, slots, positions: describeLayout(storageLayout), bytecode: `0x${evm.bytecode.object}` }
     }
   }
   const code = banner + "\nexport const artifacts = " + JSON.stringify(artifacts, null, 2) + " as const\n"

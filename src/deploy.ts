@@ -9,6 +9,7 @@ export type Artifact = {
   abi: Abi, source: string, bytecode: Hex
   selectors: Readonly<Record<string, string>>
   slots: Readonly<Record<string, readonly string[]>>
+  positions?: Readonly<Record<string, string>>
   notices: Readonly<Record<string, string>>
 }
 type Instance<T extends Record<string, Artifact>> = Omit<Artifact, "bytecode" | "abi"> & {

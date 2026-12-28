@@ -20,7 +20,7 @@ const site = S.Bun.Build({ script: "export", data, outDirs: ["//site"] }).provid
 // Keep the sandbox offline on both Linux and macOS. The direct job repeats
 // the HTTP assertions over a real socket and drives Chrome against the node.
 const native = S.Bun.Test({
-  files: ["./test/studio.test.ts", "./test/client.test.ts", ...contractTests.map(file => "./" + file)], data: [...shared, ...server, ...tests]
+  files: ["./test/studio.test.ts", "./test/client.test.ts", "./test/report.test.ts", ...contractTests.map(file => "./" + file)], data: [...shared, ...server, ...tests]
 }).provide(install)
 const http = S.Bun.Test({
   files: ["./test/api.test.ts"], data: [...shared, ...server, ...tests]

@@ -2,7 +2,9 @@ import type { Parameter } from "./inputs.ts"
 
 type FunctionItem = { name: string, inputs: readonly Parameter[] }
 
-export function solidityType(parameter: Parameter): string {
+type TypeRef = { type: string, components?: readonly TypeRef[] }
+
+export function solidityType(parameter: TypeRef): string {
   if (!parameter.type.startsWith("tuple")) return parameter.type
   const components = (parameter.components ?? []).map(solidityType).join(",")
   return "(" + components + ")" + parameter.type.slice(5)

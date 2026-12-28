@@ -37,6 +37,8 @@ Edit [Counter.sol](contracts/Counter.sol). Install native solc 0.8.30 on PATH fo
 
 This example assumes you add a Reader contract with one address constructor parameter. The default plan deploys every concrete contract. Change the contract-specific examples in [src/demo.ts](src/demo.ts), [the native test](test/Counter.test.ts), [the browser test](web/client.test.ts) and [the browser journey](test/flows.ts) alongside your Solidity. Application entry points are [web/app.ts](web/app.ts) and [web/client.ts](web/client.ts).
 
+Run `bun run build` and `bun run report --working-tree` to compare your local ABI, storage positions and deployment plan with the latest commit. For all rows in JSON add `--json`. A project without a committed baseline still gets current sizes.
+
 ## Write your own browser app
 
 In **Debug contracts**, fill in the arguments and choose **Effect TS** on any method. The generated handler uses the full Solidity signature, the current sender, exact typed arguments and bigint wei. Run the read or simulation in the dialog. Copy the code into a local web entry point with `<button id="run">Run</button><pre id="output"></pre>`. The browser runs the call through the SDK without evaluating the generated source.
