@@ -38,6 +38,12 @@
             <label>Public RPC URL<input id="endpoint" placeholder="https://…" type="url" autocomplete="off" spellcheck="false"></label>
             <p>Optional. Use a trusted endpoint that allows browser requests. The URL stays in this tab. Leave it empty to read through your wallet.</p>
           </details>
+          <details id="verification"><summary>Check runtime code</summary>
+            <label>Expected Keccak-256 hash <small id="pin-source">Optional</small><input id="pin" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+            <p>Use a hash from an independent source. A match checks the bytecode at this address. It cannot verify the ABI or a proxy’s implementation.</p>
+            <button id="check-code">Read runtime hash</button>
+            <div id="observed" role="status"></div>
+          </details>
           <button id="save">Copy deployment entry</button>
         </div>
       </section>

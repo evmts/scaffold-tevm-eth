@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check the Keccak-256 hash of deployed bytecode with a read-only RPC call. Set an expected hash per chain and address to stop reads and reviews when the code differs.
+
 - Inspect the JSON format for arrays and structs in Debug contracts and the static console. Invalid values identify the nested field and put focus on its input.
 
 - Save a local session as a regression test from **Test replay** in Debug contracts. Reproduce calls, ordered events, rejections and snapshot restores on a fresh ZEVM. Replay saved JSON in Bun and Smithers CI.

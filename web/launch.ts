@@ -7,7 +7,7 @@ import { esc, short } from "./views.ts"
 import { parseAbi, readOnly, type Call } from "./interface.ts"
 import type { Provider, Ticket } from "./provider.ts"
 
-type Target = { contract: string, address: string, chainId: string }
+type Target = { contract: string, address: string, chainId: string, runtimeHash?: string }
 type Artifact = { name: string, abi: unknown[], bytecode: string, notices: Record<string, string> }
 declare const __PROJECT__: { targets: Target[], contracts: Artifact[] }
 const { contracts, targets } = __PROJECT__
@@ -19,6 +19,18 @@ const dialog = document.querySelector("dialog")!
 const connect = button("connect"), invoke = button("invoke")
 const contract = select("contract"), method = select("method"), target = select("target")
 const chain = input("chain"), destination = input("address")
+const pin = input("pin"), observed = byId("observed")
+// Resolve by address and chain, even for a pasted ABI or a manually
+// re-entered address. Editing the address must not carry an old pin over.
+function resetPin() {
+  observed.replaceChildren()
+  const address = destination.value.trim().toLowerCase()
+  const saved = targets.find(t => t.runtimeHash && t.chainId === chain.value.trim() && t.address.toLowerCase() === address)
+  pin.value = saved?.runtimeHash ?? ""
+  pin.readOnly = !!saved
+  byId("pin-source").textContent = saved ? "Saved deployment" : "Optional"
+  byId("verification").querySelector("summary")!.textContent = saved ? "Runtime hash required" : "Check runtime code"
+}
 const currentArtifact = () => contracts[contract.selectedIndex]
 const status = byId("status")
 const standalone = Effect.tryPromise({
@@ -59,6 +71,7 @@ function notify(text = "", error = false) {
 function invalidate() {
   revision++
   dialog.close()
+  observed.replaceChildren()
   clearInvalid(byId("args"))
   button("submit").onclick = null
   notify()
@@ -139,7 +152,7 @@ function mode(deploy: boolean, pinned?: Target) {
   deploying = deploy
   byId("deploy").setAttribute("aria-pressed", String(deploy))
   byId("attach").setAttribute("aria-pressed", String(!deploy))
-  byId("destination").hidden = byId("reader").hidden = deploy
+  byId("destination").hidden = byId("verification").hidden = byId("reader").hidden = deploy
   contract.replaceChildren(...contracts.map(c => new Option(c.name, c.name)))
   if (!deploy) contract.add(new Option("Paste external ABI…", ""))
   if (pinned) {
@@ -152,6 +165,7 @@ function mode(deploy: boolean, pinned?: Target) {
     if (last) contract.value = last
     destination.value = ""
   }
+  resetPin()
   labelNetwork()
   showContract()
 }
@@ -217,7 +231,8 @@ function runCall() {
   const fn = methods[method.selectedIndex]
   const args = Array.from(document.querySelectorAll<HTMLInputElement>('[name="arg"]'), x => x.value)
   const eth = input("amount")?.value ?? "0"
-  const call: Call = { fn, args, eth, ...(deploying ? { bytecode: artifact.bytecode } : { address: destination.value.trim() }) }
+  const runtimeHash = pin.value.trim() || undefined
+  const call: Call = { fn, args, eth, ...(deploying ? { bytecode: artifact.bytecode } : { address: destination.value.trim(), runtimeHash }) }
   const endpoint = input("endpoint").value.trim(), provider = wallet()
   notify(readOnly(fn) ? "Reading…" : "Simulating…")
   attempt(Effect.gen(function* () {
@@ -229,7 +244,7 @@ function runCall() {
       const source = endpoint ? yield* Effect.try({ try: () => api.publicReader(endpoint), catch: e => e as Error }) : provider
       if (!source) return yield* Effect.fail(Error("Enter a public RPC URL under Read without a wallet."))
       const result = yield* api.readContract(source, chainId, call)
-      if (generation === revision) status.innerHTML = `<b class="ok">Result · chain ${chainId}</b><pre>${esc(stringify(result))}</pre>`
+      if (generation === revision) status.innerHTML = `<b class="ok">Result · chain ${chainId}${runtimeHash ? " · Runtime hash matched" : ""}</b><pre>${esc(stringify(result))}</pre>`
       return
     }
     if (!provider || signer?.provider !== provider) return yield* Effect.fail(Error("Connect your wallet before simulation."))
@@ -240,6 +255,7 @@ function runCall() {
     const rows = [
       ["Network", byId("network").textContent + " · chain " + chainId],
       ["From", tx.from], ["To", tx.to ?? "Deploy " + artifact.name],
+      ...(tx.to ? [["Runtime code", runtimeHash ? "Matched " + runtimeHash : "No expected hash set"]] : []),
       ["Method", signature(fn)], ...args.map((v, i) => [fn.inputs[i].name || "Argument " + (i + 1), JSON.stringify(v)]),
       ["Value", eth + " native · " + BigInt(tx.value) + " wei"], ["Estimated gas", String(quote.gas)],
       ...(quote.preview.length ? [["Simulated return", stringify(quote.preview)]] : [])
@@ -273,9 +289,33 @@ mode(false, targets[0])
 target.onchange = () => mode(false, target.value ? targets[Number(target.value)] : undefined)
 button("attach").onclick = () => { if (deploying) mode(false) }
 button("deploy").onclick = () => { if (!deploying) mode(true) }
-chain.oninput = () => { target.value = ""; destination.value = ""; disconnect(); labelNetwork() }
-contract.onchange = () => { target.value = ""; destination.value = ""; showContract() }
-destination.oninput = () => { target.value = ""; invalidate() }
+chain.oninput = () => { target.value = ""; destination.value = ""; resetPin(); disconnect(); labelNetwork() }
+contract.onchange = () => { target.value = ""; destination.value = ""; resetPin(); showContract() }
+destination.oninput = () => { target.value = ""; resetPin(); invalidate() }
+pin.oninput = invalidate
+button("check-code").onclick = () => {
+  if (busy) return
+  invalidate()
+  const generation = revision
+  const address = destination.value.trim(), expected = pin.value.trim() || undefined
+  const endpoint = input("endpoint").value.trim()
+  attempt(Effect.gen(function* () {
+    const chainId = yield* Effect.try({ try: network, catch: e => e as Error })
+    const api = yield* standalone
+    if (generation !== revision) return
+    const source = endpoint ? yield* Effect.try({ try: () => api.publicReader(endpoint), catch: e => e as Error }) : wallet()
+    if (!source) return yield* Effect.fail(Error("Enter a public RPC URL under Read without a wallet."))
+    const result = yield* api.inspectRuntime(source, chainId, address, expected)
+    if (generation !== revision) return
+    observed.innerHTML = `<b>${expected ? "Runtime hash matched" : "Observed hash"}</b> · ${result.size} bytes · chain ${chainId}
+      <code>${esc(result.hash)}</code>`
+    observed.scrollIntoView({ block: "nearest" })
+  }).pipe(Effect.catchAllCause(cause => Effect.sync(() => {
+    if (generation !== revision) return
+    observed.innerHTML = `<span class="error">${esc(String(cause).split("\n")[0])}</span>`
+    observed.scrollIntoView({ block: "nearest" })
+  }))))
+}
 input("endpoint").oninput = invalidate
 byId("args").oninput = invalidate
 method.onchange = showMethod
@@ -315,7 +355,11 @@ button("save").onclick = () => {
     const api = yield* standalone
     const checked = yield* api.checksum(address)
     if (revision !== generation) return
-    const entry = stringify({ contract: name, chainId, address: checked })
+    const runtimeHash = pin.value.trim() || undefined
+    if (runtimeHash && !/^0x[0-9a-fA-F]{64}$/.test(runtimeHash)) {
+      return yield* Effect.fail(Error("Enter a 32-byte runtime hash starting with 0x."))
+    }
+    const entry = stringify({ contract: name, chainId, address: checked, runtimeHash })
     yield* Effect.tryPromise(() => navigator.clipboard.writeText(entry)).pipe(
       Effect.match({
         onSuccess: () => { if (revision === generation) notify("Deployment entry copied. Add it to web/targets.json and export again.") },

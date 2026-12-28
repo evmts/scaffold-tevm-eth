@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { connectWallet, publicReader, readContract, receipt, reviewTransaction, watchWallet, type Provider } from "./provider.ts"
+import { inspectRuntime, connectWallet, publicReader, readContract, receipt, reviewTransaction, watchWallet, type Provider } from "./provider.ts"
 import { encodeCall, parseAbi, type Call } from "./remote-abi.ts"
 
 const from = "0x" + "10".repeat(20), address = "0x" + "20".repeat(20)
@@ -159,4 +159,27 @@ test("locate invalid nested values before asking a provider for anything", async
   }
   expect(await failure(review({ ...call, fn, args: ["["] }))).toContain("JSON array")
   expect(calls).toHaveLength(0)
+})
+
+test("compare the observed bytecode hash before reads, previews and approvals", async () => {
+  const { provider, state, calls, review, sends } = mock()
+  const current = await run(inspectRuntime(provider, 1n, address))
+  expect(current.size).toBe(2)
+  expect(current.hash).toMatch(/^0x[0-9a-f]{64}$/i)
+  expect(calls).toEqual(["eth_chainId", "eth_getCode", "eth_chainId"])
+  // Ethereum's Keccak-256 of the single byte 0x00.
+  state.code = "0x00"
+  const zero = await run(inspectRuntime(provider, 1n, address))
+  expect(String(zero.hash)).toBe("0xbc36789e7a1e281436464229828f817d6612f7b477d66591ff96a9e064bcc98a")
+  const runtimeHash = current.hash
+  expect(await failure(readContract(provider, 1n, { ...read, runtimeHash }))).toContain("Runtime hash mismatch")
+  expect(await failure(review({ ...call, runtimeHash }))).toContain("Runtime hash mismatch")
+  expect(calls).not.toContain("eth_call")
+  expect(await failure(inspectRuntime(provider, 1n, address, "0x1234"))).toContain("32-byte")
+  state.code = "0x6001"
+  expect(await run(readContract(provider, 1n, { ...read, runtimeHash }))).toEqual([1n])
+  const quote = await run(review({ ...call, runtimeHash }))
+  state.code = "0x00"
+  expect(await failure(quote.submit)).toContain("code changed")
+  expect(sends).toHaveLength(0)
 })

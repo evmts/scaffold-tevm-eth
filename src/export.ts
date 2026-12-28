@@ -13,17 +13,28 @@ const headers = `/*
 const digest = (data: Uint8Array) => createHash("sha256").update(data).digest("hex")
 const fileName = /^(?:index\.html|launch\.(?:js|css)|chunk-[a-z0-9]+\.js)$/
 
-function configuration() {
-  const targets = JSON.parse(readFileSync("web/targets.json", "utf8"))
+export function deploymentTargets(targets: unknown) {
   if (!Array.isArray(targets)) throw Error("Expected an array in web/targets.json")
-  const publicTargets = targets.map((t, i) => {
+  const pins = new Map<string, string>()
+  return targets.map((t, i) => {
     if (typeof t?.contract !== "string" || !Object.hasOwn(artifacts, t.contract) ||
       typeof t.chainId !== "string" || !/^[1-9]\d{0,77}$/.test(t.chainId) ||
-      typeof t.address !== "string" || Object.keys(t).length !== 3) {
-      throw Error("Invalid web/targets.json entry " + (i + 1) + ". Provide contract, decimal chainId string and address only.")
+      typeof t.address !== "string" || Object.keys(t).some(k => !["contract", "address", "chainId", "runtimeHash"].includes(k)) ||
+      t.runtimeHash !== undefined && (typeof t.runtimeHash !== "string" || !/^0x[0-9a-fA-F]{64}$/.test(t.runtimeHash))) {
+      throw Error("Invalid web/targets.json entry " + (i + 1) + ". Provide contract, decimal chainId string, address and optionally a 32-byte runtimeHash.")
     }
-    return { contract: t.contract, chainId: t.chainId, address: account(t.address) }
+    const address = account(t.address), runtimeHash = t.runtimeHash?.toLowerCase()
+    if (runtimeHash) {
+      const key = t.chainId + "/" + address.toLowerCase()
+      if (pins.has(key) && pins.get(key) !== runtimeHash) throw Error("Conflicting runtime hashes for " + key)
+      pins.set(key, runtimeHash)
+    }
+    return { contract: t.contract, chainId: t.chainId, address, runtimeHash }
   })
+}
+
+function configuration() {
+  const publicTargets = deploymentTargets(JSON.parse(readFileSync("web/targets.json", "utf8")))
   // Do not bundle the local deployment plan, source paths or constructor inputs.
   const contracts = Object.entries(artifacts).map(([name, { abi, bytecode, notices }]) => ({ name, abi, bytecode, notices }))
   return JSON.stringify({ targets: publicTargets, contracts })

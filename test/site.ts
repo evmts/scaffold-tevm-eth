@@ -1,6 +1,8 @@
 import { strict as assert } from "node:assert"
 import { readFileSync, readdirSync } from "node:fs"
 import { Effect } from "effect"
+import { deploymentTargets } from "../src/export.ts"
+import { artifacts } from "../src/generated.ts"
 import { chrome, type Chrome } from "./chrome.ts"
 import { accessibility } from "./accessibility.ts"
 
@@ -109,6 +111,23 @@ async function exercise(browser: Chrome, url: string) {
   await check('"5"')
   await viewport(1440, 920)
   await set("#method", "count()")
+  await click("#verification summary")
+  await click("#check-code")
+  await check("Observed hash", "#observed")
+  const hash = await evaluate<string>(q("#observed code") + ".textContent")
+  assert.match(hash, /^0x[0-9a-f]{64}$/)
+  await set("#pin", "0x" + "ab".repeat(32))
+  const readsBefore = await evaluate("state.requests.filter(m => m === 'eth_call').length")
+  await click("#invoke")
+  await check("Runtime hash mismatch")
+  assert.equal(await evaluate("state.requests.filter(m => m === 'eth_call').length"), readsBefore)
+  await set("#pin", hash)
+  await viewport(320, 920)
+  await click("#check-code")
+  await check("Runtime hash matched", "#observed")
+  await capture("runtime-check", 320)
+  await viewport(1440, 920)
+  await click("#verification summary")
   await evaluate('state.code = "0x"')
   await click("#invoke")
   await check("No contract code")
@@ -138,6 +157,7 @@ async function exercise(browser: Chrome, url: string) {
   await evaluate('state.fail = ""')
   await click("#invoke")
   await check("1 wei", "#review")
+  await check("Matched " + hash, "#review")
   assert.equal(await evaluate("document.querySelector('#review img')"), null)
   await evaluate("state.events.get('accountsChanged')()")
   await check("Wallet changed")
@@ -180,6 +200,15 @@ async function exercise(browser: Chrome, url: string) {
 }
 
 const suite = Effect.gen(function* () {
+  const contract = Object.keys(artifacts)[0]
+  if (contract) {
+    const target = { contract, chainId: "1", address: "0x" + "20".repeat(20), runtimeHash: "0x" + "AB".repeat(32) }
+    assert.equal(deploymentTargets([target])[0].runtimeHash, target.runtimeHash.toLowerCase())
+    assert.throws(() => deploymentTargets([{ ...target, endpoint: "https://example.invalid" }]), /Invalid/)
+    assert.throws(() => deploymentTargets([{ ...target, runtimeHash: "0xab" }]), /Invalid/)
+    assert.throws(() => deploymentTargets([target, { ...target, runtimeHash: "0x" + "11".repeat(32) }]), /Conflicting/)
+    assert.equal(deploymentTargets([target, { ...target, chainId: "2", runtimeHash: "0x" + "11".repeat(32) }]).length, 2)
+  }
   const files = readdirSync("site")
   const policy = readFileSync("site/_headers", "utf8").match(/Content-Security-Policy: ([^\n]+)/)![1]
   const unexpected: string[] = [], reads: string[] = []

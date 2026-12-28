@@ -348,6 +348,14 @@ The console includes public ABIs, creation bytecode and NatSpec notices. Inspect
 
 `bun run test:site` exports the console and drives Chrome against a static server with simulated providers. The journey includes disconnected reads, rejected approvals, chain and account changes, a one-wei payment, a delayed receipt and contract creation. It needs no public RPC endpoint or funds.
 
+### Check deployed bytecode
+
+Open **Check runtime code** in the standalone console. **Read runtime hash** reads the selected chain and deployed code without asking for account access. Compare the Keccak-256 hash of the runtime bytecode with a value from an independent source. Creation bytecode includes constructor logic and has a different hash.
+
+To require a match, enter the expected hash before copying the deployment entry, or add `"runtimeHash": "0x…"` with 64 hex digits to the saved target in `web/targets.json`. Export again. The console applies the saved hash to the chain and address even if you paste a different ABI. A mismatch blocks the read or simulation. Before requesting a signature the console checks again for code changes.
+
+A match describes what the chosen RPC returned at that moment. It cannot identify an ABI, detect a proxy implementation upgrade that leaves proxy bytecode unchanged, or guarantee the state when a transaction is mined.
+
 ## Local chain
 
 Chain ID 900 runs in memory. **ZEVM Local** exposes mining, time travel and one active snapshot. The wallet offers ten funded accounts, transfers, a 1 ETH faucet and scoped impersonation. **Use browser wallet** requests an address only. The local node impersonates that address. It never asks for a signature or sends a transaction to another network. Fund a new alias before sending.

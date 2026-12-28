@@ -95,3 +95,7 @@ dd { margin:1px 0 11px; font-size:14px; font-weight:550 }
 .json-help summary { padding-block: 3px; color: var(--violet); font-weight: 600; cursor: pointer }
 .json-help code { display: block; font-size: 12px; margin-top: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; color: inherit }
 [name=arg][aria-invalid] { border-color: var(--bad); outline-color: var(--bad) }
+
+#verification button { margin-block: 12px 0 }
+#observed:not(:empty) { font-size: 14px; padding: 12px; margin-top: 12px; border-radius: 10px; background: var(--paper) }
+#observed code { display: block; margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; user-select: all }

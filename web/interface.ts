@@ -46,4 +46,4 @@ export type Call = {
   fn: Method
   args: readonly string[]
   eth: string
-} & ({ address: string, bytecode?: undefined } | { address?: undefined, bytecode: string })
+} & ({ address: string, bytecode?: undefined, runtimeHash?: string } | { address?: undefined, bytecode: string, runtimeHash?: undefined })

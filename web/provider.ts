@@ -1,4 +1,6 @@
 import { Effect } from "effect"
+import { Hex } from "@tevm/voltaire/Hex"
+import { Keccak256 } from "@tevm/voltaire/Keccak256"
 import { checksum } from "./codec.ts"
 export { checksum } from "./codec.ts"
 import { decodeOutput, encodeCall, readOnly, type Call } from "./remote-abi.ts"
@@ -53,10 +55,27 @@ export const checkChain = (provider: Provider, target: bigint) => Effect.gen(fun
   }
 })
 
-function codeAt(provider: Provider, address: string) {
+const digest = (code: string) => Hex.fromBytes(Keccak256.hash(Hex.toBytes(code as `0x${string}`)))
+function codeAt(provider: Provider, address: string, expected?: string) {
   return rpc(provider, "eth_getCode", [address, "latest"]).pipe(Effect.flatMap(code =>
-    hex(code) && code.length > 2 ? Effect.succeed(code) : Effect.fail(Error("No contract code at this address on the selected network"))))
+    hex(code) && code.length > 2 ? Effect.succeed(code) : Effect.fail(Error("No contract code at this address on the selected network"))),
+    Effect.flatMap(code => {
+      if (expected === undefined) return Effect.succeed(code)
+      if (!hashPattern.test(expected)) return Effect.fail(Error("Enter a 32-byte runtime hash starting with 0x."))
+      const observed = digest(code)
+      return observed.toLowerCase() === expected.toLowerCase() ? Effect.succeed(code)
+        : Effect.fail(Error("Runtime hash mismatch. Observed " + observed + ". Check the address and network."))
+    }))
 }
+
+export const inspectRuntime = (provider: Provider, target: bigint, rawAddress: string, expected?: string) =>
+  Effect.gen(function* () {
+    const address = yield* checksum(rawAddress)
+    yield* checkChain(provider, target)
+    const code = yield* codeAt(provider, address, expected)
+    yield* checkChain(provider, target)
+    return { address, hash: digest(code), size: (code.length - 2) / 2 }
+  })
 
 function simulate(provider: Provider, transaction: object) {
   return rpc(provider, "eth_call", [transaction, "latest"]).pipe(Effect.flatMap(output =>
@@ -67,7 +86,7 @@ export const readContract = (provider: Provider, target: bigint, call: Call) => 
   if (!readOnly(call.fn)) return yield* Effect.fail(Error("Select a read-only method"))
   const transaction = yield* encodeCall(call)
   yield* checkChain(provider, target)
-  yield* codeAt(provider, transaction.to!)
+  yield* codeAt(provider, transaction.to!, call.runtimeHash)
   const output = yield* simulate(provider, transaction)
   yield* checkChain(provider, target)
   return yield* decodeOutput(call.fn, output)
@@ -126,7 +145,7 @@ export const reviewTransaction = (provider: Provider, target: bigint, from: stri
     if (!current()) return yield* Effect.fail(Error("Target changed. Review again."))
   })
   yield* checkIdentity
-  const code = transaction.to ? yield* codeAt(provider, transaction.to) : undefined
+  const code = transaction.to ? yield* codeAt(provider, transaction.to, call.runtimeHash) : undefined
   const raw = yield* simulate(provider, transaction)
   if (!transaction.to && raw === "0x") return yield* Effect.fail(Error("Deployment returned empty runtime code"))
   const preview = yield* decodeOutput(call.fn, raw)
