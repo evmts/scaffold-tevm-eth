@@ -129,7 +129,7 @@ Use **Debug contracts → Guestbook → Write** to call `sign` with a message an
 
 If a call fails, the debugger checks the target ABI first, then looks for a matching custom error among the other local deployments. A decoded error tells you what the bytes mean. It cannot prove which contract originated them. Unknown or ambiguous nested errors retain their raw data.
 
-To change Solidity, install the native Solidity 0.8.30 compiler as `solc` on PATH. Keep the version pinned for reproducible bytecode. Check with `solc --version`. Save this file as `contracts/Example.sol` while the dev server runs.
+To change Solidity, install the native Solidity 0.8.30 compiler as `solc` on PATH. Keep the version pinned for reproducible bytecode. Check with `solc --version`. On Linux x64, CI tries the Solidity binary host and the official GitHub mirror in order. It checks the same pinned SHA-256 digest before making either download executable. If neither file verifies, the build stops. Save this file as `contracts/Example.sol` while the dev server runs.
 
 ```solidity
 // SPDX-License-Identifier: MIT

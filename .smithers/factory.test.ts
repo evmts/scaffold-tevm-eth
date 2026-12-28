@@ -35,8 +35,45 @@ function verifyWorkflow(source: string, jobs: string[]) {
       }
     }
   }
-  assert.match(source, /[0-9a-f]{64}  \$RUNNER_TEMP\/solc" \| sha256sum -c/)
+  assert.match(source, /[0-9a-f]{64}  \$candidate" \| sha256sum -c/)
 }
+
+test("install only verified Solidity, including a failed download or corrupt primary mirror", t => {
+  const root = mkdtempSync(join(tmpdir(), "solc fallback "))
+  t.after(() => rmSync(root, { force: true, recursive: true }))
+  const workflow = readFileSync(".github/workflows/verify.yml", "utf8")
+  const step = workflow.split("name: Recompile with Solidity 0.8.30")[1].split("run: |")[1].split('PATH="$RUNNER_TEMP:')[0]
+  assert.ok(step.includes("https://binaries.soliditylang.org/") && step.includes("https://raw.githubusercontent.com/"))
+  const fixture = "compiler fixture"
+  const digest = createHash("sha256").update(fixture).digest("hex")
+  const setup = `
+    if ! command -v sha256sum >/dev/null; then
+      sha256sum() { shasum -a 256 "$@"; }
+    fi
+    curl() {
+      while [[ "$1" != https:* ]]; do shift; done
+      printf '%s\\n' "$1" >> "$RUNNER_TEMP/attempts"
+      if [[ "$1" == https://binaries.soliditylang.org/* ]]; then
+        if [[ "$CASE" == offline ]]; then return 22; fi
+        if [[ "$CASE" != primary ]]; then printf 'invalid' > "$3"; return; fi
+      fi
+      if [[ "$CASE" == neither ]]; then printf 'invalid' > "$3"; return; fi
+      printf '%s' 'compiler fixture' > "$3"
+    }
+  `
+  for (const scenario of ["primary", "offline", "corrupt", "neither"]) {
+    const directory = join(root, scenario)
+    mkdirSync(directory)
+    const result = spawnSync("bash", ["-c", setup + step.replace(/[a-f0-9]{64}/, digest)], {
+      cwd: directory, env: { PATH: process.env.PATH, CASE: scenario, RUNNER_TEMP: directory }, encoding: "utf8"
+    })
+    assert.equal(result.status, scenario === "neither" ? 1 : 0, result.stderr)
+    assert.equal(readFileSync(join(directory, "attempts"), "utf8").trim().split("\n").length, scenario === "primary" ? 1 : 2)
+    const target = join(directory, "solc")
+    if (scenario === "neither") assert.equal(existsSync(target), false)
+    else assert.equal(readFileSync(target, "utf8"), fixture)
+  }
+})
 
 test("projected Smithers flows expose their typed inputs", () => {
   const flow = (id: string) => JSON.parse(readFileSync(".smithers/factory.json", "utf8"))
