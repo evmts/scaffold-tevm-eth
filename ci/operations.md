@@ -6,10 +6,21 @@ with [this multipart metadata](worker.json). Before updating it, run
 `node --test ci/*.test.mjs` inside a sandbox. Never automatically deploy
 a pull request's controller.
 
+To update the Worker, set `CLOUDFLARE_API_TOKEN` with the Workers Scripts
+Write permission and `CLOUDFLARE_ACCOUNT_ID`, then run this from a landed
+commit. The first command shows the version it would replace and changes
+nothing. The second keeps every secret, checks that the Worker still refuses
+an unsigned delivery and prints the rollback command.
+
+```sh
+node ci/deploy.mjs
+node ci/deploy.mjs --apply
+```
+
+To create the Worker for the first time:
+
 1. Upload `controller.mjs` and `github.mjs` as ES modules with the metadata to the Workers
-   Scripts API. Include `migrations` only on first creation. Preserve the
-   SQLite Durable Object binding `RUNS`, the `CFBOX` service binding to the
-   existing cfbox Worker and encrypted secrets on updates.
+   Scripts API. Include `migrations` only this once.
 2. Bind `APP_KEY` for the installed Smithers GitHub App, `CFBOX_TOKEN`
    and an independent high-entropy `WEBHOOK_SECRET` as Worker secrets.
    Keep all credentials outside repositories, sandboxes and Durable Objects.

@@ -44,7 +44,7 @@ if [[ "$1" = factory || "$1" = graph ]] && ! command -v bwrap >/dev/null; then
   apt-get install -y -qq --no-install-recommends bubblewrap
 fi
 if [[ "$1" = factory || "$1" = graph ]]; then node --test ci/connect.test.mjs; fi
-if [[ "$1" = factory && -f ci/controller.test.mjs ]]; then node --test ci/controller.test.mjs; fi
+if [[ "$1" = factory && -f ci/controller.test.mjs ]]; then node --test ci/controller.test.mjs ci/deploy.test.mjs; fi
 bun install --frozen-lockfile
 bun run tools:install
 node .smithers/ci.ts "$1"
