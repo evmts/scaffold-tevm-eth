@@ -144,3 +144,22 @@ test("standalone wallet calls match native calldata and execute against a real Z
     expect((yield* app.state).blocks).toEqual(start.blocks)
     expect(yield* vault.read("balance")).toBe(0n)
   }).pipe(Effect.provide(LocalChain))))
+
+test("list an external contract as absent when this chain has no code at its address", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeProject
+    expect((yield* app.state).absent).toEqual(["SampleToken"])
+    expect(() => app.contract("SampleToken")).toThrow("contracts/external.json")
+  }).pipe(Effect.provide(LocalChain))))
+
+// The compiler derives these types from contracts/external.json.
+function externalTypes(app: Effect.Success<typeof makeProject>) {
+  const token = app.contract("SampleToken")
+  const balance: Effect.Effect<bigint, unknown, unknown> = token.read("balanceOf", [app.accounts[0]])
+  token.write("transfer", [app.accounts[1], 5n])
+  // @ts-expect-error reads cannot send transactions
+  token.write("balanceOf", [app.accounts[0]])
+  // @ts-expect-error the amount is required
+  token.simulate("transfer", [app.accounts[1]])
+  return balance
+}

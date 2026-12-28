@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { validRepo } from "../ci/github.mjs"
+import { bunCheck } from "../src/doctor.ts"
 import type { Profile } from "./project.ts"
 
 const root = resolve(import.meta.dirname, "..")
@@ -16,7 +17,7 @@ const profiles = [
 ].join("\n")
 const usage = {
   bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--github [owner/name]] [--dry-run]\n\n" + profiles +
-    "\nBootstrap installs the locked factory tools and verifies the new app with Bun 1.4.1.",
+    "\nBootstrap installs the locked factory tools and verifies the new app. It needs Bun 1.4.1 or a later 1.x release.",
   create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--github [owner/name]] [--dry-run]\n\n" + profiles +
     "\nRun bun run tools:install first. Generation itself works offline.",
   "factory:contract": "bun run factory:contract Counter [--dry-run]\n\nAdd a Solidity counter and a native Effect test to a full checkout.",
@@ -75,7 +76,8 @@ async function run(command: Command, args: string[]) {
     if (preview) return print({ ...previewProject(target, profile, addon), github, publish: !!github })
     const directory = prepare(target, profile, addon)
     if (command === "bootstrap") {
-      if (Bun.version !== "1.4.1") throw Error("Use Bun 1.4.1 for bootstrap. Found " + Bun.version + ".")
+      const bun = bunCheck(Bun.version, JSON.parse(readFileSync(join(root, "package.json"), "utf8")).packageManager)
+      if (bun.status === "fail") throw Error(bun.message)
       await step(root, ["run", "tools:install"])
       // A fresh process resolves the just-installed Smithers dependencies
       // even if this checkout previously had only the application packages.

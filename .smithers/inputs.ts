@@ -21,6 +21,8 @@ export const src = [
   "src/deploy.ts",
   "src/doctor.ts",
   "src/export.ts",
+  "src/external.ts",
+  "src/fork.ts",
   "src/generated.ts",
   "src/health.ts",
   "src/history.ts",
@@ -50,6 +52,8 @@ export const test = [
   "test/fixtures/samples.ts.fixture",
   "test/fixtures/web.ts.fixture",
   "test/flows.ts",
+  "test/fork.test.ts",
+  "test/fork.ts",
   "test/http.ts",
   "test/loopback.test.ts",
   "test/replay.test.ts",
@@ -57,6 +61,7 @@ export const test = [
   "test/scale.ts",
   "test/site.ts",
   "test/studio.test.ts",
+  "test/upstream.ts",
   "test/watch.ts",
   "test/workspace.ts",
   ...contractTests
@@ -99,6 +104,7 @@ export const web = [
 ] as const
 export const contracts = [
   "contracts/deploy.json",
+  "contracts/external.json",
   "contracts/Guestbook.sol",
   "contracts/PixelBoard.sol",
   ...extra.map(name => "contracts/" + name + ".sol")

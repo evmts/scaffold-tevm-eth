@@ -15,7 +15,7 @@ export type Preview<T> = { result: T, block: number, gas: bigint, trace: Frame, 
 export function project(studio: Studio) {
   function contract<N extends ContractName>(name: N, from: Address = studio.accounts[0]) {
     const deployment = studio.contracts.find(c => c.name === name)
-    if (!deployment) throw invalid(name + " is not deployed. Check contracts/deploy.json.")
+    if (!deployment) throw invalid(name + " is not available on this chain. Check contracts/deploy.json and contracts/external.json.")
     const { abi } = deployment
     function call<A>(mode: "read" | "simulate" | "write", method: string,
       args: Arguments) {

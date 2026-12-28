@@ -3,7 +3,7 @@ import { example, highlight } from "./recipe.ts"
 import { mountRecording, recording } from "./replay.ts"
 import { clearInvalid, showInvalid } from "./fields.ts"
 import { command, parseInputs, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
-import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
+import { esc, explorer, heading, navigation, node, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
 import { details, showMoreEvents, type Pane } from "./details.ts"
@@ -56,6 +56,7 @@ function useAddress({ address, session }: { address: string, session: Session })
 
 function network() {
   show("Chain controls", `<p>ZEVM Local · Chain ${data.chainId} · Block #${data.blocks[0].height}</p>
+    ${data.fork ? `<p>Forked from <strong>${esc(data.fork.host)}</strong>, chain ${data.fork.chainId}, at block #${data.fork.block}. Writes stay on this machine.</p>` : ""}
     <div class="row"><button data-action="mine">${icon("pick")}Mine block</button>
     <button data-action="snapshot">${icon("camera")}${data.snapshot ? "Restore snapshot" : "Snapshot"}</button></div>
     <form id="advance"><label>Advance time in seconds<input name="seconds" type="number" min="1" max="31536000" value="3600" required></label>
@@ -83,7 +84,7 @@ function render(update = false) {
     editor.detach()
     document.title = screen.title + " · Scaffold TEVM"
     document.documentElement.classList.toggle("dark", dark)
-    $("header").innerHTML = navigation("app", from, dark, !!data.width, screen.title)
+    $("header").innerHTML = navigation("app", from, dark, !!data.width, node(data), screen.title)
     const active = document.activeElement?.getAttribute("data-focus")
     main.innerHTML = heading(data, esc(screen.title)) + '<div id="application"></div>'
     main.append(toast)
@@ -144,7 +145,7 @@ function render(update = false) {
   }
   editor.detach()
   document.documentElement.classList.toggle("dark", dark)
-  $("header").innerHTML = navigation(page, from, dark, data.width > 0, screen?.title)
+  $("header").innerHTML = navigation(page, from, dark, data.width > 0, node(data), screen?.title)
   main.innerHTML = page === "code" ? debug(data, name, tab, pages) : page === "search" ?
     explorer(data, pages) : editor.view(data, from)
   if (page === "play") editor.attach(main, () => busy)

@@ -94,16 +94,18 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   console.log("Initial layout shift", shift)
   assert.ok(shift < 0.1)
   assert.equal(count("GET /api/state"), 1)
-  const resources = await evaluate<{ bytes: number, gzip: number }[]>(`performance.getEntriesByType("resource")
+  const resources = await evaluate<{ name: string, bytes: number, gzip: number }[]>(`performance.getEntriesByType("resource")
     .filter(r => new URL(r.name).pathname.endsWith(".js"))
-    .map(r => ({ bytes: r.decodedBodySize, gzip: r.encodedBodySize }))`)
+    .map(r => ({ name: new URL(r.name).pathname, bytes: r.decodedBodySize, gzip: r.encodedBodySize }))`)
   console.log("Initial scripts", JSON.stringify(resources))
-  assert.equal(resources.length, 1, "The codec bundle must stay lazy")
-  assert.ok(resources[0].bytes > 0 && resources[0].bytes < 350_000)
-  assert.ok(resources[0].gzip > 0 && resources[0].gzip < 120_000)
+  // Bun releases split shared code differently. The codecs alone exceed this
+  // budget, so the total also proves that they stayed lazy.
+  const loaded = (key: "bytes" | "gzip") => resources.reduce((sum, r) => sum + r[key], 0)
+  assert.ok(resources.every(r => r.bytes > 0 && r.gzip > 0))
+  assert.ok(loaded("bytes") < 350_000 && loaded("gzip") < 120_000, "Initial scripts exceed the budget")
   const script = await fetch(new URL("app.js", url), { headers: { "accept-encoding": "gzip;q=0" } })
   assert.equal(script.headers.get("content-encoding"), null)
-  assert.equal((await script.arrayBuffer()).byteLength, resources[0].bytes)
+  assert.equal((await script.arrayBuffer()).byteLength, resources.find(r => r.name === "/app.js")!.bytes)
   assert.equal((await fetch(new URL("chunk-00000000.js", url))).status, 404)
   // Self-test the harness against four failures. Their signatures are
   // checked in isolation before the real journey starts.

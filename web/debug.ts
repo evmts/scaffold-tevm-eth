@@ -127,13 +127,14 @@ export function debug(s: Session, name: string, tab: string, pages: Pages) {
     <aside class="card"><div class="aside-label">Deployed contracts</div>
       ${choices.map(item => `<button class="plain" data-contract="${esc(item.name)}" aria-pressed="${item === c}">
         ${icon("block",19)}<span>${esc(item.name)}<small class="mono">${short(item.address)}</small></span>${icon("next",15)}</button>`).join("")}
+      ${s.absent.length ? `<p class="absent">Not on this chain: ${esc(s.absent.join(", "))}. ${s.fork ? `Check the address on chain ${s.fork.chainId}.` : "Start with <code>bun run fork</code>."}</p>` : ""}
     </aside>
     <section class="card details"><div class="contract-title">
       <div><div class="row"><h2>${esc(c.name)}</h2>${copy(c.address)}</div>
         <p>${icon("code",14)}${esc(c.source)}</p></div>
       <div class="record-tools">
         <button class="plain link" data-action="recording">${icon("run",15)} Test replay</button>
-        <button class="plain link" data-query="${c.hash}">Deployment ${icon("up",14)}</button>
+        ${c.hash ? `<button class="plain link" data-query="${c.hash}">Deployment ${icon("up",14)}</button>` : ""}
       </div>
     </div>
     <div class="tabs">${tabs.map(t => `<button class="plain" data-tab="${t}" aria-pressed="${t === tab}">${t}</button>`).join("")}</div>

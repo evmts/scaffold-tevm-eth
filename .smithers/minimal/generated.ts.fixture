@@ -3,6 +3,7 @@ export const localPlan = {
   "steps": [],
   "includeRemaining": true
 } as const
+export const external = {} as const
 export const artifacts = {
   "Counter": {
     "source": "contracts/Counter.sol",

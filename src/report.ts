@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import { statSync } from "node:fs"
+import { readFileSync, statSync } from "node:fs"
 import { Effect } from "effect"
 import { compilerPlan } from "./compile.ts"
 import { compareContracts, parseBaseline, parsePlan, type Contracts, type Plan } from "./compatibility.ts"
@@ -68,8 +68,12 @@ const report = Effect.gen(function* () {
   if (!fresh || !compiled) return yield* Effect.fail(Error("Stale or invalid artifacts. Run bun run build first."))
   const ref = Bun.argv.includes("--working-tree") ? "HEAD" : "HEAD^1"
   const comparison = yield* changesFrom(ref, compiled, parsePlan(current))
-  const initial = ["index.html", "app.js", "style.css"]
-  const size = (suffix: string) => initial.reduce((sum, name) => sum + statSync("dist/" + name + suffix).size, 0)
+  // Some Bun releases move shared code into a chunk that app.js loads at once.
+  const size = (suffix: string) => {
+    const eager = readFileSync("dist/app.js", "utf8").matchAll(/(?:from|import)"\.\/(chunk-[a-z0-9]+\.js)"/g)
+    const initial = new Set(["index.html", "app.js", "style.css", ...Array.from(eager, match => match[1])])
+    return [...initial].reduce((sum, name) => sum + statSync("dist/" + name + suffix).size, 0)
+  }
   const assets = yield* Effect.try({
     try: () => ({ bytes: size(""), gzip: size(".gz") }),
     catch: () => Error("Missing browser output. Run bun run build first.")

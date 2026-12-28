@@ -2,6 +2,7 @@ import { Effect } from "effect"
 import { decodeLogs } from "./history.ts"
 import { signature } from "./signature.ts"
 import type { Deployment } from "./deploy.ts"
+import type { Fork } from "./fork.ts"
 import type { Command, Method } from "./inputs.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
@@ -11,7 +12,7 @@ type Events = Effect.Success<ReturnType<typeof decodeLogs>>
 type Check = { status: "confirmed" | "returned" | "simulated" | "applied" | "rejected",
   result?: unknown, events?: Events, message?: string }
 export type Step = { action: Action, expect: Check }
-export type Scenario = { version: 1, steps: Step[] }
+export type Scenario = { version: 1, fork?: Pick<Fork, "chainId" | "block">, steps: Step[] }
 export type Logs = Parameters<typeof decodeLogs>[0]
 type Response = { result?: unknown, hash?: string, simulation?: { events: Events } }
 export const maxSteps = 128
@@ -37,7 +38,9 @@ function actionFor(cmd: Command, contracts: readonly Deployment[]): Action | und
 // The studio's command lock gives this in-memory journal a total order.
 // Preserve the replayable prefix if it fills up. Dropping the oldest write
 // would silently change the preconditions of every remaining step.
-export function journal(contracts: readonly Deployment[]) {
+export function journal(contracts: readonly Deployment[], fork?: Fork) {
+  // Forked results depend on the upstream block. Name it in every saved test.
+  const origin = fork && { fork: { chainId: fork.chainId, block: fork.block } }
   const steps: Step[] = []
   let size = 0
   let stopped: string | undefined
@@ -66,5 +69,5 @@ export function journal(contracts: readonly Deployment[]) {
     // A diagnostics failure must never turn a confirmed payment into a failure.
     }).pipe(Effect.catchCause(() => Effect.sync(stop)))
   }
-  return { note, snapshot: () => ({ version: 1 as const, steps: steps.slice(), stopped }) }
+  return { note, snapshot: () => ({ version: 1 as const, ...origin, steps: steps.slice(), stopped }) }
 }

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtempSync, readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { bunCheck } from "../src/doctor.ts"
 import { compilerCheck, dependencies } from "../src/health.ts"
 import { contractTable, parseBaseline } from "../src/report.ts"
 
@@ -13,6 +14,15 @@ test("compiler is optional for existing artifacts and required for Solidity work
   expect(compilerCheck(true, true, solc.replace("0.8.30", "0.8.31")).status).toBe("fail")
   expect(compilerCheck(false, false, solc).message).toContain("bun run compile")
   expect(compilerCheck(false, false, "").message).toContain("Install")
+})
+
+test("a newer Bun 1.x can start the project, while older and future majors explain the fix", () => {
+  const status = (found: string) => bunCheck(found, "bun@1.4.1").status
+  expect(status("1.4.1")).toBe("pass")
+  expect(status("1.4.4")).toBe("info")
+  expect(status("1.5.0")).toBe("info")
+  for (const old of ["1.4.0", "1.3.14", "2.0.0"]) expect(status(old)).toBe("fail")
+  expect(bunCheck("1.3.14", "bun@1.4.1").message).toContain("bun upgrade")
 })
 
 test("a fresh checkout can diagnose missing dependencies before loading Effect", () => {

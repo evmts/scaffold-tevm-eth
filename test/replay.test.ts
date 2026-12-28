@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
 import { readFileSync } from "node:fs"
+import { resolveFork } from "../src/fork.ts"
 import { replay } from "../src/replay.ts"
 import { makeStudio } from "../src/studio.ts"
 import { LocalChain } from "../src/stack.ts"
@@ -12,9 +13,12 @@ test("the baseline scenario is present in this test environment", () => {
 })
 
 for (const file of paths) {
-  test("replay " + file, async () => {
-    const input = JSON.parse(readFileSync(file, "utf8"))
-    expect(await Effect.runPromise(replay(input))).toEqual({ passed: input.steps.length })
+  const input = JSON.parse(readFileSync(file, "utf8"))
+  // A forked case needs its upstream. Keep the default run offline without one.
+  const { FORK_URL } = process.env
+  test.skipIf(!!input.fork && !FORK_URL)("replay " + file, async () => {
+    const fork = input.fork && await Effect.runPromise(resolveFork({ FORK_URL, FORK_BLOCK: String(input.fork.block) }))
+    expect(await Effect.runPromise(replay(input, fork))).toEqual({ passed: input.steps.length })
   }, 30_000)
 }
 

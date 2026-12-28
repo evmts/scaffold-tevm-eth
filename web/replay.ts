@@ -27,7 +27,8 @@ const title = (action: Action) => action._tag === "Call" ? action.contract + "."
     Mine: "Mine block", Fund: "Fund account", Transfer: "Transfer ETH" })[action._tag]
 
 export function mountRecording(root: HTMLElement, session: string, record: Recording) {
-  const { steps, stopped } = record
+  const { steps, stopped, fork } = record
+  const fresh = fork ? "fresh fork at block #" + fork.block : "fresh ZEVM"
   if (!steps.length) {
     root.innerHTML = `<p>${esc(stopped || "Run a read, simulation or write, then return here to save your first test.")}</p>`
     return
@@ -39,7 +40,7 @@ export function mountRecording(root: HTMLElement, session: string, record: Recor
       <span>${i + 1}</span><span><b>${esc(title(action))}</b>
       <small class="${expect.status}">${esc(caption)}</small></span>${icon("next", 15)}</button>`
   })
-  root.innerHTML = `<p>Select the last step to include. Replay starts on a fresh ZEVM and leaves this chain unchanged.</p>
+  root.innerHTML = `<p>Select the last step to include. Replay starts on a ${fresh} and leaves this chain unchanged.</p>
     ${stopped ? `<p class="replay-warning">${esc(stopped)}</p>` : ""}
     <div class="replay-grid">
       <div class="steps" role="group" aria-label="Last step to include">${rows.join("")}</div>
@@ -48,7 +49,7 @@ export function mountRecording(root: HTMLElement, session: string, record: Recor
     <output aria-live="polite"></output>
     <div class="replay-actions"><button class="primary" id="replay"></button>
       <button id="save-case" disabled>${icon("download",16)} Save test</button></div>
-    <p class="privacy">Check all inputs and addresses, including restored steps. Save the JSON in <code>scenarios/</code> and run <code>bun run test</code>.</p>`
+    <p class="privacy">Check all inputs and addresses, including restored steps. Save the JSON in <code>scenarios/</code> and run <code>bun run test</code>.${fork ? " Set <code>FORK_URL</code> when you run it, or this case is skipped." : ""}</p>`
   const find = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
   const run = find<HTMLButtonElement>("#replay")
   const save = find<HTMLButtonElement>("#save-case")
@@ -95,7 +96,7 @@ export function mountRecording(root: HTMLElement, session: string, record: Recor
   run.onclick = () => {
     if (run.disabled) return
     run.disabled = save.disabled = true
-    status.textContent = "Replaying on a fresh ZEVM…"
+    status.textContent = "Replaying on a " + fresh + "…"
     status.className = ""
     Effect.runFork(send<Result>(session, through).pipe(
       Effect.catchAll(() => Effect.succeed({ failed: "Could not finish replay. Check the local node and try again." })),
@@ -111,7 +112,7 @@ export function mountRecording(root: HTMLElement, session: string, record: Recor
   }
   save.onclick = () => {
     if (save.disabled) return
-    const selected: Scenario = { version: 1, steps: steps.slice(0, through) }
+    const selected: Scenario = { version: 1, ...(fork && { fork }), steps: steps.slice(0, through) }
     const file = new Blob([JSON.stringify(selected, null, 2) + "\n"], { type: "application/json" })
     const link = document.createElement("a")
     link.download = "scenario-" + through + ".json"

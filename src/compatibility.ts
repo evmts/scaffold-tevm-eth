@@ -48,7 +48,7 @@ export function parseBaseline(text: string): Contracts | undefined {
 }
 
 export function parsePlan(text: string): Plan | undefined {
-  const raw = /\nexport const localPlan = (\{[\s\S]*?\}) as const\nexport const artifacts = /.exec(text)?.[1]
+  const raw = /\nexport const localPlan = (\{[\s\S]*?\}) as const\n(?:export const external = \{[\s\S]*?\} as const\n)?export const artifacts = /.exec(text)?.[1]
   if (!raw) return
   try {
     const plan = JSON.parse(raw)

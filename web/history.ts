@@ -99,7 +99,7 @@ export class Pages {
   blocks(session: Session): Page<Block> {
     const current = this.stacks.get("blocks")?.at(-1)
     return current?.list === "blocks" ? current.page : {
-      items: session.blocks, total: session.blocks[0].height + 1, next: session.nextBlock
+      items: session.blocks, total: session.blocks[0].height - session.first + 1, next: session.nextBlock
     }
   }
 

@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Effect } from "effect"
 import { compilerPlan } from "./compile.ts"
+import { bunCheck } from "./doctor.ts"
+import { resolveFork } from "./fork.ts"
 
 type Check = { id: string, status: "pass" | "fail" | "info", message: string }
 export type Report = { ok: boolean, checks: Check[] }
@@ -74,12 +76,15 @@ const native = Effect.gen(function* () {
 
 export const diagnose = (options: Options) => Effect.gen(function* () {
   const checks: Check[] = []
-  const expected = json("package.json").packageManager
-  const exact = "bun@" + Bun.version === expected
-  checks.push(check("Bun", exact, exact ? Bun.version : `Expected ${expected}, found ${Bun.version}.`))
+  checks.push(bunCheck(Bun.version, json("package.json").packageManager))
   const app = dependencies("")
   checks.push(app, dependencies("web"))
   if (app.status === "pass") checks.push(yield* native)
+  // Contact an upstream only when this environment already asks for a fork.
+  if (process.env.FORK_URL || process.env.FORK_BLOCK) checks.push(yield* resolveFork(process.env).pipe(Effect.match({
+    onFailure: error => check("fork", false, error.message),
+    onSuccess: fork => check("fork", true, `${fork?.host}, chain ${fork?.chainId}, block ${fork?.block}.`)
+  })))
   checks.push(yield* compilerPlan.pipe(
     Effect.map(({ fresh }) => compilerCheck(fresh, options.compiler, version("solc"))),
     Effect.catchCause(() => Effect.succeed(check("contracts", false, "Cannot read the Solidity sources.")))

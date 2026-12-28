@@ -3,6 +3,7 @@ export const localPlan = {
   "steps": [],
   "includeRemaining": true
 } as const
+export const external = {} as const
 export const artifacts = {
   "Guestbook": {
     "source": "contracts/Guestbook.sol",

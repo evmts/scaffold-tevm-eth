@@ -1,5 +1,16 @@
 import type { Report } from "./health.ts"
 
+// The lockfile and CI pin one Bun version. Later 1.x releases also work, so a
+// fresh Bun install can start without a downgrade. This loads before Effect.
+export function bunCheck(found: string, packageManager: string) {
+  const pinned = packageManager.replace(/^bun@/, "")
+  if (found === pinned) return { id: "Bun", status: "pass" as const, message: found }
+  if (Bun.semver.satisfies(found, ">=" + pinned + " <2.0.0")) {
+    return { id: "Bun", status: "info" as const, message: `${found}. CI uses ${pinned}.` }
+  }
+  return { id: "Bun", status: "fail" as const, message: `Needs Bun ${pinned} or a later 1.x, found ${found}. Run bun upgrade.` }
+}
+
 const args = process.argv.slice(2)
 const json = args.includes("--json")
 const usage = "Usage: bun run doctor [--json] [--compiler] [--factory]"

@@ -12,6 +12,12 @@ const program = Effect.gen(function* () {
     { name: "SampleLink", from: 2, valueWei: "1", args: [{ contract: "SampleVault" }, { account: 1 }, String(2n ** 220n)] }
   ]
   writeFileSync(join(cwd, "contracts/deploy.json"), JSON.stringify({ steps, includeRemaining: false }))
+  // Declare a contract by its ABI alone. This chain has no code at the address.
+  const erc20 = [
+    { type: "function", name: "balanceOf", stateMutability: "view", inputs: [{ name: "owner", type: "address" }], outputs: [{ name: "", type: "uint256" }] },
+    { type: "function", name: "transfer", inputs: [{ name: "to", type: "address" }, { name: "amount", type: "uint256" }], outputs: [{ name: "", type: "bool" }], constant: false }
+  ]
+  writeFileSync(join(cwd, "contracts/external.json"), JSON.stringify({ SampleToken: { address: "0x" + "42".repeat(20), abi: erc20 } }))
   // The types in this file are only available after compiling Samples.sol.
   copyFileSync("test/fixtures/samples.ts.fixture", join(cwd, "test/samples.test.ts"))
   copyFileSync("test/fixtures/web.ts.fixture", join(cwd, "web/samples.ts"))

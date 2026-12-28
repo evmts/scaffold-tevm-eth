@@ -101,7 +101,7 @@ function account(s: Session, d: Extract<Detail, { type: "account" }>) {
       ${pair("Wei", number(balanceWei))}
       ${pair("Nonce", number(nonce))}
       ${pair("Bytecode", number(size) + " bytes")}
-      ${contract ? pair("Deployment", link(contract.hash)) : ""}
+      ${contract?.hash ? pair("Deployment", link(contract.hash)) : ""}
     </dl>
     <div class="address-links"><a href="#search?address=${address}">View transactions ${icon("arrow",15)}</a>
       ${contract ? `<button class="plain link" data-contract="${esc(contract.name)}">Debug contract ${icon("arrow",15)}</button>
@@ -109,20 +109,21 @@ function account(s: Session, d: Extract<Detail, { type: "account" }>) {
     </div>`
 }
 
-function block(d: Extract<Detail, { type: "block" }>) {
+function block(s: Session, d: Extract<Detail, { type: "block" }>) {
   const b = d.value
   const n = Number(b.number)
+  const start = s.fork?.block === n
   const date = new Date(Number(b.timestamp) * 1000)
   return `${hero("block", "Block #" + n, b.hash, "")}
     <dl class="facts">
       ${pair("Timestamp", date.toISOString().replace("T", " ").replace(".000Z", " UTC"))}
-      ${n > 0 ? pair("Parent", link(String(n-1), "#" + (n-1))) : ""}
+      ${n > s.first ? pair("Parent", link(String(n-1), "#" + (n-1))) : ""}
       ${pair("Gas used", number(b.gasUsed) + " / " + number(b.gasLimit))}
       ${b.baseFeePerGas ? pair("Base fee", units(b.baseFeePerGas, 9) + " gwei") : ""}
       ${pair("Size", number(b.size) + " bytes")}
     </dl>
-    <section class="decoded"><h3>Transactions <code>${b.transactions.length}</code></h3>
-      ${b.transactions.length ? b.transactions.map(tx => link(typeof tx === "string" ? tx : tx.hash)).join(" ") : "<p>No transactions in this block.</p>"}
+    <section class="decoded"><h3>Transactions ${start ? "" : `<code>${b.transactions.length}</code>`}</h3>
+      ${start ? `<p>This fork starts here. Look up earlier activity on an explorer for chain ${s.fork!.chainId}.</p>` : b.transactions.length ? b.transactions.map(tx => link(typeof tx === "string" ? tx : tx.hash)).join(" ") : "<p>No transactions in this block.</p>"}
     </section>`
 }
 
@@ -139,6 +140,6 @@ export function details(s: Session, d: Detail, pane: Pane, url: string, back: bo
   const body = hasCode && (pane === "Code" || pane === "Storage") ? `<div data-inspector="${pane}">Loading ${pane.toLowerCase()}…</div>` :
     pane === "Raw JSON" ? `<button class="plain link raw-copy" data-action="copy-raw">${icon("copy",14)} Copy JSON</button><pre class="raw">${format(raw)}</pre>` :
     d.type === "receipt" ? (pane === "Events" ? eventList(d, limit) : receipt(s, d)) :
-    d.type === "account" ? account(s, d) : block(d)
+    d.type === "account" ? account(s, d) : block(s, d)
   return `<div class="inspection">${tabs}${body}</div>`
 }

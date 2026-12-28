@@ -1,6 +1,5 @@
 import type { Address, Hex } from "@tevm/effect"
-import type { ContractName } from "./deploy.ts"
-import type { artifacts } from "./generated.ts"
+import type { ContractName, Contracts } from "./deploy.ts"
 import type { Method, Parameter } from "./parameters.ts"
 import { units } from "./units.ts"
 
@@ -29,7 +28,7 @@ type Joined<P extends readonly Parameter[]> =
   P extends readonly [infer H extends Parameter, ...infer R extends Parameter[]]
     ? `${Canonical<H>}${R extends [] ? "" : `,${Joined<R>}`}` : ""
 type Signature<F extends Method> = `${F["name"]}(${Joined<F["inputs"]>})`
-type Functions<N extends ContractName> = Extract<typeof artifacts[N]["abi"][number], { type: "function" }>
+type Functions<N extends ContractName> = Extract<Contracts[N]["abi"][number], { type: "function" }>
 type Methods<F extends Method, Mode extends string> = {
   [M in Extract<F, { stateMutability: Mode }> as Signature<M> |
     (Exclude<Extract<F, { name: M["name"] }>, M> extends never ? M["name"] : never)]: M
@@ -53,7 +52,7 @@ export type Wire<T> = T extends Uint8Array ? Hex : T extends bigint ? string :
   T extends readonly unknown[] ? "0" extends keyof T ? { [I in keyof T]: Wire<T[I]> } :
     readonly Wire<T[number]>[] & { readonly length: T["length"] } : T
 
-type Events<N extends ContractName> = Extract<typeof artifacts[N]["abi"][number], { type: "event", anonymous: false }>
+type Events<N extends ContractName> = Extract<Contracts[N]["abi"][number], { type: "event", anonymous: false }>
 // A bare name cannot identify the argument shape of overloaded events.
 type UniqueName<I extends { name: string }, All = I> = I extends unknown
   ? Exclude<Extract<All, { name: I["name"] }>, I> extends never ? I["name"] : never

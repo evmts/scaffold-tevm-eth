@@ -5,6 +5,7 @@ import {
 import { Effect } from "effect"
 import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import type { Deployment } from "./deploy.ts"
+import type { Fork } from "./fork.ts"
 import { indexedFields } from "./topics.ts"
 import { account, invalid, parse, validate, type Command } from "./inputs.ts"
 
@@ -46,7 +47,7 @@ const transaction = (hash: Hex, contracts: readonly Deployment[]) => Effect.gen(
 type Decoded = Effect.Success<ReturnType<typeof transaction>>["decoded"]
 export type Activity = Omit<Decoded, "events"> & { timestamp: number, eventName?: string, eventCount: number }
 export type Log = Decoded["events"][number] & { hash: Hex, block: number, index: number, timestamp: number }
-export type Block = { height: number, hash: Hex, timestamp: number, gas: number, transactionCount: number }
+export type Block = { height: number, hash: Hex, timestamp: number, gas: number, transactionCount: number, upstream?: boolean }
 export type Page<T> = { items: T[], total: number, next: string | null }
 const pageSize = 12
 
@@ -104,7 +105,9 @@ function index<T extends { block: number }>() {
 
 // The studio lock is the sole writer. A block becomes visible only after
 // every receipt has decoded. Reverts trim all three indexes before reuse.
-export function makeHistory(contracts: readonly Deployment[]) {
+// The first block is genesis or the block a fork started from. ZEVM reports a
+// forked block without its transactions, so mark it instead of counting zero.
+export function makeHistory(contracts: readonly Deployment[], first = 0) {
   const blocks: Block[] = []
   const transactions = index<Activity>()
   const events = index<Log>()
@@ -131,17 +134,17 @@ export function makeHistory(contracts: readonly Deployment[]) {
     page(matching(name, event, field, match), row => row.hash + "-" + row.index, cursor)
   const trim = (height: number) => {
     epoch++
-    if (blocks.length > height + 1) blocks.length = height + 1
+    if (blocks.length > height - first + 1) blocks.length = height - first + 1
     transactions.trim(height)
     events.trim(height)
   }
   const sync = Effect.gen(function* () {
     const head = Number(yield* getBlockNumber())
-    if (head + 1 < blocks.length) trim(head)
-    for (let height = blocks.length; height <= head; height++) {
+    if (head - first + 1 < blocks.length) trim(head)
+    for (let height = first + blocks.length; height <= head; height++) {
       const b = yield* getBlockByNumber(BigInt(height))
       if (!b) return yield* Effect.fail(invalid("Missing block " + height))
-      const receipts = yield* Effect.forEach(b.transactions, hash => transaction(hash, contracts))
+      const receipts = height === first ? [] : yield* Effect.forEach(b.transactions, hash => transaction(hash, contracts))
       for (const { decoded, receipt } of receipts) {
         const { events: logs, ...tx } = decoded
         const timestamp = Number(b.timestamp)
@@ -163,7 +166,8 @@ export function makeHistory(contracts: readonly Deployment[]) {
           }
         })
       }
-      blocks.push({ height, hash: b.hash, gas: Number(b.gasUsed), timestamp: Number(b.timestamp), transactionCount: receipts.length })
+      blocks.push({ height, hash: b.hash, gas: Number(b.gasUsed), timestamp: Number(b.timestamp), transactionCount: receipts.length,
+        ...(first > 0 && height === first ? { upstream: true } : {}) })
     }
   })
 
@@ -198,18 +202,19 @@ export function makeHistory(contracts: readonly Deployment[]) {
 
 export type HistoryResult = Effect.Success<ReturnType<ReturnType<typeof makeHistory>["read"]>>
 
-export const inspect = (query: string, contracts: readonly Deployment[]) => Effect.gen(function* () {
+export const inspect = (query: string, contracts: readonly Deployment[], fork?: Fork) => Effect.gen(function* () {
+  const elsewhere = fork ? ` This fork of ${fork.host} starts at block #${fork.block}.` : ""
   if (/^0x[0-9a-f]{64}$/i.test(query)) {
     const hash = query.toLowerCase() as Hex
     const tx = yield* getTransactionByHash(hash)
     if (tx) return { ...yield* transaction(hash, contracts), transaction: tx }
     const block = yield* getBlockByHash(hash, true)
-    if (!block) return yield* Effect.fail(invalid("Transaction or block not found"))
+    if (!block) return yield* Effect.fail(invalid("Transaction or block not found." + elsewhere))
     return block
   }
   if (/^#?\d{1,15}$/.test(query)) {
     const block = yield* getBlockByNumber(BigInt(query.replace(/^#/, "")), true)
-    if (!block) return yield* Effect.fail(invalid("Block not found"))
+    if (!block) return yield* Effect.fail(invalid("Block not found." + elsewhere))
     return block
   }
   if (!/^0x[0-9a-fA-F]{40}$/.test(query)) {

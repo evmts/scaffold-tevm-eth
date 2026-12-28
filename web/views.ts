@@ -43,7 +43,8 @@ export function avatar(address: string) {
   return `<span class="avatar" aria-hidden="true">${squares.join("")}</span>`
 }
 
-export const navigation = (page: string, user: string, dark: boolean, playground: boolean, app?: string) => {
+export const node = (s: Session) => s.fork ? "Fork #" + s.fork.block : "ZEVM Local"
+export const navigation = (page: string, user: string, dark: boolean, playground: boolean, label: string, app?: string) => {
   const tabs = [["play", "Playground"], ["code", "Debug contracts"], ["search", "Explorer"]] as const
   return `<div class="bar">
     <a href="${app ? "#app" : playground ? "#play" : "#code"}" class="brand">${logo}<span>Scaffold <b>TEVM</b></span></a>
@@ -52,7 +53,7 @@ export const navigation = (page: string, user: string, dark: boolean, playground
       ${tabs.slice(playground ? 0 : 1).map(([key, title]) => `<a href="#${key}" ${page === key ? 'aria-current="page"' : ""}>${icon(key, 17)}${title}</a>`).join("")}</nav>
     <div class="row user">
       <button class="plain quick" data-action="quick" aria-label="Quick search" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="Quick search">${icon("search",17)}<kbd>${navigator.userAgent.includes("Macintosh") ? "⌘" : "Ctrl"} K</kbd></button>
-      <button class="plain network" data-action="network"><i class="dot"></i>ZEVM Local ${icon("down", 14)}</button>
+      <button class="plain network" data-action="network"><i class="dot"></i>${esc(label)} ${icon("down", 14)}</button>
       <button data-action="wallet" class="account" aria-label="Local wallet for ${esc(short(user))}">${avatar(user)}<span class="mono">${short(user)}</span>${icon("down", 14)}</button>
       ${tool(dark ? "sun" : "moon", "Toggle theme", "theme")}
     </div></div>`
@@ -189,5 +190,5 @@ export function explorer(s: Session, pages: Pages) {
     <div class="table-scroll"><table><thead><tr><th>Block</th><th>Hash</th><th>Time</th><th>Gas used</th><th>Transactions</th></tr></thead>
     <tbody>${blocks.items.map(b => `<tr><td><button class="plain link" data-query="${b.height}">#${b.height}</button></td>
     <td><button class="plain mono" title="Inspect block by hash" data-query="${b.hash}">${short(b.hash)}</button></td><td>${utc(b.timestamp)}</td>
-    <td>${b.gas.toLocaleString("en-US")}</td><td>${b.transactionCount}</td></tr>`).join("")}</tbody></table></div>${pager("blocks", blocks, s.blocks[0].height + 1)}</section>`
+    <td>${b.gas.toLocaleString("en-US")}</td><td>${b.upstream ? "Upstream" : b.transactionCount}</td></tr>`).join("")}</tbody></table></div>${pager("blocks", blocks, s.blocks[0].height - s.first + 1)}</section>`
 }

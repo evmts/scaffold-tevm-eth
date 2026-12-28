@@ -1,10 +1,13 @@
 import { deployContract, getAccounts, type Abi, type Address, type Hex } from "@tevm/effect"
 import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Schema } from "effect"
-import type { artifacts } from "./generated.ts"
+import { externalSource, findExternal, type External } from "./external.ts"
+import type { artifacts, external } from "./generated.ts"
 import { invalid, parse, validate, type Parameter } from "./inputs.ts"
 
-export type ContractName = keyof typeof artifacts
+// Compiled contracts plus the ones declared in contracts/external.json.
+export type Contracts = typeof artifacts & typeof external
+export type ContractName = keyof Contracts & string
 export type Artifact = {
   abi: Abi, source: string, bytecode: Hex
   selectors: Readonly<Record<string, string>>
@@ -15,7 +18,10 @@ export type Artifact = {
 type Instance<T extends Record<string, Artifact>> = Omit<Artifact, "bytecode" | "abi"> & {
   name: keyof T & string, abi: T[keyof T]["abi"], address: Address, hash: Hex
 }
-export type Deployment = Omit<Instance<typeof artifacts>, "abi"> & { abi: Abi }
+// An external contract was never deployed here, so it has no creation hash.
+export type Deployment = Omit<Instance<typeof artifacts>, "abi" | "name" | "hash"> & { name: ContractName, abi: Abi, hash?: Hex }
+// The studio and the browser keep the exact generated ABI.
+export type ProjectContract = Omit<Deployment, "abi"> & { abi: Contracts[ContractName]["abi"] }
 
 const Step = Schema.Struct({
   name: Schema.String,
@@ -25,12 +31,13 @@ const Step = Schema.Struct({
 })
 const Plan = Schema.Struct({ steps: Schema.Array(Step), includeRemaining: Schema.Boolean })
 
-function resolve(value: unknown, accounts: readonly Address[], deployed: Map<string, Address>): unknown {
-  if (Array.isArray(value)) return value.map(v => resolve(v, accounts, deployed))
+function resolve(value: unknown, accounts: readonly Address[], deployed: Map<string, Address>, absent: readonly string[]): unknown {
+  if (Array.isArray(value)) return value.map(v => resolve(v, accounts, deployed, absent))
   if (!value || typeof value !== "object") return value
   if (Object.keys(value).length === 1) {
     if ("contract" in value && typeof value.contract === "string") {
       const address = deployed.get(value.contract)
+      if (absent.includes(value.contract)) throw invalid(value.contract + " has no code on this chain. Start with bun run fork")
       if (!address) throw invalid("Deploy " + value.contract + " before referencing its address")
       return address
     }
@@ -45,7 +52,8 @@ function resolve(value: unknown, accounts: readonly Address[], deployed: Map<str
 
 // Resolve references against this chain only. A failed deployment stops the
 // sequence, so no later step can accidentally receive an address from a prior run.
-export function deployContracts<T extends Record<string, Artifact>>(compiled: T, config: unknown) {
+export function deployContracts<T extends Record<string, Artifact>>(compiled: T, config: unknown,
+  known: readonly { name: string, address: Address }[] = [], absent: readonly string[] = []) {
   return Effect.gen(function* () {
     const plan = yield* Schema.decodeUnknownEffect(Plan)(config, { onExcessProperty: "error" }).pipe(
       Effect.mapError(error => Error("Invalid contracts/deploy.json. " + error.message)))
@@ -61,7 +69,7 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
     }
 
     const accounts = yield* getAccounts()
-    const addresses = new Map<string, Address>()
+    const addresses = new Map(known.map(({ name, address }) => [name, address]))
     const deployed: Instance<T>[] = []
     for (const step of steps) {
       const name = step.name as keyof T & string
@@ -76,7 +84,7 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
           if ((step.args?.length ?? 0) !== inputs.length) {
             throw invalid("Expected " + inputs.length + " constructor arguments in contracts/deploy.json")
           }
-          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses), i))
+          return inputs.map((param, i) => parse(param, resolve(step.args![i], accounts, addresses, absent), i))
         })
         const amount = step.valueWei ?? "0"
         if (!/^\d{1,78}$/.test(amount) || BigInt(amount) >= 2n ** 256n) return yield* Effect.fail(invalid("Invalid valueWei"))
@@ -102,3 +110,13 @@ export function deployContracts<T extends Record<string, Artifact>>(compiled: T,
     return deployed
   })
 }
+
+// Attach external contracts first, so a constructor can take their address.
+export const deployProject = <T extends Record<string, Artifact>, E extends Readonly<Record<string, External>>>(
+  compiled: T, config: unknown, external: E
+) => Effect.gen(function* () {
+  const { present, absent } = yield* findExternal(external)
+  const deployed = yield* deployContracts(compiled, config, present, absent)
+  const attached = present.map(({ name }) => ({ ...external[name], name, source: externalSource, slots: {}, notices: {} }))
+  return { contracts: [...deployed, ...attached], absent }
+})

@@ -18,6 +18,7 @@
   "packageManager": "bun@1.4.1",
   "scripts": {
     "dev": "bun --watch src/server.ts --dev",
+    "fork": "bun --watch src/server.ts --dev --fork",
     "doctor": "bun --no-install src/doctor.ts",
     "report": "bun src/report.ts",
     "start": "bun src/compile.ts --if-needed && bun src/server.ts",
@@ -30,7 +31,7 @@
     "bench": "bun test/scale.ts",
     "test:contracts": "bun test/abi.ts",
     "test:dev": "bun test/watch.ts",
-    "test:browser": "bun run build && bun test/flows.ts && bun run test:site",
+    "test:browser": "bun run build && bun test/flows.ts && bun test/fork.ts && bun run test:site",
     "test:site": "bun run export && bun test/site.ts",
     "verify": "bun run build && bun run check && bun run test",
     "tools:install": "bun install --cwd .smithers --ignore-scripts --frozen-lockfile",

@@ -1,8 +1,9 @@
 import { watch } from "node:fs"
 import { parseError } from "./rpc.ts"
 import { Cause, Effect, Semaphore } from "effect"
-import { LocalChain } from "./stack.ts"
-import { makeStudio } from "./studio.ts"
+import { publicRpc, resolveFork, type Fork } from "./fork.ts"
+import { chain } from "./stack.ts"
+import { createStudio } from "./studio.ts"
 import { compile } from "./compile.ts"
 import { build } from "./build.ts"
 import { changesFrom } from "./report.ts"
@@ -22,8 +23,8 @@ const acceptsGzip = (request: Request) => (request.headers.get("accept-encoding"
 
 export type BuildIssue = { source: "Solidity" | "Browser", message: string }
 
-export const application = Effect.gen(function* () {
-  const studio = yield* makeStudio
+export const createApplication = (fork?: Fork, imports?: Parameters<typeof createStudio>[1]) => Effect.gen(function* () {
+  const studio = yield* createStudio(fork, imports)
   const context = yield* Effect.context<Effect.Services<typeof studio.state>>()
   const verifier = yield* Semaphore.make(1)
   let session = crypto.randomUUID()
@@ -102,8 +103,8 @@ export const application = Effect.gen(function* () {
           return json({ error: "Choose a recorded step." }, 400)
         }
         // Only replay a prefix of this server's own captured actions.
-        const scenario = { version: 1, steps: recording.steps.slice(0, through) }
-        return yield* verifier.withPermits(1)(replay(scenario)).pipe(
+        const scenario = { ...recording, steps: recording.steps.slice(0, through) }
+        return yield* verifier.withPermits(1)(replay(scenario, fork)).pipe(
           Effect.match({ onSuccess: result => json(result), onFailure: error => json({ failed: error.message }) })
         )
       }
@@ -120,19 +121,25 @@ export const application = Effect.gen(function* () {
   return { fetch, report, refresh: () => { session = crypto.randomUUID() } }
 })
 
-export const serve = (port: number) => Effect.gen(function* () {
-  const { fetch, report, refresh } = yield* application
+export const application = createApplication()
+
+export const serve = (port: number, fork?: Fork, imports?: Parameters<typeof createStudio>[1]) => Effect.gen(function* () {
+  const { fetch, report, refresh } = yield* createApplication(fork, imports)
   const server = yield* Effect.acquireRelease(
-    Effect.try(() => Bun.serve({ hostname: "127.0.0.1", port, maxRequestBodySize: 128 * 1024, fetch })),
+    Effect.try({
+      try: () => Bun.serve({ hostname: "127.0.0.1", port, maxRequestBodySize: 128 * 1024, fetch }),
+      catch: cause => (cause as { code?: string }).code === "EADDRINUSE"
+        ? Error(`Port ${port} is in use. Choose another one, for example PORT=${port + 1} bun run dev.`) : Error(String(cause))
+    }),
     server => Effect.promise(() => server.stop(true))
   )
   return { server, report, refresh }
 })
 
-const main = Effect.gen(function* () {
+const main = (fork?: Fork) => Effect.gen(function* () {
   const dev = Bun.argv.includes("--dev")
   if (!dev) yield* build
-  const { server, report, refresh } = yield* serve(Number(process.env.PORT ?? 5173))
+  const { server, report, refresh } = yield* serve(Number(process.env.PORT ?? 5173), fork)
   if (dev) {
     const mutex = yield* Semaphore.make(1)
     const check = <E>(source: BuildIssue["source"], task: Effect.Effect<unknown, E>) =>
@@ -167,8 +174,21 @@ const main = Effect.gen(function* () {
       )
     }
   }
+  if (fork) yield* Effect.log(`Forked chain ${fork.chainId} from ${fork.host} at block ${fork.block}`)
   yield* Effect.log("Scaffold TEVM running at " + server.url)
   yield* Effect.never
 })
 
-if (import.meta.main) await Effect.runPromise(main.pipe(Effect.scoped, Effect.provide(LocalChain)))
+if (import.meta.main) {
+  // `bun run fork [url]` is `bun run dev` with a default upstream. Setting the
+  // variable here also points deployment checks at the same network.
+  const flag = Bun.argv.indexOf("--fork")
+  if (flag > 0) process.env.FORK_URL = Bun.argv[flag + 1] ?? (process.env.FORK_URL || publicRpc)
+  await Effect.runPromise(resolveFork(process.env).pipe(
+    Effect.flatMap(fork => main(fork).pipe(Effect.scoped, Effect.provide(chain(fork)))),
+    Effect.catch(error => Effect.sync(() => {
+      console.error("Scaffold TEVM could not start. " + error.message)
+      process.exitCode = 1
+    }))
+  ))
+}

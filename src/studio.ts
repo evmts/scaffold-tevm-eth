@@ -6,8 +6,10 @@ import {
 import { Address as VoltaireAddress } from "@tevm/voltaire/Address"
 import { decodeRevertReason, formatRevertReason } from "@tevm/effect/voltaire"
 import { Effect, Ref, Schema, Semaphore } from "effect"
-import { deployContracts, type Deployment } from "./deploy.ts"
-import { artifacts, localPlan } from "./generated.ts"
+import { deployProject, type Deployment, type ProjectContract } from "./deploy.ts"
+import type { External } from "./external.ts"
+import { prepareFork, type Fork } from "./fork.ts"
+import { artifacts, external, localPlan } from "./generated.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
 import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
@@ -100,10 +102,14 @@ function quote(cmd: Payment) {
   })
 }
 
-export const makeStudio = Effect.gen(function* () {
+export const createStudio = (fork?: Fork, imports: Readonly<Record<string, External>> = external) => Effect.gen(function* () {
   const chainId = Number(yield* getChainId())
   const accounts = yield* getAccounts()
-  const contracts = yield* deployContracts(artifacts, localPlan)
+  const first = Number(yield* getBlockNumber())
+  if (fork) yield* prepareFork(fork)
+  const project = yield* deployProject(artifacts, localPlan, imports)
+  // Names in the generated module are the only ones a typed client can use.
+  const contracts = project.contracts as unknown as readonly ProjectContract[]
   // The playground is optional. Other projects can start directly in Debug.
   const example = contracts.find(c => String(c.name) === "PixelBoard" &&
     ["width()", "height()", "board()", "edits()", "paint(uint8,uint8,uint8)", "paintBatch(uint16[],uint8[])"]
@@ -111,7 +117,9 @@ export const makeStudio = Effect.gen(function* () {
   const board = example && bindContract(example)
   const width = board ? Number(yield* board.read<bigint>("width")) : 0
   const height = board ? Number(yield* board.read<bigint>("height")) : 0
-  const history = makeHistory(contracts)
+  const history = makeHistory(contracts, first)
+  // The upstream URL can hold an API key. Never send it to the browser.
+  const origin = fork && { host: fork.host, block: fork.block, chainId: fork.chainId }
   const snapshot = yield* Ref.make<Hex | null>(null)
   const revision = yield* Ref.make(0)
   // Serialize the entire logical operation, including simulation, writes and snapshots.
@@ -127,14 +135,14 @@ export const makeStudio = Effect.gen(function* () {
       }
     }))
     return {
-      chainId, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),
+      chainId, fork: origin, first, absent: project.absent, contracts, accounts: balances, ...latest, snapshot: yield* Ref.get(snapshot),
       revision: yield* Ref.get(revision), width, height,
       pixels: board ? Array.from(yield* board.read<Uint8Array>("board")) : [],
       edits: board ? Number(yield* board.read<bigint>("edits")) : 0
     }
   }))
 
-  const log = journal(contracts)
+  const log = journal(contracts, fork)
   const execute = (cmd: Command, observe: (logs: Logs) => void) => Effect.gen(function* () {
     switch (cmd._tag) {
       case "Call": {
@@ -186,7 +194,7 @@ export const makeStudio = Effect.gen(function* () {
       case "History":
         return { result: yield* history.read(cmd) }
       case "Inspect":
-        return { result: yield* inspect(cmd.query.trim(), contracts) }
+        return { result: yield* inspect(cmd.query.trim(), contracts, fork) }
     }
   })
 
@@ -206,6 +214,8 @@ export const makeStudio = Effect.gen(function* () {
   const recording = lock.withPermits(1)(Effect.sync(log.snapshot))
   return { state: stateFor(), stateFor, run, recording, revision: Ref.get(revision), accounts, contracts, rpc }
 })
+
+export const makeStudio = createStudio()
 
 export type Studio = Effect.Success<typeof makeStudio>
 export type State = Effect.Success<Studio["state"]>
