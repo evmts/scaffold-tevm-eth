@@ -6,6 +6,8 @@
 
 - Publish the source of your deployments with `bun run sourcify --publish`. Without the flag it only lists the files.
 
+- Check the GitHub login, Git identity and repository name before `bootstrap --github` generates anything.
+
 - Tell you how to finish publishing when verification fails during `bootstrap --github`. A slow first start no longer fails the tests at five seconds.
 
 - Fork a live network with `bun run fork`. Contracts in `contracts/external.json` get the same forms, events, simulation and inferred types as local Solidity. A replayed session starts from its original block. Contracts see the upstream chain ID.

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { checkRepo, connect, originRepo } from "./connect.mjs"
+import { checkRepo, connect, originRepo, preflight } from "./connect.mjs"
 
 const repo = "another-account/my-project"
 const manifest = ".scaffold-tevm.json"
@@ -38,6 +38,10 @@ function setup(t) {
     if (program === "gh" && args[1] === "user") return JSON.stringify({ login: "another-account" })
     if (program === "git" && args[0] === "remote") return "git@github.com:" + repo + ".git"
     if (program !== "gh" || args[0] !== "api") return ""
+    if (args.includes("--jq")) {
+      if (!project.taken) throw Error("Not Found")
+      return project.taken
+    }
     if (args[1].endsWith(repo)) return JSON.stringify(project)
     if (args[1].endsWith("/pings")) { pings++; return "" }
     if (args[1].includes("deliveries?")) return JSON.stringify([{ event: "ping", guid: "test-" + pings, status_code: project.ping ?? 200 }])
@@ -132,4 +136,14 @@ test("origin inference accepts GitHub SSH and HTTPS and refuses ambiguous remote
   assert.equal(s.hooks.length, 0)
   await s.connect({}, repo.toUpperCase())
   assert.equal(s.hooks.length, 1)
+})
+
+test("a taken repository name stops before anything is created, and a moved one is free", async t => {
+  const s = setup(t)
+  s.project.taken = "Another-Account/my-project"
+  await assert.rejects(s.connect({ publish: true }), /another-account\/my-project already exists/)
+  assert.doesNotMatch(s.calls.join("\n"), /repo create|git init/)
+  s.project.taken = "another-account/renamed"
+  assert.equal((await s.connect({ publish: true })).repo, repo)
+  assert.throws(() => preflight(".", undefined, "app", (_, program) => { throw Error("Run gh auth login " + program) }), /gh auth login gh/)
 })

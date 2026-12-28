@@ -144,6 +144,21 @@ test("a generated factory can explain and preview from a clean checkout before i
   }
   assert.equal(cli("factory:review", target, "--github", "evmts/my-app").status, 2)
   assert.equal(cli("ci:connect", "other/../forbidden").status, 1)
+  // Find a missing login or a taken name before installing anything.
+  const bin = join(parent, "bin")
+  mkdirSync(bin)
+  const publish = (gh: string) => {
+    writeFileSync(join(bin, "gh"), "#!/bin/sh\n" + gh, { mode: 0o755 })
+    return spawnSync("bun", ["run", "bootstrap", target, "--github", "some-org/new-app"], { cwd: directory, encoding: "utf8", env: {
+      ...process.env, PATH: bin + ":" + process.env.PATH,
+      GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid"
+    } })
+  }
+  for (const [gh, message] of [["exit 1", /gh auth login/], ["echo Some-Org/new-app", /some-org\/new-app already exists/]] as const) {
+    const refused = publish(gh)
+    assert.equal(refused.status, 1)
+    assert.match(refused.stderr, message)
+  }
   const plan = JSON.parse(preview.stdout)
   assert.equal(plan.preview, true)
   assert.ok(plan.create.includes("AGENTS.md"))

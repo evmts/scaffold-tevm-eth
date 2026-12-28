@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { basename, join, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { validRepo } from "../ci/github.mjs"
 import { bunCheck } from "../src/doctor.ts"
@@ -75,6 +75,11 @@ async function run(command: Command, args: string[]) {
     const { prepare, previewProject } = await import("./project.ts")
     if (preview) return print({ ...previewProject(target, profile, addon), github, publish: !!github })
     const directory = prepare(target, profile, addon)
+    if (github) {
+      const { preflight } = await import("../ci/connect.mjs")
+      const repo = preflight(root, github === "@me" ? undefined : github, basename(directory))
+      console.error("Publishing to https://github.com/" + repo + " once the project is ready.")
+    }
     if (command === "bootstrap") {
       const bun = bunCheck(Bun.version, JSON.parse(readFileSync(join(root, "package.json"), "utf8")).packageManager)
       if (bun.status === "fail") throw Error(bun.message)

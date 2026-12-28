@@ -79,6 +79,22 @@ function validate(root, baseline, publish, resuming) {
   }
 }
 
+// Everything a new repository needs, checked before any slow work starts.
+export function preflight(cwd, repo, name, run = execute) {
+  run(cwd, "gh", ["auth", "status", "--hostname", "github.com"])
+  run(cwd, "git", ["var", "GIT_AUTHOR_IDENT"])
+  run(cwd, "git", ["var", "GIT_COMMITTER_IDENT"])
+  repo ??= checkRepo(JSON.parse(run(cwd, "gh", ["api", "user"])).login + "/" + name)
+  let found
+  try { found = run(cwd, "gh", ["api", "repos/" + repo, "--jq", ".full_name"]) } catch {
+    // Missing, or hidden from this account. Creating it reports the difference.
+    return repo
+  }
+  // GitHub redirects the old name of a moved repository. That name is free.
+  if (found.toLowerCase() !== repo.toLowerCase()) return repo
+  throw Error("https://github.com/" + repo + " already exists. Choose another name with --github owner/name, or run bun run ci:connect owner/name --publish in a generated project.")
+}
+
 export async function connect(directory, repo, {
   publish = false, rotate = false, run = execute, request = fetch, install = openInstaller, wait = delay
 } = {}) {
@@ -93,11 +109,9 @@ export async function connect(directory, repo, {
   const git = (...args) => run(root, "git", args)
   const gh = (args, input) => run(root, "gh", args, input)
   const api = (route, ...args) => JSON.parse(gh(["api", "repos/" + repo + route, ...args]))
-  gh(["auth", "status", "--hostname", "github.com"])
+  if (!publish || resuming) gh(["auth", "status", "--hostname", "github.com"])
   if (publish && !resuming) {
-    repo ??= checkRepo(JSON.parse(gh(["api", "user"])).login + "/" + baseline.name)
-    git("var", "GIT_AUTHOR_IDENT")
-    git("var", "GIT_COMMITTER_IDENT")
+    repo = preflight(root, repo, baseline.name, run)
     gh(["repo", "create", repo, "--private"])
     git("init", "-q", "-b", "main")
     const protocol = gh(["config", "get", "git_protocol", "--host", "github.com"])
