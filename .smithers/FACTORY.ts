@@ -14,7 +14,7 @@ export const home = S.Factory.Home({
     S.Home.Flows({ title: "Starter workflows" }),
     S.Home.Text({
       title: "Create and review",
-      text: "Run bun run create ../my-app for the full factory, --profile app for the standalone app or --profile minimal for a single Counter and focused tests. Use bun run factory:review ../my-app to find local edits and upstream changes."
+      text: "Start with bun run bootstrap ../my-app --dry-run to review the file list. Remove --dry-run to install and verify. Choose --profile app or --profile minimal for a standalone app. Use bun run factory:review ../my-app to compare local edits with template updates."
     }),
     S.Home.Text({
       title: "Add a contract",

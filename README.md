@@ -41,16 +41,17 @@ If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefi
 
 ## Generate a project with Smithers
 
-The optional developer tools use Node 26 and Bun 1.4.1. They have a separate lockfile and install under `.smithers`. From the root of this checkout, run the following.
+From a fresh checkout with Bun 1.4.1, generate and verify your own project in one command. The app and the generator each have a frozen lockfile.
 
 ```sh
-bun run tools:install
-bun run doctor --factory
-bun run create ../my-app
+bun run bootstrap ../my-app --profile minimal
 cd ../my-app
-bun install --frozen-lockfile
 bun run dev
 ```
+
+Use `bun run bootstrap --help` or add `--dry-run` to preview every path and the digest before installing anything. Bootstrap checks the destination, installs the Smithers tools in the source checkout, runs the create flow, then installs, diagnoses and verifies the generated app. If installation or verification fails in the new app, fix the reported problem inside that directory and finish with `bun run verify`. The generated files stay in place.
+
+For offline generation, first install the optional tools once with `bun run tools:install`. Then `bun run create ../my-app` writes files only. Use `bun install --frozen-lockfile` in the new app before starting it. Both entry points include an `AGENTS.md` guide specific to the selected profile. Node 26 is needed for the factory test suite and Smithers CI.
 
 Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. The generated app has no Git history. Set the repository URL in its `.smithers/WORKSPACE.ts` when you create a remote.
 

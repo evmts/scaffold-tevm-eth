@@ -14,18 +14,3 @@ export function review(destination: string) {
     Effect.provide(runtime)
   )
 }
-
-if (import.meta.main) {
-  const [destination, ...rest] = process.argv.slice(2)
-  if (!destination || rest.length || destination.startsWith("-")) {
-    console.error("Usage: bun run factory:review ../my-project")
-    process.exitCode = 2
-  } else {
-    await Effect.runPromise(review(destination).pipe(
-      Effect.match({
-        onFailure: error => { console.error(String(error)); process.exitCode = 1 },
-        onSuccess: report => console.log(JSON.stringify(report, null, 2))
-      })
-    ))
-  }
-}

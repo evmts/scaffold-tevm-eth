@@ -14,18 +14,3 @@ export function addContract(name: string, preview: boolean, root = resolve(impor
     Effect.provide(runtime)
   )
 }
-
-if (import.meta.main) {
-  const [name, flag, ...rest] = process.argv.slice(2)
-  if (!name || name.startsWith("-") || rest.length || (flag && flag !== "--dry-run")) {
-    console.error("Usage: bun run factory:contract Counter [--dry-run]")
-    process.exitCode = 2
-  } else {
-    await Effect.runPromise(addContract(name, flag === "--dry-run").pipe(
-      Effect.match({
-        onFailure: error => { console.error(String(error)); process.exitCode = 1 },
-        onSuccess: receipt => console.log(JSON.stringify(receipt, null, 2))
-      })
-    ))
-  }
-}

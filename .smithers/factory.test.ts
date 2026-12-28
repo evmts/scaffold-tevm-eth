@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { contracts, src, test as tests, web } from "./inputs.ts"
 import { strict as assert } from "node:assert"
 import { createHash } from "node:crypto"
@@ -10,7 +10,7 @@ import { Effect } from "effect"
 import { review } from "./review.ts"
 import { addContract } from "./contract.ts"
 import { createProject } from "./create.ts"
-import { template } from "./project.ts"
+import { previewProject, template } from "./project.ts"
 
 function verifyWorkflow(source: string, jobs: string[]) {
   const data = execFileSync("bun", ["-e", "console.log(JSON.stringify(Bun.YAML.parse(await Bun.stdin.text())))"],
@@ -69,6 +69,54 @@ test("independent Smithers runs produce identical files without repository or lo
   }
   assert.equal(JSON.parse(readFileSync(join(a.directory, "package.json"), "utf8")).name, "my-app")
   assert.match(readFileSync(join(a.directory, "bun.lock"), "utf8"), /"name": "my-app"/)
+})
+
+test("a generated factory can explain and preview from a clean checkout before installing anything", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-clean-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const { directory } = await Effect.runPromise(createProject(join(parent, "sample")))
+  const target = join(parent, "new-app")
+  const cli = (...args: string[]) => spawnSync("bun", ["run", ...args], { cwd: directory, encoding: "utf8" })
+  for (const command of ["bootstrap", "create", "factory:review", "factory:contract"]) {
+    const help = cli(command, "--help")
+    assert.equal(help.status, 0, help.stderr)
+    assert.ok(help.stdout.includes("bun run " + command))
+  }
+  for (const args of [["--profile", "unknown"], ["--profile", "app", "--profile", "minimal"], ["--overwrite"], ["second"]]) {
+    assert.equal(cli("bootstrap", target, ...args).status, 2)
+  }
+  assert.equal(cli("bootstrap", directory).status, 1)
+  const preview = cli("bootstrap", target, "--profile", "minimal", "--dry-run")
+  assert.equal(preview.status, 0, preview.stderr)
+  const plan = JSON.parse(preview.stdout)
+  assert.equal(plan.preview, true)
+  assert.ok(plan.create.includes("AGENTS.md"))
+  assert.ok(!plan.create.some((file: string) => file.startsWith(".smithers/")))
+  assert.match(cli("create", target).stderr, /tools:install/)
+  for (const path of [target, join(directory, "node_modules"), join(directory, ".smithers/node_modules")]) {
+    assert.ok(!existsSync(path))
+  }
+  assert.equal(plan.digest, previewProject(target, "minimal").digest)
+})
+
+test("previews match the bytes each profile generates and agent guidance follows the available commands", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-guide-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  for (const profile of ["minimal", "app", "full"] as const) {
+    const target = join(parent, profile)
+    const plan = previewProject(target, profile)
+    assert.ok(!existsSync(target))
+    const result = await Effect.runPromise(createProject(target, profile))
+    assert.equal(plan.digest, result.digest)
+    assert.equal(plan.create.length, result.files)
+    const guide = readFileSync(join(target, "AGENTS.md"), "utf8")
+    assert.ok(guide.includes("the " + profile + " profile"))
+    assert.equal(guide.includes("PixelBoard"), profile !== "minimal")
+    assert.equal(guide.includes("bun run ci"), profile === "full")
+    const { scripts } = JSON.parse(readFileSync(join(target, "package.json"), "utf8"))
+    assert.equal(!!scripts.bootstrap, profile === "full")
+    assert.equal((await Effect.runPromise(review(target))).unchanged, result.files - 1)
+  }
 })
 
 test("reject invalid names, existing trees and symlink destinations", async t => {

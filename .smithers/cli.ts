@@ -1,0 +1,107 @@
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { parseArgs } from "node:util"
+import type { Profile } from "./project.ts"
+
+const root = resolve(import.meta.dirname, "..")
+const profiles = [
+  "  full      Playground, Debug, Explorer and the Smithers factory (default)",
+  "  app       Playground, Debug and Explorer without the tooling workspace",
+  "  minimal   Counter, Debug, Explorer and dedicated tests",
+  "",
+  "Choose a new directory. Use --dry-run to see paths and a digest without installing or writing files."
+].join("\n")
+const usage = {
+  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--dry-run]\n\n" + profiles +
+    "\nBootstrap installs the locked factory tools and verifies the new app with Bun 1.4.1.",
+  create: "bun run create ../my-project [--profile full|app|minimal] [--dry-run]\n\n" + profiles +
+    "\nRun bun run tools:install first. Generation itself works offline.",
+  "factory:contract": "bun run factory:contract Counter [--dry-run]\n\nAdd a Solidity counter and a native Effect test to a full checkout.",
+  "factory:review": "bun run factory:review ../my-project\n\nCompare the generated app with its baseline and this starter. Leaves files unchanged."
+}
+type Command = keyof typeof usage
+const print = (data: unknown) => console.log(JSON.stringify(data, null, 2))
+
+function parse(command: Command, args: string[]) {
+  const { values, positionals } = parseArgs({
+    args, strict: true, allowPositionals: true, options: {
+      profile: { type: "string", multiple: true },
+      "dry-run": { type: "boolean" }
+    }
+  })
+  const profile = values.profile?.[0] ?? "full"
+  if (positionals.length !== 1 || !positionals[0] || positionals[0].startsWith("-") ||
+    values.profile && (command.startsWith("factory:") || values.profile.length !== 1) ||
+    (profile !== "full" && profile !== "app" && profile !== "minimal") ||
+    (command === "factory:review" && values["dry-run"])) throw Error("Invalid arguments")
+  return { target: positionals[0], profile: profile as Profile, preview: !!values["dry-run"] }
+}
+
+async function step(cwd: string, args: string[]) {
+  console.error("→ bun " + args.join(" "))
+  const child = Bun.spawn([process.execPath, ...args], { cwd, stdout: "inherit", stderr: "inherit" })
+  if (await child.exited !== 0) throw Error("Failed in " + cwd + ". Retry bun " + args.join(" "))
+}
+
+// Keep help, dry runs and argument validation available in a fresh clone.
+// Load Effect and the actual Smithers interpreter only after tools exist.
+async function run(command: Command, args: string[]) {
+  if (args.length === 1 && ["-h", "--help"].includes(args[0])) return console.log(usage[command])
+  let options
+  try { options = parse(command, args) } catch {
+    console.error(usage[command])
+    process.exitCode = 2
+    return
+  }
+  const { target, profile, preview } = options
+  if (command === "bootstrap" || command === "create") {
+    const { prepare, previewProject } = await import("./project.ts")
+    if (preview) return print(previewProject(target, profile))
+    const directory = prepare(target, profile)
+    if (command === "bootstrap") {
+      if (Bun.version !== "1.4.1") throw Error("Use Bun 1.4.1 for bootstrap. Found " + Bun.version + ".")
+      await step(root, ["run", "tools:install"])
+      // A fresh process resolves the just-installed Smithers dependencies
+      // even if this checkout previously had only the application packages.
+      await step(root, ["run", "create", directory, "--profile", profile])
+      try {
+        await step(directory, ["install", "--frozen-lockfile"])
+        await step(directory, ["run", "doctor"])
+        await step(directory, ["run", "verify"])
+      } catch (cause) {
+        console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify.")
+        throw cause
+      }
+      console.log("\nVerified " + profile + " project in " + directory + ".\nRun bun run dev there to open the studio.")
+      return
+    }
+  }
+  if (!existsSync(join(import.meta.dirname, "node_modules/@smthrs/flow/package.json"))) {
+    throw Error("Install the Smithers tools with bun run tools:install or start a project with bun run bootstrap.")
+  }
+
+  const { Effect } = await import("effect")
+  if (command === "factory:review") {
+    const { review } = await import("./review.ts")
+    return print(await Effect.runPromise(review(target)))
+  }
+  if (command === "factory:contract") {
+    const { addContract } = await import("./contract.ts")
+    return print(await Effect.runPromise(addContract(target, preview)))
+  }
+  const { createProject } = await import("./create.ts")
+  print(await Effect.runPromise(createProject(target, profile)))
+}
+
+if (import.meta.main) {
+  const [command, ...args] = process.argv.slice(2)
+  if (!Object.hasOwn(usage, command)) {
+    console.error(usage.bootstrap)
+    process.exitCode = 2
+  } else {
+    await run(command as Command, args).catch(error => {
+      console.error(error instanceof Error ? error.message : String(error))
+      process.exitCode = 1
+    })
+  }
+}

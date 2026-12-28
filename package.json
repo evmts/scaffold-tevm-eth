@@ -33,9 +33,10 @@
     "test:site": "bun run export && bun test/site.ts",
     "verify": "bun run build && bun run check && bun run test",
     "tools:install": "bun install --cwd .smithers --ignore-scripts --frozen-lockfile",
-    "create": "node .smithers/create.ts",
-    "factory:contract": "node .smithers/contract.ts",
-    "factory:review": "node .smithers/review.ts",
+    "bootstrap": "bun --no-install .smithers/cli.ts bootstrap",
+    "create": "bun --no-install .smithers/cli.ts create",
+    "factory:contract": "bun --no-install .smithers/cli.ts factory:contract",
+    "factory:review": "bun --no-install .smithers/cli.ts factory:review",
     "factory:test": "tsc -p .smithers/tsconfig.json && node --test .smithers/factory.test.ts",
     "factory:docs": ".smithers/node_modules/.bin/smithers-build target //.smithers:projection --write",
     "ci": ".smithers/node_modules/.bin/smithers-ci check --no-cache --jobs 2"

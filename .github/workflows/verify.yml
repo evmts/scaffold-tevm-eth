@@ -83,12 +83,15 @@ jobs:
           bun run verify
       - name: Exercise a Counter project without the demo contracts
         run: |
-          bun run create "$RUNNER_TEMP/single" --profile minimal
+          bun run bootstrap "$RUNNER_TEMP/single" --profile minimal --dry-run
+          # Rehearse a developer who has started the generated app once
+          # and now wants to use the factory for the first time.
+          bun run create "$RUNNER_TEMP/nested"
+          cd "$RUNNER_TEMP/nested"
+          bun install --frozen-lockfile
+          bun run bootstrap "$RUNNER_TEMP/single" --profile minimal
           bun run factory:review "$RUNNER_TEMP/single"
           cd "$RUNNER_TEMP/single"
-          bun install --frozen-lockfile
-          bun run doctor
-          bun run verify
           bun run demo
           bun run test:browser
           cp src/generated.ts "$RUNNER_TEMP/counter.ts"

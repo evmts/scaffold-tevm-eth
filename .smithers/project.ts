@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { mkdirSync, readFileSync, realpathSync, lstatSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, resolve } from "node:path"
 import { contracts, contractTests, src, test, web } from "./inputs.ts"
+import { guide } from "./guide.ts"
 import { counter, counterTest } from "./example.ts"
 
 // Keep one Counter template for both the contract flow and minimal projects.
@@ -20,7 +21,7 @@ const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter
 // This reviewed list is the only source of output files. Never copy an entire checkout.
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(),
-  "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
+  "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
   "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
   ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
@@ -45,6 +46,7 @@ function inputs(profile: Profile) {
 }
 
 function sourceFor(file: string, profile: Profile) {
+  if (file === "AGENTS.md") return ".smithers/guide.ts"
   if (profile !== "minimal") return file
   if (exampleFiles.has(file)) return ".smithers/example.ts"
   return minimal.get(file) ?? file
@@ -67,6 +69,7 @@ function checkSource(file: string) {
 }
 
 function render(file: string, name: string, profile: Profile) {
+  if (file === "AGENTS.md") return Buffer.from(guide(profile))
   if (profile === "minimal") {
     const renderExample = exampleFiles.get(file)
     if (renderExample) return Buffer.from(renderExample("Counter"))
@@ -77,7 +80,7 @@ function render(file: string, name: string, profile: Profile) {
       const pkg = JSON.parse(input.toString())
       pkg.name = name
       for (const script of Object.keys(pkg.scripts)) {
-        if (script.startsWith("factory:") || ["tools:install", "ci", "create"].includes(script)) delete pkg.scripts[script]
+        if (script.startsWith("factory:") || ["tools:install", "ci", "create", "bootstrap"].includes(script)) delete pkg.scripts[script]
       }
       return Buffer.from(JSON.stringify(pkg, null, 2) + "\n")
     }
@@ -108,15 +111,28 @@ function render(file: string, name: string, profile: Profile) {
   return input
 }
 
-export function writeProject(destination: string, profile: Profile) {
+function planProject(destination: string, profile: Profile) {
   const directory = prepare(destination, profile)
   const name = basename(directory)
   const files = inputs(profile).map(file => ({ file, content: render(file, name, profile) }))
   const manifest = { version: 1, name, profile, files: Object.fromEntries(files.map(f => [f.file, hash(f.content)])) }
   files.push({ file: lock, content: Buffer.from(JSON.stringify(manifest, null, 2) + "\n") })
+  const digest = createHash("sha256")
+  for (const { file, content } of files) {
+    digest.update(file).update("\0").update(String(content.length)).update("\0").update(content)
+  }
+  return { directory, profile, files, digest: digest.digest("hex") }
+}
+
+export function previewProject(destination: string, profile: Profile) {
+  const { files, ...plan } = planProject(destination, profile)
+  return { ...plan, files: files.length, create: files.map(f => f.file), preview: true }
+}
+
+export function writeProject(destination: string, profile: Profile) {
+  const { directory, files, digest } = planProject(destination, profile)
   const written: string[] = []
   const directories = new Set<string>()
-  const digest = createHash("sha256")
   // Exclusive mkdir is the reservation. Never remove or reuse an existing destination.
   mkdirSync(directory)
   directories.add(directory)
@@ -134,9 +150,8 @@ export function writeProject(destination: string, profile: Profile) {
       writeFileSync(path, content, { flag: "wx" })
       written.push(path)
       if (!readFileSync(path).equals(content)) throw Error("Content mismatch for " + file)
-      digest.update(file).update("\0").update(String(content.length)).update("\0").update(content)
     }
-    return { directory, profile, files: files.length, digest: digest.digest("hex") }
+    return { directory, profile, files: files.length, digest }
   } catch (error) {
     for (const path of written.reverse()) unlinkSync(path)
     for (const path of [...directories].reverse()) rmdirSync(path)

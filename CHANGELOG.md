@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Bootstrap and verify a project from a clean checkout with Bun 1.4.1. Preview all generated paths and their digest without installing dependencies. Include a profile-specific development guide in each project.
+
 - Filter events by indexed Solidity arguments, download a consistent JSON history, or follow live events from your app with an interruptible Effect Stream. A restore clears the discarded branch even if a new block has replaced it at the same height.
 
 - Generate a runnable Effect read or simulation from any local Debug method. The browser client now shares the native client's typed inputs. Replace string arguments for integers with numbers or bigints and pass payments as `{ value: wei }` with bigint wei. `methodCall` still accepts raw form strings.

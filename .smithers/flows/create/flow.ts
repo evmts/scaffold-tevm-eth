@@ -27,7 +27,7 @@ export default Flow.make("create", {
   success,
   error: Schema.String,
   body: Node.capture(
-    { prepare: prepareProject.name, write: write.name, implementationVersion: "starter/v3" },
+    { prepare: prepareProject.name, write: write.name, implementationVersion: "starter/v4" },
     payload => Node.andThen(prepareProject.call(payload), write.call(payload))
   )
 })
