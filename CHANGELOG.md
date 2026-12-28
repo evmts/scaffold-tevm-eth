@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Fork a live network with `bun run fork`. Contracts in `contracts/external.json` get the same forms, events, simulation and inferred types as local Solidity. A replayed session starts from its original block.
+
+- Start with any Bun release from 1.4.1 up to 2.0. Previously `bootstrap` and `doctor` rejected every version except 1.4.1.
+
+- Explain an occupied port or an unreachable endpoint in one line instead of a stack trace.
+
+- Split the README into task guides and check their links in every generated profile.
+
 - Publish any starter to your GitHub account with `--github` or to an organization with `--github owner/name`. The setup client opens Smithers installation when needed and waits for GitHub to verify access. Existing repositories can run `bun run ci:connect`. Existing enrolled projects keep their webhooks.
 
 - Moved verification, starter rehearsals and the frontend budget to isolated Cloudflare Sandboxes. A signed webhook reports results to GitHub on pushes and pull requests. Generated projects now include portable checks without enabling GitHub Actions.

@@ -4,7 +4,7 @@ import { strict as assert } from "node:assert"
 import { createHash } from "node:crypto"
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import { test } from "node:test"
 import { Effect } from "effect"
 import { review } from "./review.ts"
@@ -173,6 +173,30 @@ test("previews match the bytes each profile generates and agent guidance follows
     const { scripts } = JSON.parse(readFileSync(join(target, "package.json"), "utf8"))
     assert.equal(!!scripts.bootstrap, profile === "full")
     assert.equal((await Effect.runPromise(review(target))).unchanged, result.files - 1)
+  }
+})
+
+test("every relative link in each generated guide opens a file in that project", async t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-links-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  for (const [name, profile, addon] of [["full", "full", "none"], ["app", "app", "none"], ["minimal", "minimal", "none"], ["ballot", "minimal", "ballot"]] as const) {
+    const target = join(parent, name)
+    await Effect.runPromise(createProject(target, profile, addon))
+    const pages = previewProject(join(parent, name + "-plan"), profile, addon).create
+      // The factory's own fragments only become a README once rendered.
+      .filter(file => file.endsWith(".md") && !file.startsWith(".smithers/"))
+    assert.ok(pages.includes("docs/fork.md"))
+    let links = 0
+    for (const page of pages) {
+      // Code samples can contain bracketed text that isn't a link.
+      const text = readFileSync(join(target, page), "utf8").replace(/^```[\s\S]*?^```/gm, "")
+      for (const [, link] of text.matchAll(/\]\(([^)\s]+)\)/g)) {
+        if (/^(https?:|#)/.test(link)) continue
+        links++
+        assert.ok(existsSync(join(target, dirname(page), link.split("#")[0])), `${name}: ${page} links to missing ${link}`)
+      }
+    }
+    assert.ok(links > 10)
   }
 })
 

@@ -24,11 +24,15 @@ const ciWorkspace = [
   ".smithers/ci.ts", ".smithers/package.json", ".smithers/bun.lock"
 ]
 
+// Guides shared by every profile, then those that describe the full demo.
+const guides = ["docs/fork.md", "docs/replay.md", "docs/console.md", "docs/local-chain.md"]
+const demoGuides = ["docs/clients.md", "docs/contracts.md", "docs/quality.md", "docs/studio.md"]
+
 // This reviewed list is the only source of output files. Never copy an entire checkout.
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
-  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", "ci/verify.sh", "ci/solc.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs", "ci/github.mjs",
+  "scenarios/clock.json", "docs/playground.png", ...guides, ...demoGuides, "docs/factory.md", "ci/verify.sh", "ci/solc.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs", "ci/github.mjs",
   ...ciWorkspace, ".smithers/starters.sh", "ci/run.sh", "bench/frontend.mjs", "bench/frontend.md",
   ".smithers/FACTORY.ts",
   ".smithers/factory.json", ".smithers/home.json",
@@ -46,9 +50,9 @@ const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
 function inputs(profile: Profile, addon: Addon) {
   if (addon !== "none" && profile !== "minimal") throw Error("Use the minimal profile for the ballot add-on.")
   if (profile === "full") return template
-  const app = template.filter(f => !f.startsWith(".smithers/") || ciWorkspace.includes(f))
+  const app = template.filter(f => f !== "docs/factory.md" && (!f.startsWith(".smithers/") || ciWorkspace.includes(f)))
   if (profile === "app") return app
-  const omit = new Set(["docs/playground.png", "docs/quality.md", "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
+  const omit = new Set(["docs/playground.png", ...demoGuides, "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
     ...contractTests, ...contracts.filter(file => file.endsWith(".sol"))])
   return extend([...app.filter(file => !omit.has(file)), ...exampleFiles.keys()].sort(), addon)
 }
@@ -120,8 +124,8 @@ function render(file: string, name: string, profile: Profile, addon: Addon) {
     }
     if (profile === "app" && file === "README.md") {
       const doc = input.toString()
-      const start = doc.indexOf("## Generate a project with Smithers")
-      const end = doc.indexOf("## Develop a contract")
+      const start = doc.indexOf("## Start your own app")
+      const end = doc.indexOf("## What you can do")
       if (start === -1 || end < start) throw Error("Missing starter sections")
       return Buffer.from(doc.slice(0, start) + "This project was generated with the app profile. Keep .scaffold-tevm.json to compare it with a newer starter.\n\n" + doc.slice(end))
     }

@@ -2,7 +2,7 @@
 
 ## Publish in one command
 
-From a full factory checkout with Bun 1.4.1, Git and [GitHub CLI](https://cli.github.com)
+From a full factory checkout with Bun, Git and [GitHub CLI](https://cli.github.com)
 signed in, run
 
 ```sh

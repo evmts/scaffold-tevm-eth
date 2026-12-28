@@ -4,7 +4,7 @@ Build a local Ethereum app around one Solidity contract. The browser and the nat
 
 ## Run the app
 
-Install Bun 1.4.1 on a supported ZEVM platform. The checked-in artifact works without a compiler, public RPC key, wallet or network funds.
+Install Bun 1.4.1 or a later 1.x release. The checked-in artifact works without a compiler, public RPC key, wallet or network funds.
 
 ```sh
 bun install --frozen-lockfile
@@ -45,16 +45,14 @@ In **Debug contracts → ABI → Compare builds**, choose the latest commit or i
 
 Run `bun run build` and `bun run report --working-tree` to compare your local ABI, storage positions and deployment plan with the latest commit. For all rows in JSON add `--json`. A project without a committed baseline still gets current sizes.
 
-## Save a local interaction as a test
+## Go further
 
-1. Start a fresh local node, make a contract call, then read back the changed value. Try a rejected input too. Open **Test replay** beside the deployment link in Debug contracts, or use **Chain controls → Replay a test**.
-2. Choose the final step. Earlier steps stay in the test so that balances, writes, time advances and snapshot restores happen in the original order. Select any row and expand **Inputs and assertions** to inspect it.
-3. Click **Replay**. An isolated ZEVM deploys the project again and checks the recorded steps. A rejection passes only when the new call rejects with the expected message. A mismatch identifies the first failing step and the affected field.
-4. After the replay passes, select **Save test**. Review the JSON, give it a descriptive name such as `first-vote.json` and place it directly in `scenarios/`. Run `bun run test`. Each file gets a new in-memory chain. See [a small example](scenarios/clock.json).
-
-The local server retains the first 128 eligible actions or 1 MiB of step data, whichever comes first. The recording is shared by clients on that node. It includes inputs, sender addresses, read and simulation results, ordered events and error messages, including steps later rolled back. Inspect those values before sharing or committing a file. Restart the server to clear the recording. The standalone wallet console does not record actions.
-
-Tests resolve functions by full Solidity signature. They ignore receipt hashes and gas costs. Contract output that depends on the current time, block randomness or a changed deployment plan can diverge. Review the behavior before replacing an assertion.
+| Task | Guide |
+| --- | --- |
+| Run against mainnet state and call WETH or any other live contract | [Fork a live network](docs/fork.md) |
+| Turn a session in the browser into a regression test | [Save an interaction as a test](docs/replay.md) |
+| Publish a static site where people use their own wallets | [Export a standalone console](docs/console.md) |
+| Mine, move time, impersonate accounts or use JSON-RPC | [Local chain and JSON-RPC](docs/local-chain.md) |
 
 ## Write your own browser app
 
@@ -74,28 +72,6 @@ Search **Explorer** for a deployed contract by name or address. Use **View event
 - For a mapping keyed by address, select **Address mapping**, enter the key and choose the mapping's base slot. For dynamic arrays, long strings or long byte sequences, select **Array data** to read from the hash of the base slot. Solidity may pack multiple fields into one word. Nested layouts require the appropriate computed slot.
 
 Each read shows the block number. Restoring a snapshot invalidates pending reads and closes the inspector even when the replacement branch reaches the same height.
-
-## Export a standalone contract console
-
-Use `bun run export` to write a separate browser app to `site/`. For Cloudflare Pages, use `bun install --frozen-lockfile && bun run export` as the build command with Bun 1.4.1 and `site` as the static output directory. Alternatively upload just the contents of `site/` with [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Keep the generated `_headers` file. The build does not publish anything. It refuses to overwrite a site containing extra or edited files.
-
-1. Open the console and choose **Use existing**. Select the chain ID, a compiled contract and a deployed address. Choose **Paste external ABI** to load a different interface. Check the address and ABI independently, especially for proxies.
-2. Choose **Read without a wallet** and enter a trusted HTTPS JSON-RPC URL that permits requests from your site's origin. It stays in memory. Otherwise the browser uses the selected injected wallet for reads without requesting an account.
-3. To write or deploy, first try a test network. The default is Ethereum Sepolia. Choose a wallet and click **Connect wallet**. Select a method or **Deploy new** and enter its arguments. Use JSON arrays for tuples and arrays, and quote large integers inside them. Values use 18 decimals.
-4. Simulate and review the chain, sender, destination, amount, arguments, data and estimated gas. **Continue in wallet** requests a real transaction. Check the fees and details there. A review expires after two minutes. Any change to the network, account, target, runtime code or simulated output requires another review.
-5. Save the hash. If receipt lookup fails, select **Check receipt** to query the same hash. The activity list lasts until reload. Open a confirmed deployment, then choose **Copy deployment entry**. Add the entry to the array in [web/targets.json](web/targets.json) and export again to prefill the address.
-
-The console includes public ABIs, creation bytecode and NatSpec notices. Inspect them before publishing. Never put credentials into public assets. The console has no local API, mining controls or private key input. It discovers EIP-6963 providers and falls back to `window.ethereum`. Wallet selection does not authenticate the provider. Disconnecting clears the app's selected account. Revoke site access in the wallet itself.
-
-`bun run test:site` exports the console and drives Chrome against a static server with simulated providers. The journey includes disconnected reads, rejected approvals, chain and account changes, a one-wei payment, a delayed receipt and contract creation. It needs no public RPC endpoint or funds.
-
-### Check deployed bytecode
-
-Open **Check runtime code** in the standalone console. **Read runtime hash** reads the selected chain and deployed code without asking for account access. Compare the Keccak-256 hash of the runtime bytecode with a value from an independent source. Creation bytecode includes constructor logic and has a different hash.
-
-To require a match, enter the expected hash before copying the deployment entry, or add `"runtimeHash": "0x…"` with 64 hex digits to the saved target in `web/targets.json`. Export again. The console applies the saved hash to the chain and address even if you paste a different ABI. A mismatch blocks the read or simulation. Before requesting a signature the console checks again for code changes.
-
-A match describes what the chosen RPC returned at that moment. It cannot identify an ABI, detect a proxy implementation upgrade that leaves proxy bytecode unchanged, or guarantee the state when a transaction is mined.
 
 ## Verify changes
 
