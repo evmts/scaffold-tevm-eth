@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <title>Contract console · Scaffold TEVM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath fill='%236e48f6' d='M20 1 39 11 20 21 1 11zm-19 15 19 10 19-10v6L20 32 1 22zm0 11 19 10 19-10v4L20 41 1 31z'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./launch.css">
+  <script type="module" src="./launch.js"></script>
+</head>
+<body>
+  <header><div class="shell row"><strong><span id="mark"></span>Scaffold <b>TEVM</b></strong>
+    <div class="row wallets">
+      <label id="pick-wallet" hidden><select id="wallet" aria-label="Wallet provider"></select></label>
+      <button id="connect">Connect wallet</button>
+    </div></div></header>
+  <main class="shell">
+    <div class="row heading"><h1>Contract console</h1><span class="flag">External network</span></div>
+    <p>Read without connecting. Deployments and writes use your wallet and can spend real funds.</p>
+    <noscript>Enable JavaScript to inspect the ABI and use your wallet.</noscript>
+    <div class="columns">
+      <section>
+        <h2><span id="target-icon"></span>Target</h2>
+        <div class="fields">
+          <label id="pinned" hidden>Saved deployment<select id="target"></select></label>
+          <div class="options"><button id="attach" aria-pressed="true">Use existing</button><button id="deploy" aria-pressed="false">Deploy new</button></div>
+          <label>Chain ID <input id="chain" value="11155111" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="network"></label>
+          <p id="network" class="hint"></p>
+          <label>Contract<select id="contract"></select></label>
+          <div id="custom" hidden>
+            <label>External ABI<textarea id="abi" rows="5" spellcheck="false" placeholder="Paste a JSON array"></textarea></label>
+            <button id="apply">Load ABI</button>
+          </div>
+          <label id="destination">Contract address<input id="address" placeholder="0x…" autocomplete="off" spellcheck="false"></label>
+          <details id="reader"><summary>Read without a wallet</summary>
+            <label>Public RPC URL<input id="endpoint" placeholder="https://…" type="url" autocomplete="off" spellcheck="false"></label>
+            <p>Optional. Use a trusted endpoint that allows browser requests. The URL stays in this tab. Leave it empty to read through your wallet.</p>
+          </details>
+          <button id="save">Copy deployment entry</button>
+        </div>
+      </section>
+      <div class="stack">
+        <section>
+          <h2><span id="call-icon"></span><span id="name">Contract</span></h2>
+          <div class="fields">
+            <label>Method<select id="method"></select></label>
+            <div id="summary"></div>
+            <div id="args"></div>
+            <button id="invoke" class="primary" disabled>Read</button>
+            <div id="status" role="status" aria-live="polite"></div>
+          </div>
+        </section>
+        <section id="activity" hidden>
+          <h2><span id="activity-icon"></span>Wallet activity</h2>
+          <div id="history" aria-live="polite"></div>
+        </section>
+      </div>
+    </div>
+    <footer>Scaffold TEVM · Static app <span>Built with Effect and Voltaire</span></footer>
+  </main>
+  <dialog aria-labelledby="approval"><div class="fields">
+    <h2 id="approval">Review transaction</h2>
+    <div id="review"></div>
+    <p>Check the recipient and data in your wallet. Fees are set there. Execution may differ from this simulation.</p>
+    <div class="row"><button id="cancel" autofocus>Cancel</button><button id="submit" class="primary">Continue in wallet</button></div>
+  </div></dialog>
+</body>
+</html>

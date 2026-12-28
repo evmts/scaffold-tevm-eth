@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { checksum } from "./codec.ts"
+export { checksum } from "./codec.ts"
 import { decodeOutput, encodeCall, readOnly, type Call } from "./remote-abi.ts"
 
 type Request = { method: string, params?: readonly unknown[] }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Export a standalone contract console for Cloudflare static hosting. Read public contracts without an account, select an injected wallet, review a transaction, deploy and save targets. Verify the console with simulated providers in Chrome and a Smithers build target.
+
 - Add `bun run create ../my-app --profile minimal` with a single Counter, a typed script, browser and native checks and a dedicated first-run guide.
 
 - Configure ordered deployments, constructor references, sender and wei in `contracts/deploy.json`. Test changes on an isolated ZEVM before replacing live artifacts. Support Debug as the home page and empty local chains.

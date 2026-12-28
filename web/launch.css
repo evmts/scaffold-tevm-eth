@@ -1,0 +1,92 @@
+* { box-sizing: border-box; min-width: 0 }
+:root {
+  --ink:#17182c; --muted:#5d627c; --paper:#f6f7fc; --card:#fff; --line:#e1e3ee; --border:#ced2e0;
+  --violet:#6139db; --tint:#f0edff; --amber:#8c480a; --notice:#fff1d7; --bad:#b12741; --ok:#127352;
+  background:var(--paper); color:var(--ink); font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --ink:#f7f5ff; --muted:#b6b9d2; --paper:#121421; --card:#1c1f30; --line:#34384b; --border:#51556a;
+    --violet:#c3afff; --tint:#363056; --amber:#ffda93; --notice:#48331b; --bad:#ff99b0; --ok:#84e5be;
+  }
+}
+[hidden], #args:empty, #status:empty { display:none!important }
+body,h1,h2,h3,p,pre,dl { margin:0 }
+.shell { width:min(1072px,92%); margin:auto }
+.row, h2, strong, button, .flag, #summary { display:flex; align-items:center; gap:9px }
+.row { justify-content:space-between; flex-wrap:wrap }
+header { background:var(--card); border-bottom:1px solid var(--line); padding:16px 0 }
+strong { font-weight:710; font-size:19px; letter-spacing:-.6px; gap:5px }
+strong b, h2 svg, summary { color:var(--violet) }
+svg { display:block; flex-shrink:0 }
+#mark { margin-right:4px }
+#wallet { max-width:180px; margin:0 }
+.wallets { margin-left:auto }
+.heading { margin:38px 0 7px }
+h1 { letter-spacing:-1.1px; font-size:32px; line-height:1.2 }
+.flag { border-radius:24px; font-size:13px; font-weight:600; background:var(--notice); color:var(--amber); padding:6px 13px }
+.flag::before { content:""; width:7px; height:7px; border-radius:50%; background:currentColor }
+p,footer,.hint { color:var(--muted); overflow-wrap:anywhere }
+.columns { display:grid; grid-template-columns:minmax(320px, .8fr) 1.25fr; gap:24px; align-items:start; margin:26px 0 }
+.stack, #args, .fields { display:grid; gap:18px }
+.stack { gap:22px }
+section,dialog { border-radius:18px; border:1px solid var(--line); background:var(--card); box-shadow:0 4px 12px #30336f05, 0 1px 4px #30336f05; overflow-wrap:anywhere }
+h2 { font-size:17px; letter-spacing:-.3px; padding:19px 24px; border-bottom:1px solid var(--line) }
+.fields, article { padding:24px }
+label, dt { display:block; font-size:14px; font-weight:600 }
+label small { color:var(--muted); margin-left:8px; font-weight:400 }
+button, input, select, textarea { font:inherit; font-size:14px; font-weight:450; color:inherit; border-radius:10px; background:var(--card); border:1px solid var(--border); min-height:44px; padding:10px 12px }
+select,input,textarea { width:100%; margin-top:6px; display:block; text-overflow:ellipsis }
+textarea { resize:vertical }
+input::placeholder, textarea::placeholder { color:var(--muted) }
+button,select,summary { cursor:pointer }
+button { justify-content:center; font-weight:580; color:var(--violet); background:var(--card); border-color:var(--line) }
+button:hover { background:var(--tint) }
+button.primary { background:#643be3; color:white; border-color:transparent }
+button.primary:hover { background:#4f26c9 }
+button:disabled { opacity:.6; cursor:default }
+:focus-visible { outline:3px solid var(--violet); outline-offset:3px }
+.options { display:grid; grid-template-columns:1fr 1fr; border-radius:12px; background:var(--paper); padding:4px }
+.options button { color:var(--muted); min-height:38px; background:transparent; border:none; padding:6px 3px }
+.options [aria-pressed=true] { color:var(--violet); background:var(--card); box-shadow:0 1px 5px #35346016 }
+#network { margin-top:-12px }
+#summary { flex-wrap:wrap; font-size:14px }
+#summary b { color:var(--violet); background:var(--tint); padding:4px 9px; font-size:12px; border-radius:5px }
+#summary p { width:100% }
+.hint, small, details, footer { font-size:13px }
+summary { font-weight:600; font-size:14px; padding:4px 0 }
+details label, details p, article button, #apply { margin-top:10px }
+code, pre, #address, textarea, #method { font-family:ui-monospace, "SFMono-Regular", Consolas, monospace; font-size:13px }
+code, pre, #status, dd { overflow-wrap:anywhere; white-space:pre-wrap }
+pre, #status { padding:14px; border-radius:10px; background:var(--paper); max-height:250px; overflow:auto }
+#status { font-size:14px }
+#status pre { padding:5px 0 }
+.error { color:var(--bad) }
+.ok { color:var(--ok) }
+article+article { border-top:1px solid var(--line) }
+article code { display:block; margin:6px 0 }
+footer { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; padding:4px 0 28px }
+dialog { color:inherit; width:min(540px,95vw); padding:0; max-height:92dvh }
+dialog::backdrop { background:#100e2466; backdrop-filter:blur(3px) }
+dialog h2 { padding:0 0 14px; font-size:20px }
+dialog p { font-size:14px }
+dt { color:var(--muted); font-size:12px; font-weight:500 }
+dd { margin:1px 0 11px; font-size:14px; font-weight:550 }
+@media(max-width:780px) {
+  .shell { width:min(94%,560px) }
+  .columns { grid-template-columns:1fr; gap:16px; margin:18px 0 }
+  .heading { margin-top:22px }
+  h1 { font-size:26px }
+  .fields,article,h2 { padding:16px }
+  .fields, #args { gap:15px }
+  select, input, textarea, #method, #address { font-size:16px }
+  header strong { font-size:16px }
+  #mark svg { width:24px }
+  .row { gap:7px }
+  header button { font-size:13px; padding:7px 9px }
+  #connect svg { display:none }
+  .wallets { width:100% }
+  .wallets label { flex:1 }
+  #wallet { font-size:14px; max-width:none; padding:8px }
+  #connect { margin-left:auto }
+}

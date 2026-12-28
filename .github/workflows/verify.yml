@@ -107,5 +107,6 @@ jobs:
       - name: Print confined test logs on failure
         if: failure() && steps.graph.outcome == 'failure'
         run: |
+          .smithers/node_modules/.bin/smithers-build build //.smithers:bundle //.smithers:site --no-cache --verbose
           .smithers/node_modules/.bin/smithers-build test \
             //.smithers:doctor //.smithers:native //.smithers:http //.smithers:browser //.smithers:types --no-cache --verbose

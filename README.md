@@ -101,7 +101,7 @@ The generator registers the pair in `.smithers/additions.json` for CI and future
 
 ### Check the factory
 
-In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
 
 See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
 
@@ -229,6 +229,20 @@ Use **All actions** to narrow the list to [deployments](http://127.0.0.1:5173/#s
 - **Browser** — Effect 3 and [voltaire-effect](https://github.com/evmts/voltaire) for EIP-55 addresses and calldata decoding. Bun isolates the workspaces because the two published Effect adapters require different major versions. Only JSON and TypeScript types cross that boundary.
 - **Tooling** — Bun serves and bundles vanilla DOM and canvas code. TypeScript and Bun types are dev tools. The direct runtime dependencies come from Tevm and Effect. Upstream packages bring their own transitive dependencies. No Foundry, Hardhat, Wagmi, viem or ethers in the lockfile.
 
+## Export a standalone contract console
+
+Use `bun run export` to write a separate browser app to `site/`. For Cloudflare Pages, use `bun install --frozen-lockfile && bun run export` as the build command with Bun 1.4.1 and `site` as the static output directory. Alternatively upload just the contents of `site/` with [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Keep the generated `_headers` file. The build does not publish anything. It refuses to overwrite a site containing extra or edited files.
+
+1. Open the console and choose **Use existing**. Select the chain ID, a compiled contract and a deployed address. Choose **Paste external ABI** to load a different interface. Check the address and ABI independently, especially for proxies.
+2. Choose **Read without a wallet** and enter a trusted HTTPS JSON-RPC URL that permits requests from your site's origin. It stays in memory. Otherwise the browser uses the selected injected wallet for reads without requesting an account.
+3. To write or deploy, first try a test network. The default is Ethereum Sepolia. Choose a wallet and click **Connect wallet**. Select a method or **Deploy new** and enter its arguments. Use JSON arrays for tuples and arrays, and quote large integers inside them. Values use 18 decimals.
+4. Simulate and review the chain, sender, destination, amount, arguments, data and estimated gas. **Continue in wallet** requests a real transaction. Check the fees and details there. A review expires after two minutes. Any change to the network, account, target, runtime code or simulated output requires another review.
+5. Save the hash. If receipt lookup fails, select **Check receipt** to query the same hash. The activity list lasts until reload. Open a confirmed deployment, then choose **Copy deployment entry**. Add the entry to the array in [web/targets.json](web/targets.json) and export again to prefill the address.
+
+The console includes public ABIs, creation bytecode and NatSpec notices. Inspect them before publishing. Never put credentials into public assets. The console has no local API, mining controls or private key input. It discovers EIP-6963 providers and falls back to `window.ethereum`. Wallet selection does not authenticate the provider. Disconnecting clears the app's selected account. Revoke site access in the wallet itself.
+
+`bun run test:site` exports the console and drives Chrome against a static server with simulated providers. The journey includes disconnected reads, rejected approvals, chain and account changes, a one-wei payment, a delayed receipt and contract creation. It needs no public RPC endpoint or funds.
+
 ## Local chain
 
 Chain ID 900 runs in memory. **ZEVM Local** exposes mining, time travel and one active snapshot. The wallet offers ten funded accounts, transfers, a 1 ETH faucet and scoped impersonation. **Use browser wallet** requests an address only. The local node impersonates that address. It never asks for a signature or sends a transaction to another network. Fund a new alias before sending.
@@ -256,7 +270,9 @@ The app's separate `/api` route permits local mutations. Browser commands send t
 | `bun run test` | Recompile changed contracts, then run native chain, HTTP and client tests |
 | `bun run test:contracts` | Compile and exercise nested calls, revert data, event order and generated client types in a temporary project with solc 0.8.30 |
 | `bun run test:dev` | Exercise compilation, hot reload and recovery in an isolated copy with solc 0.8.30 |
-| `bun run test:browser` | Run a fresh ZEVM node and drive Chrome at five screen widths |
+| `bun run export` | Build a standalone contract console in `site/` |
+| `bun run test:site` | Export and exercise the console in Chrome with simulated wallets |
+| `bun run test:browser` | Exercise the local ZEVM app and the standalone console in Chrome at five widths |
 
 The browser checks use an isolated temporary profile. They measure the initial layout shift and JavaScript payload. They also inspect Chrome's accessibility tree for unnamed controls, check rendered target sizes and solid text contrast, and exercise keyboard focus through live updates. These checks cover the tested views and interactions. They do not establish accessibility conformance. The server sends precompressed assets to gzip clients and loads the browser Voltaire codecs only for address validation or calldata decoding. Run `bun run build` for the raw and compressed sizes of each output. Install Chrome or point `CHROME_PATH` at a Chromium executable. Add `SCREENSHOTS=./dist/screens` to capture the three pages at each width or `CHROME_DEBUG=1` for startup logs. No browser library or driver install is needed.
 

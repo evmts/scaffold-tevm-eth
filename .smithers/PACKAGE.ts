@@ -16,6 +16,7 @@ const tests = files(test)
 const data = [...shared, ...server, ...client, ...tests]
 
 const bundle = S.Bun.Build({ script: "build", data, outDirs: ["//dist"] }).provide(install)
+const site = S.Bun.Build({ script: "export", data, outDirs: ["//site"] }).provide(install)
 // Keep the sandbox offline on both Linux and macOS. The direct job repeats
 // the HTTP assertions over a real socket and drives Chrome against the node.
 const native = S.Bun.Test({
@@ -38,4 +39,4 @@ const types = S.Shell.Test({
 }).provide(install)
 
 const projection = S.FactoryProjection({ summary: "Check the factory and starter guide against FACTORY.ts." })
-export const Package = S.Package({ targets: { install, doctor, bundle, native, http, browser, types, projection } })
+export const Package = S.Package({ targets: { install, doctor, bundle, site, native, http, browser, types, projection } })

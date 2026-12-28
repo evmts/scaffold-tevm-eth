@@ -1,0 +1,320 @@
+import { Effect } from "effect"
+import { signature, solidityType } from "../src/signature.ts"
+import type { Method } from "../src/parameters.ts"
+import { logo, icon } from "./icons.ts"
+import { esc, short } from "./views.ts"
+import { parseAbi, readOnly, type Call } from "./interface.ts"
+import type { Provider, Ticket } from "./provider.ts"
+
+type Target = { contract: string, address: string, chainId: string }
+type Artifact = { name: string, abi: unknown[], bytecode: string, notices: Record<string, string> }
+declare const __PROJECT__: { targets: Target[], contracts: Artifact[] }
+const { contracts, targets } = __PROJECT__
+const byId = (id: string) => document.getElementById(id)!
+const input = (id: string) => byId(id) as HTMLInputElement
+const button = (id: string) => byId(id) as HTMLButtonElement
+const select = (id: string) => byId(id) as HTMLSelectElement
+const dialog = document.querySelector("dialog")!
+const connect = button("connect"), invoke = button("invoke")
+const contract = select("contract"), method = select("method"), target = select("target")
+const chain = input("chain"), destination = input("address")
+const currentArtifact = () => contracts[contract.selectedIndex]
+const status = byId("status")
+const standalone = Effect.tryPromise({
+  try: () => import("./provider.ts"),
+  catch: () => Error("Could not load the wallet tools. Check your connection and reload.")
+})
+const stringify = (value: unknown) => JSON.stringify(value, (_, v) => typeof v === "bigint" ? String(v)
+  : v instanceof Uint8Array ? "0x" + Array.from(v, byte => byte.toString(16).padStart(2, "0")).join("") : v, 2)
+
+let deploying = false, methods: Method[] = [], revision = 0, busy = false
+let signer: { provider: Provider, address: string, release: () => void } | undefined
+// Discover multiple installed wallets without requesting accounts. Treat
+// display names as untrusted text and never load wallet-supplied images.
+const providers: Provider[] = []
+const picker = select("wallet")
+function offer(provider: Provider, name: string) {
+  if (!provider || typeof provider.request !== "function" || providers.includes(provider) || providers.length >= 32) return
+  const label = name.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "").slice(0, 48) || "Injected wallet"
+  picker.add(new Option(label, String(providers.length)))
+  providers.push(provider)
+  byId("pick-wallet").hidden = false
+}
+window.addEventListener("eip6963:announceProvider", event => {
+  const detail = (event as CustomEvent).detail
+  if (typeof detail?.info?.name === "string") offer(detail.provider, detail.info.name)
+})
+window.dispatchEvent(new Event("eip6963:requestProvider"))
+const fallback = (window as Window & { ethereum?: Provider }).ethereum
+if (fallback && !providers.length) offer(fallback, "Browser wallet")
+const wallet = () => providers[picker.selectedIndex]
+picker.onchange = () => disconnect()
+
+function notify(text = "", error = false) {
+  status.className = error ? "error" : ""
+  status.textContent = text
+  if (error && text && !dialog.open) status.scrollIntoView({ block: "nearest" })
+}
+function invalidate() {
+  revision++
+  dialog.close()
+  button("submit").onclick = null
+  notify()
+}
+function disconnect() {
+  signer?.release()
+  signer = undefined
+  connect.innerHTML = icon("wallet") + "Connect wallet"
+  connect.title = ""
+  invalidate()
+}
+function network() {
+  const text = chain.value.trim()
+  if (!/^[1-9]\d{0,77}$/.test(text)) throw Error("Enter a positive decimal chain ID.")
+  return BigInt(text)
+}
+function labelNetwork() {
+  const names: Record<string, string> = { "1": "Ethereum mainnet", "11155111": "Ethereum Sepolia", "84532": "Base Sepolia", "8453": "Base", "10": "OP Mainnet", "42161": "Arbitrum One" }
+  byId("network").textContent = names[chain.value] ?? "Custom chain · check its native currency before sending"
+}
+function showMethod() {
+  invalidate()
+  const fn = methods[method.selectedIndex]
+  byId("args").replaceChildren()
+  byId("summary").replaceChildren()
+  invoke.disabled = !fn || busy
+  method.disabled = !fn || deploying
+  if (!fn) {
+    invoke.textContent = "Select a method"
+    notify(currentArtifact() ? "No callable methods found." : "Paste the ABI and select Load ABI.")
+    return
+  }
+  const read = readOnly(fn)
+  const notice = currentArtifact()?.notices[signature(fn)]
+  const returns = fn.outputs.map(solidityType).join(", ")
+  byId("summary").innerHTML = `<b>${esc(fn.stateMutability)}</b>${returns ? "<code>→ " + esc(returns) + "</code>" : ""}
+    ${notice ? "<p>" + esc(notice) + "</p>" : ""}`
+  const fields = fn.inputs.map((p, i) => {
+    const type = solidityType(p), name = p.name || "Argument " + (i + 1)
+    const list = type.includes("[") || p.type === "tuple"
+    const hint = list ? "JSON array" : type === "address" || type.startsWith("bytes") ? "0x…" : "Enter " + type
+    const control = type === "bool" ? '<select name="arg"><option>false</option><option>true</option></select>'
+      : `<input name="arg" placeholder="${esc(hint)}" autocomplete="off" spellcheck="false">`
+    return `<label>${esc(name)}<small>${esc(type)}</small>${control}</label>`
+  })
+  if (fn.stateMutability === "payable") fields.push('<label>Native value <small>18 decimals · ETH on Ethereum</small><input id="amount" inputmode="decimal" value="0"></label>')
+  byId("args").innerHTML = fields.join("")
+  invoke.innerHTML = read ? icon("run") + "Read contract" : icon("activity") + (deploying ? "Simulate deployment" : "Simulate and review")
+}
+
+function showContract(abi?: unknown) {
+  const artifact = currentArtifact()
+  byId("name").textContent = artifact?.name ?? "External contract"
+  byId("custom").hidden = !!artifact
+  byId("save").hidden = deploying || !artifact
+  methods = []
+  method.replaceChildren()
+  try {
+    const all = parseAbi(artifact?.abi ?? abi ?? [])
+    if (deploying) {
+      methods = [all.find(f => f.name === "constructor") ?? {
+        type: "function", name: "constructor", stateMutability: "nonpayable", inputs: [], outputs: []
+      }]
+    } else {
+      methods = all.filter(f => f.name !== "constructor").sort((a, b) => Number(readOnly(b)) - Number(readOnly(a)))
+    }
+    for (const fn of methods) method.add(new Option(signature(fn), signature(fn)))
+    showMethod()
+    if (abi && !methods.length) notify("No callable methods in this ABI.", true)
+  } catch (error) {
+    showMethod()
+    notify(String(error), true)
+  }
+}
+function mode(deploy: boolean, pinned?: Target) {
+  const last = contract.value
+  deploying = deploy
+  byId("deploy").setAttribute("aria-pressed", String(deploy))
+  byId("attach").setAttribute("aria-pressed", String(!deploy))
+  byId("destination").hidden = byId("reader").hidden = deploy
+  contract.replaceChildren(...contracts.map(c => new Option(c.name, c.name)))
+  if (!deploy) contract.add(new Option("Paste external ABI…", ""))
+  if (pinned) {
+    contract.value = pinned.contract
+    chain.value = pinned.chainId
+    destination.value = pinned.address
+    disconnect()
+  } else {
+    target.value = ""
+    if (last) contract.value = last
+    destination.value = ""
+  }
+  labelNetwork()
+  showContract()
+}
+function attempt<A, E>(operation: Effect.Effect<A, E>) {
+  if (busy) return
+  busy = invoke.disabled = connect.disabled = true
+  const start = revision
+  void Effect.runPromise(operation.pipe(
+    Effect.catchAllCause(cause => Effect.sync(() => {
+      if (revision === start) notify(String(cause).split("\n")[0], true)
+    })),
+    Effect.ensuring(Effect.sync(() => {
+      busy = connect.disabled = false
+      invoke.disabled = !methods[method.selectedIndex]
+    }))
+  ))
+}
+
+function showTicket(provider: Provider, ticket: Ticket, artifact?: Artifact) {
+  const entry = document.createElement("article")
+  entry.innerHTML = `<b>Submitted · chain ${ticket.target}</b><code>${esc(ticket.hash)}</code>
+    <p role="status"></p><button>Check receipt</button>`
+  const result = entry.querySelector("p")!, retry = entry.querySelector("button")!
+  byId("activity").hidden = false
+  byId("history").prepend(entry)
+  const check = () => {
+    retry.disabled = true
+    result.textContent = "Checking receipt…"
+    void Effect.runPromise(Effect.gen(function* () {
+      const api = yield* standalone
+      const mined = yield* api.receipt(provider, ticket)
+      if (!mined) { result.textContent = "Pending confirmation"; return }
+      result.className = mined.success ? "ok" : "error"
+      result.textContent = (mined.success ? "Confirmed" : "Reverted") + " in block " + mined.block + " · " + mined.gas + " gas"
+      retry.remove()
+      if (artifact && mined.address) {
+        const use = document.createElement("button")
+        const address = mined.address
+        use.textContent = "Open " + artifact.name + " at " + short(address)
+        use.onclick = () => {
+          target.value = ""
+          mode(false, { chainId: String(ticket.target), contract: artifact.name, address })
+          destination.focus()
+        }
+        entry.append(use)
+      }
+    }).pipe(
+      Effect.catchAll(() => Effect.sync(() => { result.textContent = "Receipt unavailable. Check chain " + ticket.target + " and retry the lookup." })),
+      Effect.ensuring(Effect.sync(() => { retry.disabled = false }))
+    ))
+  }
+  retry.onclick = check
+  check()
+}
+
+function runCall() {
+  invalidate()
+  const generation = revision
+  const artifact = currentArtifact()
+  const fn = methods[method.selectedIndex]
+  const args = Array.from(document.querySelectorAll<HTMLInputElement>('[name="arg"]'), x => x.value)
+  const eth = input("amount")?.value ?? "0"
+  const call: Call = { fn, args, eth, ...(deploying ? { bytecode: artifact.bytecode } : { address: destination.value.trim() }) }
+  const endpoint = input("endpoint").value.trim(), provider = wallet()
+  notify(readOnly(fn) ? "Reading…" : "Simulating…")
+  attempt(Effect.gen(function* () {
+    const chainId = yield* Effect.try({ try: network, catch: e => e as Error })
+    const api = yield* standalone
+    const current = () => generation === revision && provider === wallet()
+    if (!current()) return
+    if (readOnly(fn)) {
+      const source = endpoint ? yield* Effect.try({ try: () => api.publicReader(endpoint), catch: e => e as Error }) : provider
+      if (!source) return yield* Effect.fail(Error("Enter a public RPC URL under Read without a wallet."))
+      const result = yield* api.readContract(source, chainId, call)
+      if (generation === revision) status.innerHTML = `<b class="ok">Result · chain ${chainId}</b><pre>${esc(stringify(result))}</pre>`
+      return
+    }
+    if (!provider || signer?.provider !== provider) return yield* Effect.fail(Error("Connect your wallet before simulation."))
+    const quote = yield* api.reviewTransaction(provider, chainId, signer.address, call, current)
+    if (!current()) return
+    notify()
+    const tx = quote.transaction
+    const rows = [
+      ["Network", byId("network").textContent + " · chain " + chainId],
+      ["From", tx.from], ["To", tx.to ?? "Deploy " + artifact.name],
+      ["Method", signature(fn)], ...args.map((v, i) => [fn.inputs[i].name || "Argument " + (i + 1), JSON.stringify(v)]),
+      ["Value", eth + " native · " + BigInt(tx.value) + " wei"], ["Estimated gas", String(quote.gas)],
+      ...(quote.preview.length ? [["Simulated return", stringify(quote.preview)]] : [])
+    ]
+    byId("review").innerHTML = `<dl>${rows.map(([key, value]) => "<dt>" + esc(key) + "</dt><dd>" + esc(value) + "</dd>").join("")}</dl>
+      <details><summary>${tx.to ? "Calldata" : "Creation bytecode"} · ${(tx.data.length - 2) / 2} bytes</summary><pre>${esc(tx.data)}</pre></details>`
+    button("submit").onclick = () => {
+      dialog.close()
+      button("submit").onclick = null
+      notify("Waiting for wallet…")
+      attempt(quote.submit.pipe(Effect.tap(ticket => Effect.sync(() => {
+        if (current()) notify("Submitted. Follow the hash in Wallet activity.")
+        showTicket(provider, ticket, artifact)
+      }))))
+    }
+    dialog.showModal()
+  }))
+}
+
+byId("mark").innerHTML = logo
+byId("target-icon").innerHTML = icon("layers", 20)
+byId("call-icon").innerHTML = icon("code", 20)
+byId("activity-icon").innerHTML = icon("activity", 20)
+byId("pinned").hidden = !targets.length
+target.add(new Option("Custom address", ""))
+targets.forEach((t, index) => target.add(new Option(t.contract + " · " + t.chainId + " · " + short(t.address), String(index))))
+if (targets.length) target.value = "0"
+button("deploy").disabled = !contracts.length
+disconnect()
+mode(false, targets[0])
+target.onchange = () => mode(false, target.value ? targets[Number(target.value)] : undefined)
+button("attach").onclick = () => { if (deploying) mode(false) }
+button("deploy").onclick = () => { if (!deploying) mode(true) }
+chain.oninput = () => { target.value = ""; destination.value = ""; disconnect(); labelNetwork() }
+contract.onchange = () => { target.value = ""; destination.value = ""; showContract() }
+destination.oninput = () => { target.value = ""; invalidate() }
+input("endpoint").oninput = invalidate
+byId("args").oninput = invalidate
+method.onchange = showMethod
+input("abi").oninput = () => showContract()
+button("apply").onclick = () => {
+  try { showContract(JSON.parse(input("abi").value)) }
+  catch { notify("Paste a valid JSON ABI array.", true) }
+}
+button("cancel").onclick = () => dialog.close()
+invoke.onclick = runCall
+connect.onclick = () => {
+  if (signer) { disconnect(); return }
+  const provider = wallet()
+  if (!provider) { notify("No injected wallet found. You can still read through a public RPC.", true); return }
+  const generation = revision
+  notify("Connecting…")
+  attempt(Effect.gen(function* () {
+    const chainId = yield* Effect.try({ try: network, catch: e => e as Error })
+    const api = yield* standalone
+    if (revision !== generation) return
+    const address = yield* api.connectWallet(provider, chainId)
+    if (revision !== generation || wallet() !== provider) return
+    signer = { provider, address, release: api.watchWallet(provider, () => {
+      disconnect()
+      notify("Wallet changed. Connect again to review a transaction.")
+    }) }
+    connect.textContent = short(address) + " · Disconnect"
+    connect.title = address
+    notify("Connected " + address)
+  }))
+}
+button("save").onclick = () => {
+  const generation = revision
+  const address = destination.value.trim(), name = currentArtifact().name
+  attempt(Effect.gen(function* () {
+    const chainId = String(yield* Effect.try({ try: network, catch: e => e as Error }))
+    const api = yield* standalone
+    const checked = yield* api.checksum(address)
+    if (revision !== generation) return
+    const entry = stringify({ contract: name, chainId, address: checked })
+    yield* Effect.tryPromise(() => navigator.clipboard.writeText(entry)).pipe(
+      Effect.match({
+        onSuccess: () => { if (revision === generation) notify("Deployment entry copied. Add it to web/targets.json and export again.") },
+        onFailure: () => { if (revision === generation) notify("Copy this entry into web/targets.json\n" + entry) }
+      })
+    )
+  }))
+}
