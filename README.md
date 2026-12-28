@@ -117,7 +117,7 @@ The generator registers the pair in `.smithers/additions.json` for CI and future
 
 ### Check the factory
 
-In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, saved scenarios, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The original direct checks remain required in GitHub Actions. No cloud credentials or model calls are needed.
 
 See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
 
@@ -170,8 +170,6 @@ Account indexes start at zero. The default deployer is account 0. Use decimal st
 The compiler tests each changed plan on a fresh ZEVM before updating that module. Missing arguments, bad references and reverting constructors leave the working session intact. Edit the plan or Solidity to retry. The included demo and its tests assume both example contracts are deployed.
 
 Solidity and server edits restart the in-memory chain. Browser code and CSS edits refresh the client while keeping the chain. After compilation errors, correct the source and save again. The last successful artifacts stay intact. Commit the regenerated file with the Solidity sources.
-
-### Compare contract changes
 
 ### Review a contract change before committing
 
@@ -229,6 +227,17 @@ Open **Debug contracts** and choose a deployment. Each function shows the Solidi
 A simulation runs on the current local block. ZEVM's call tracer supplies the logs, including nested calls. The prestate tracer computes the change to each storage word and balance, without sending a transaction. The estimated network fee is separate. Solidity's storage layout supplies labels for fixed slots. Dynamic storage and packed fields are shown as whole hex words. This preview reflects the block shown. Re-run it after mining if the state matters.
 
 Choose **Use mine** to insert the active address. The result of a read shows the block it came from, even if another tab mines again. Simulation and validation errors appear beside the relevant method. Drafts and results survive navigation until a page reload. Switching accounts or restoring a snapshot clears old results while preserving your inputs. A confirmed write stays confirmed if the next state request fails. The app retries the read automatically and pauses new writes until it catches up. Copy the current URL to link to a contract and tab, for example [Guestbook writes](http://127.0.0.1:5173/#code/Guestbook/write).
+
+## Save a local interaction as a test
+
+1. Start a fresh local node, make a contract call, then read back the changed value. Try a rejected input too. Open **Test replay** beside the deployment link in Debug contracts, or use **Chain controls → Replay a test**.
+2. Choose the final step. Earlier steps stay in the test so that balances, writes, time advances and snapshot restores happen in the original order. Select any row and expand **Inputs and assertions** to inspect it.
+3. Click **Replay**. An isolated ZEVM deploys the project again and checks the recorded steps. A rejection passes only when the new call rejects with the expected message. A mismatch identifies the first failing step and the affected field.
+4. After the replay passes, select **Save test**. Review the JSON, give it a descriptive name such as `first-vote.json` and place it directly in `scenarios/`. Run `bun run test`. Each file gets a new in-memory chain. See [a small example](scenarios/clock.json).
+
+The local server retains the first 128 eligible actions or 1 MiB of step data, whichever comes first. The recording is shared by clients on that node. It includes inputs, sender addresses, read and simulation results, ordered events and error messages, including steps later rolled back. Inspect those values before sharing or committing a file. Restart the server to clear the recording. The standalone wallet console does not record actions.
+
+Tests resolve functions by full Solidity signature. They ignore receipt hashes and gas costs. Contract output that depends on the current time, block randomness or a changed deployment plan can diverge. Review the behavior before replacing an assertion.
 
 ## Write your own app
 

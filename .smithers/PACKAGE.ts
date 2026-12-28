@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs"
 import { Smithers as S } from "@smthrs/targets"
 import { contractTests, contracts, src, test, web } from "./inputs.ts"
 
@@ -22,6 +23,14 @@ const site = S.Bun.Build({ script: "export", data, outDirs: ["//site"] }).provid
 const native = S.Bun.Test({
   files: ["./test/studio.test.ts", "./test/client.test.ts", "./test/report.test.ts", ...contractTests.map(file => "./" + file)], data: [...shared, ...server, ...tests]
 }).provide(install)
+// Bun.Test only mounts explicit file inputs in the confined workspace.
+// Discover saved cases when planning and key each one by its contents.
+const recordings = readdirSync(new URL("../scenarios", import.meta.url), { withFileTypes: true })
+  .filter(entry => entry.isFile() && !entry.name.startsWith(".") && entry.name.endsWith(".json"))
+  .map(entry => "scenarios/" + entry.name).sort()
+const scenarios = S.Bun.Test({
+  files: ["./test/replay.test.ts"], data: [...shared, ...server, ...tests, ...files(recordings)]
+}).provide(install)
 const http = S.Bun.Test({
   files: ["./test/api.test.ts"], data: [...shared, ...server, ...tests]
 }).provide(install)
@@ -39,4 +48,4 @@ const types = S.Shell.Test({
 }).provide(install)
 
 const projection = S.FactoryProjection({ summary: "Check the factory and starter guide against FACTORY.ts." })
-export const Package = S.Package({ targets: { install, doctor, bundle, site, native, http, browser, types, projection } })
+export const Package = S.Package({ targets: { install, doctor, bundle, site, native, scenarios, http, browser, types, projection } })

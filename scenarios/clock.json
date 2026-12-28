@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "steps": [
+    { "action": { "_tag": "Snapshot" }, "expect": { "status": "applied", "result": "Snapshot saved" } },
+    { "action": { "_tag": "Advance", "seconds": 3600 }, "expect": { "status": "applied", "result": "Advanced 3600 seconds" } },
+    { "action": { "_tag": "Revert" }, "expect": { "status": "applied", "result": "Snapshot restored" } }
+  ]
+}

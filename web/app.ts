@@ -1,5 +1,6 @@
 import { Effect, Either, Stream } from "effect"
 import { example, highlight } from "./recipe.ts"
+import { mountRecording, recording } from "./replay.ts"
 import { command, methodCall, inspectTransaction, stateFor, versions, type Session, type ResponseData, type Detail } from "./client.ts"
 import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
@@ -57,6 +58,7 @@ function network() {
     <button data-action="snapshot">${icon("camera")}${data.snapshot ? "Restore snapshot" : "Snapshot"}</button></div>
     <form id="advance"><label>Advance time in seconds<input name="seconds" type="number" min="1" max="31536000" value="3600" required></label>
     <button>${icon("clock")}Advance and mine</button></form>
+    <button class="plain link open-recording" data-action="recording">${icon("run", 15)} Replay a test</button>
     <p>Read-only JSON-RPC endpoint</p>
     <button class="plain mono copy" data-copy="${location.origin}/rpc">${location.origin}/rpc ${icon("copy",14)}</button>
     <p>Restarting the server resets this in-memory chain.</p>`)
@@ -427,6 +429,10 @@ document.addEventListener("click", event => {
         }, output)
       }, form.querySelector("output")!)
     }
+    case "recording": return run(recording(data.session), record => {
+      show("Test replay", '<div class="recording"></div>')
+      mountRecording($(".recording"), data.session, record)
+    })
     case "quick": return launch()
     case "retry-history": pages.retry(); return openRoute()
     case "export-events": {

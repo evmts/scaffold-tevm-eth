@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { spawnSync } from "node:child_process"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import type { Abi } from "@tevm/effect"
 import type { Artifact } from "./deploy.ts"
 
@@ -105,7 +105,7 @@ export const compile = (force = false) => Effect.gen(function* () {
   if (force || code !== current) {
     const [{ deployContracts }, { LocalChain }] = yield* Effect.tryPromise(() =>
       Promise.all([import("./deploy.ts"), import("./stack.ts")]))
-    yield* deployContracts(artifacts, localPlan).pipe(Effect.provide(LocalChain))
+    yield* deployContracts(artifacts, localPlan).pipe(Effect.provide(Layer.fresh(LocalChain)))
   }
   if (code !== current) yield* Effect.promise(() => Bun.write(target, code))
   yield* Effect.log("Compiled " + Object.keys(artifacts).join(", "))

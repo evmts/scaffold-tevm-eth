@@ -49,9 +49,12 @@ The [Scaffold-ETH 2 browser checks](https://github.com/scaffold-eth/scaffold-eth
 
 [Airplane mode](https://github.com/scaffold-eth/scaffold-eth/pull/199), [polling](https://github.com/scaffold-eth/scaffold-eth/pull/897) and [keypress requests](https://github.com/scaffold-eth/scaffold-eth-2/issues/59) inspired a [two-tab Chrome test](../test/flows.ts). It counts one initial state request, types a draft, opens another tab, mines a block and checks that the hidden page makes no polling requests. Closing the second tab causes a single state refresh with the original selection intact. The [SDK fixture](../test/fixtures/web.ts.fixture) interrupts a hidden event stream and resumes a second subscriber. [The load test](../test/scale.ts) checks that a same-session refresh with 24 contracts is less than half the complete payload, a filtered event page is under 8 KiB and a version check is under 256 bytes.
 
+### Save behavior as a regression test
+
+[Event examples](https://github.com/scaffold-eth/scaffold-eth/pull/525) and [test isolation](https://github.com/scaffold-eth/scaffold-eth-2/issues/1206) inspired [portable cases](../test/replay.test.ts). The test replays a simulation, a payable write, a read, a rejected call, a snapshot restore and a transfer. It changes one event name and checks that the first mismatch points at the exact step and field. A fresh Effect layer prevents a nested replay from sharing the caller's active ZEVM. Chrome also saves a real file from the test dialog. Its contents are replayed independently before comparing the live chain with the original state.
+
 ### Design the next regression cases around transitions
 
 | Recurring evidence | End-to-end acceptance target |
 | --- | --- |
 | [Overloads](https://github.com/scaffold-eth/scaffold-eth/pull/455), [tuples](https://github.com/scaffold-eth/scaffold-eth/pull/792) and [nested input UX](https://github.com/scaffold-eth/scaffold-eth-2/issues/725) | Encode a nested tuple with a large integer as a decimal string. Compare the browser calldata to the native client. Identify bad fields by path before a simulation reaches the provider. |
-| [Event examples](https://github.com/scaffold-eth/scaffold-eth/pull/525) and [test isolation](https://github.com/scaffold-eth/scaffold-eth-2/issues/1206) | Convert a local interaction into a runnable test. Recreate prerequisite writes on a fresh chain, check ordered events or a decoded error and report the first diverging step. |

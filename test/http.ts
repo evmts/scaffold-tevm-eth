@@ -77,10 +77,17 @@ export async function exercise(url: URL, request: (req: Request) => Promise<Resp
   const mine = { _tag: "Mine" }
   const browser = { origin: url.origin, "if-match": '"' + session + '"' }
   expect((await send("/api", mine, { origin: url.origin })).status).toBe(428)
+  expect((await send("/api/replay", { through: 0 })).status).toBe(428)
   expect((await send("/api", mine, browser)).status).toBe(200)
+  expect(await (await send("/api/replay", { through: 0 }, browser)).json()).toMatchObject({
+    version: 1, steps: [{ action: { _tag: "Mine" }, expect: { status: "applied" } }]
+  })
+  expect((await send("/api/replay", { through: 2 }, browser)).status).toBe(400)
+  expect(await (await send("/api/replay", { through: 1, steps: [] }, browser)).json()).toEqual({ passed: 1 })
   expect((await state()).blocks[0].height).toBe(expected)
   refresh()
   expect((await send("/api", mine, browser)).status).toBe(412)
+  expect((await send("/api/replay", { through: 1 }, browser)).status).toBe(412)
   const after = await state()
   expect(after.revision).toBe(1)
   expect(after.session).not.toBe(session)

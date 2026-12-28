@@ -146,4 +146,4 @@ jobs:
         run: |
           .smithers/node_modules/.bin/smithers-build build //.smithers:bundle //.smithers:site --no-cache --verbose
           .smithers/node_modules/.bin/smithers-build test \
-            //.smithers:doctor //.smithers:native //.smithers:http //.smithers:browser //.smithers:types --no-cache --verbose
+            //.smithers:doctor //.smithers:native //.smithers:scenarios //.smithers:http //.smithers:browser //.smithers:types --no-cache --verbose

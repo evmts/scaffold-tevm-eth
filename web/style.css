@@ -637,3 +637,41 @@ dialog:has(.recipe) { max-width: min(720px, 94vw) }
   .recipe .raw { max-height: 28dvh }
 }
 .recipe p { color: var(--muted); font-size: 14px }
+
+dialog:has(.recording) { max-width: min(94vw, 760px); overflow-wrap: anywhere }
+.record-tools { display: flex; gap: 14px; flex-wrap: wrap; align-items: center }
+.record-tools button.plain, .open-recording { font-size: 13px; min-height: 34px; gap: 5px }
+.recording p { color: var(--body) }
+.replay-grid { display: grid; grid-template-columns: minmax(0, 43fr) minmax(0, 57fr); border: 1px solid var(--line); border-radius: 13px; overflow: hidden }
+.recording .steps { padding: 6px; max-height: 292px; overflow-y: auto; overscroll-behavior: contain; border-right: 1px solid var(--line) }
+.steps button.plain { width: 100%; display: grid; grid-template-columns: 27px minmax(0, 1fr) 16px; text-align: left; min-height: 56px; padding: 8px 10px; font-size: 13px }
+.steps button:hover { background: var(--subtle) }
+.steps button span:first-child { border: 1px solid var(--line); border-radius: 8px; padding: 5px 0; background: var(--card); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums }
+.steps b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+.steps small { display: block; font-size: 12px; font-weight: 500; margin-top: 4px; color: var(--body) }
+.steps button.plain[aria-pressed=true] { border: 1px solid var(--violet); color: var(--ink) }
+.steps button[aria-pressed=true] span:first-child { color: white; background: #6942ee; border-color: #6942ee }
+.recording .rejected, .recording .failed, .recording .replay-warning { color: var(--bad) }
+.replay-grid section { padding: 20px; overflow-y: auto; max-height: 292px; overscroll-behavior: contain }
+.recording .step-label { color: var(--body); font-size: 12px; font-weight: 550; letter-spacing: .045em; text-transform: uppercase }
+.recording h3 { margin: 5px 0 7px; font-size: 18px; letter-spacing: -.025em }
+.recording h3 code { display: block; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--body) }
+.recording .mono { font-size: 12px; color: var(--body) }
+.assertion { background: var(--subtle); color: var(--body); padding: 12px; border-radius: 9px; margin: 16px 0; font-size: 13px }
+.assertion strong { display: block; margin-bottom: 3px }
+.recording summary { color: var(--violet); padding: 7px 0; font-weight: 550; font-size: 13px; cursor: pointer }
+.recording pre { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere }
+.recording output:not(:empty) { display: block; padding: 10px 14px; margin-top: 14px; font-size: 13px; border-radius: 9px; background: var(--subtle) }
+.recording output.verified { background: var(--positive); color: var(--green); font-weight: 600 }
+.replay-actions { display: flex; gap: 9px; margin-top: 14px; justify-content: flex-end; flex-wrap: wrap }
+.recording p.privacy { margin-bottom: 0; color: var(--muted); font-size: 12px }
+@media(max-width: 640px) {
+  .replay-grid { grid-template-columns: minmax(0, 1fr) }
+  .recording .steps { max-height: min(181px, 24dvh); border-right: 0; border-bottom: 1px solid var(--line) }
+  .replay-grid section { padding: 12px; max-height: 235px }
+  .recording .assertion { margin: 8px 0 2px; padding: 8px }
+  .replay-actions button { flex: 1; font-size: 13px; padding: 8px; min-height: 43px }
+  .recording h3 { font-size: 16px; margin: 2px 0 }
+  .recording p { font-size: 13px }
+  dialog:has(.recording) { max-height: 95dvh }
+}

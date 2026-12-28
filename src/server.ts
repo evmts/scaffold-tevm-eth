@@ -5,6 +5,7 @@ import { LocalChain } from "./stack.ts"
 import { makeStudio } from "./studio.ts"
 import { compile } from "./compile.ts"
 import { build } from "./build.ts"
+import { replay } from "./replay.ts"
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data, (_, value) =>
   typeof value === "bigint" ? String(value) :
@@ -22,6 +23,7 @@ export type BuildIssue = { source: "Solidity" | "Browser", message: string }
 export const application = Effect.gen(function* () {
   const studio = yield* makeStudio
   const context = yield* Effect.context<Effect.Services<typeof studio.state>>()
+  const verifier = yield* Semaphore.make(1)
   let session = crypto.randomUUID()
   const problems = new Map<BuildIssue["source"], string>()
   const report = (source: BuildIssue["source"], message?: string) => {
@@ -78,11 +80,25 @@ export const application = Effect.gen(function* () {
       )
     }
     const body = yield* Effect.tryPromise({ try: () => req.json(), catch: () => Error("Invalid JSON") })
-    if (url.pathname === "/api") {
+    if (url.pathname === "/api" || url.pathname === "/api/replay") {
       const expected = req.headers.get("if-match")
       if (origin && !expected) return json({ error: "Reload to connect to this session" }, 428)
       if (expected && expected !== '"' + session + '"') {
         return json({ error: "Local session changed. Reload before sending another command." }, 412)
+      }
+      if (url.pathname === "/api/replay") {
+        if (!expected) return json({ error: "Missing studio session." }, 428)
+        const recording = yield* studio.recording
+        if (body?.through === 0) return json(recording)
+        const through = body?.through
+        if (!Number.isInteger(through) || through < 1 || through > recording.steps.length) {
+          return json({ error: "Choose a recorded step." }, 400)
+        }
+        // Only replay a prefix of this server's own captured actions.
+        const scenario = { version: 1, steps: recording.steps.slice(0, through) }
+        return yield* verifier.withPermits(1)(replay(scenario)).pipe(
+          Effect.match({ onSuccess: result => json(result), onFailure: error => json({ failed: error.message }) })
+        )
       }
       return json(yield* studio.run(body))
     }

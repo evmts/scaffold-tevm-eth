@@ -129,7 +129,10 @@ export function debug(s: Session, name: string, tab: string, pages: Pages) {
     <section class="card details"><div class="contract-title">
       <div><div class="row"><h2>${esc(c.name)}</h2>${copy(c.address)}</div>
         <p>${icon("code",14)}${esc(c.source)}</p></div>
-      <button class="plain link" data-query="${c.hash}">Deployment ${icon("up",14)}</button>
+      <div class="record-tools">
+        <button class="plain link" data-action="recording">${icon("run",15)} Test replay</button>
+        <button class="plain link" data-query="${c.hash}">Deployment ${icon("up",14)}</button>
+      </div>
     </div>
     <div class="tabs">${tabs.map(t => `<button class="plain" data-tab="${t}" aria-pressed="${t === tab}">${t}</button>`).join("")}</div>
     ${content}</section></div>`

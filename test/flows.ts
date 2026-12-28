@@ -1,4 +1,8 @@
 import { strict as assert } from "node:assert"
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { replay } from "../src/replay.ts"
 import { Effect } from "effect"
 import { serve } from "../src/server.ts"
 import type { Deployment } from "../src/deploy.ts"
@@ -263,6 +267,58 @@ async function exercise({ send, evaluate, wait, viewport, count, errors, press: 
   await click('form:has([aria-label=x]) [value="simulate"]')
   await check("body", "Outside the board")
   await check(".block", height(0))
+  const beforeReplay = await (await fetch(new URL("/api/state", url))).json()
+  await action("recording")
+  await check(".recording", "Expected rejection")
+  await check(".assertion", "Outside the board")
+  const length = await evaluate<number>("document.querySelectorAll('[data-step]').length")
+  assert.ok(length >= 7)
+  await click('[data-step="3"]')
+  await check("#replay", "Replay 3 steps")
+  await click("#replay")
+  await check(".recording output", "3 steps passed")
+  await click('[data-step="' + length + '"]')
+  assert.equal(await evaluate("document.querySelector('#save-case').disabled"), true)
+  await click("#replay")
+  await check(".recording output", length + " steps passed")
+  await accessibility({ send, evaluate }, "replay")
+  await capture("replay", 1440)
+  await viewport(320, 850)
+  await fits()
+  await wait(`(() => {
+    const group = document.querySelector('.steps').getBoundingClientRect()
+    const step = document.querySelector('.steps button[aria-pressed=true]').getBoundingClientRect()
+    return step.top >= group.top && step.bottom <= group.bottom
+  })()`)
+  await accessibility({ send, evaluate }, "replay mobile")
+  await capture("replay", 320)
+  const directory = mkdtempSync(join(tmpdir(), "scaffold-replay-"))
+  try {
+    await send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: directory })
+    await click("#save-case")
+    const output = join(directory, "scenario-" + length + ".json")
+    // Chromium can reserve an empty name before renaming the finished file.
+    // Read through the complete closing line instead of racing that rename.
+    let text = ""
+    for (let i = 0; i < 150; ++i) {
+      if (existsSync(output)) text = readFileSync(output, "utf8")
+      if (text.endsWith("}\n")) break
+      await Bun.sleep(40)
+    }
+    assert.ok(text.endsWith("}\n"), "Chrome did not finish the scenario download")
+    const scenario = JSON.parse(text)
+    assert.equal(scenario.steps.length, length)
+    assert.equal(scenario.steps.at(-1).expect.status, "rejected")
+    assert.equal(scenario.steps.at(-1).action.method, "paint(uint8,uint8,uint8)")
+    assert.deepEqual(await Effect.runPromise(replay(scenario)), { passed: length })
+  } finally {
+    await send("Browser.setDownloadBehavior", { behavior: "default" })
+    rmSync(directory, { recursive: true, force: true })
+  }
+  await viewport(1440, 920)
+  await action("close")
+  assert.deepEqual(await (await fetch(new URL("/api/state", url))).json(), beforeReplay)
+  console.log("PASS  selected steps, replayed rejected simulation, downloaded JSON, replayed on fresh ZEVM and preserved live state")
   const focus = async (selector: string, text: string) => {
     await wait(`document.querySelector(${JSON.stringify(selector)})`)
     await evaluate(`(() => {

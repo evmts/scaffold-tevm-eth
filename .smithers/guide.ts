@@ -29,6 +29,7 @@ export function guide(profile: Profile, addon: Addon) {
     "",
     "- Run bun run verify for builds, type checks and application tests. Run bun run test:browser with Chrome for UI changes.",
     "- Run bun run test:contracts for ABI changes and bun run test:dev for the compiler watcher. Both need solc 0.8.30.",
+    "- Save reviewed local replay JSON directly under scenarios/. Each file runs on its own ZEVM during bun run test. Check inputs for private values first.",
     "- Keep .scaffold-tevm.json as the baseline for an upgrade review from the source factory.",
     ...(profile === "full" ? [
       "- Use bun run tools:install for the Smithers workspace. Preview new contracts with bun run factory:contract Counter --dry-run.",

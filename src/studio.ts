@@ -13,6 +13,7 @@ import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
 import { readStorage } from "./storage.ts"
 import { readRpc } from "./rpc.ts"
+import { journal, type Logs } from "./recording.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
 
@@ -33,7 +34,7 @@ function revertMessage(data: Hex, target: Deployment, contracts: readonly Deploy
   })
 }
 
-function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], contracts: readonly Deployment[]) {
+function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], contracts: readonly Deployment[], observe: (logs: Logs) => void) {
   return Effect.gen(function* () {
     const fn = contract.abi[cmd.index]
     if (fn?.type !== "function") return yield* Effect.fail(invalid("Unknown contract method"))
@@ -63,6 +64,7 @@ function invoke(cmd: Call, contract: Deployment, accounts: readonly Address[], c
     const send = handle.write(method.name, args, { from, value, gas: gas + gas / 5n, addToBlockchain: true })
     const { receipt } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
     if (receipt?.status !== "0x1") return yield* Effect.fail(invalid("Transaction reverted"))
+    observe(receipt.logs)
     return { hash: receipt.transactionHash, block: Number(receipt.blockNumber), gas: Number(receipt.gasUsed) }
   }).pipe(Effect.catchTag("TransportError", error => {
     if (typeof error.data !== "string" || !error.data.startsWith("0x")) return Effect.fail(invalid(error.message))
@@ -132,12 +134,13 @@ export const makeStudio = Effect.gen(function* () {
     }
   }))
 
-  const execute = (cmd: Command) => Effect.gen(function* () {
+  const log = journal(contracts)
+  const execute = (cmd: Command, observe: (logs: Logs) => void) => Effect.gen(function* () {
     switch (cmd._tag) {
       case "Call": {
         const contract = contracts.find(c => c.name === cmd.contract)
         if (!contract) return yield* Effect.fail(invalid("Unknown contract"))
-        return yield* invoke(cmd, contract, accounts, contracts)
+        return yield* invoke(cmd, contract, accounts, contracts, observe)
       }
       case "Quote": return { result: yield* quote(cmd) }
       case "Transfer": {
@@ -146,6 +149,7 @@ export const makeStudio = Effect.gen(function* () {
         const { txHash } = yield* accounts.includes(from) ? send : withImpersonation(from, send)
         const receipt = txHash && (yield* getTransactionReceipt(txHash))
         if (!receipt || receipt.status !== "0x1") return yield* Effect.fail(invalid("Transfer failed"))
+        observe(receipt.logs)
         return { hash: receipt.transactionHash, block: Number(receipt.blockNumber) }
       }
       case "Fund":
@@ -188,11 +192,19 @@ export const makeStudio = Effect.gen(function* () {
 
   const run = (input: unknown) => lock.withPermits(1)(Effect.gen(function* () {
     const cmd = yield* Schema.decodeUnknownEffect(Command)(input)
-    if (cmd._tag === "Quote" || cmd._tag === "Storage" || cmd._tag === "History" || cmd._tag === "Feed" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
-    return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
+    let logs: Logs = []
+    const call = execute(cmd, observed => { logs = observed })
+    if (cmd._tag === "Quote" || cmd._tag === "Storage" || cmd._tag === "History" || cmd._tag === "Feed" || cmd._tag === "Inspect") return yield* call
+    const observed = call.pipe(
+      Effect.tap(reply => log.note(cmd, reply, logs)),
+      Effect.tapError(error => log.note(cmd, undefined, logs, error.message))
+    )
+    if (cmd._tag === "Call" && cmd.mode !== "write") return yield* observed
+    return yield* observed.pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
   const rpc = (body: unknown) => lock.withPermits(1)(readRpc(body))
-  return { state: stateFor(), stateFor, run, revision: Ref.get(revision), accounts, contracts, rpc }
+  const recording = lock.withPermits(1)(Effect.sync(log.snapshot))
+  return { state: stateFor(), stateFor, run, recording, revision: Ref.get(revision), accounts, contracts, rpc }
 })
 
 export type Studio = Effect.Success<typeof makeStudio>

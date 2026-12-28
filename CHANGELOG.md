@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Save a local session as a regression test from **Test replay** in Debug contracts. Reproduce calls, ordered events, rejections and snapshot restores on a fresh ZEVM. Replay saved JSON in Bun and Smithers CI.
+
 - Pause hidden browser subscriptions and reuse immutable ABIs on refresh. Measure state and filtered events with `bun run bench` on a disposable ZEVM chain.
 
 - Compare current contracts to the last commit with `bun run report --working-tree`. Review fields behind unchanged selectors, event indexing, packed storage, deployment inputs and order. Use `--json` for the complete diff.

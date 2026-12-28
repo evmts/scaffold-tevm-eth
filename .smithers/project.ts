@@ -23,7 +23,7 @@ const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
-  "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
+  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", ".github/workflows/verify.yml",
   ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
   ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
   ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts",
