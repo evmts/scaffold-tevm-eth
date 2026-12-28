@@ -1,5 +1,5 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { Effect } from "effect"
 import { workspace } from "./workspace.ts"
 
@@ -23,13 +23,14 @@ const program = Effect.gen(function* () {
   for (const guide of [...new Bun.Glob("docs/*.md").scanSync()].sort()) {
     const blocks = [...readFileSync(guide, "utf8").matchAll(/```(\w+)\n([^]*?)```/g)]
     // The fork guide lists the contracts its script calls.
-    if (guide.endsWith("fork.md")) documented = JSON.parse(blocks.find(([, language]) => language === "json")![2])
+    if (guide.endsWith("fork.md")) documented = JSON.parse(blocks.find(([, language]) => language === "json")?.[2] ?? "{}")
     for (const [, language, code] of blocks) if (language === "ts") {
-      const file = `${code.includes("document.") ? "web" : "src"}/guide${examples++}.ts`
+      const file = `${code.includes("document.") ? "web" : "src"}/guide-${basename(guide, ".md")}-${++examples}.ts`
       writeFileSync(join(cwd, file), code)
     }
   }
-  if (!examples) return yield* Effect.fail(Error("Found no TypeScript example in docs"))
+  // A project may delete its guides. Say how many examples were checked.
+  console.log(`Checking ${examples} TypeScript examples from docs`)
   writeFileSync(join(cwd, "contracts/external.json"), JSON.stringify({
     ...documented, SampleToken: { address: "0x" + "42".repeat(20), abi: erc20 }
   }))

@@ -136,7 +136,7 @@ export const compile = (force = false) => Effect.gen(function* () {
       Effect.andThen(deployProject(artifacts, localPlan, external)), Effect.provide(Layer.fresh(chain(fork))))
     left = absent
     if (left.length) yield* Effect.logWarning(`Left out, because an external contract has no code on this chain: ${left.join(", ")}. ` +
-      (fork ? `Check the address on chain ${fork.chainId}.` : "Set FORK_URL to check them."))
+      (fork ? `Compare contracts/external.json with chain ${fork.chainId}.` : "Set FORK_URL to check them."))
   }
   if (code !== current) yield* Effect.promise(() => Bun.write(target, code))
   yield* Effect.log((!force && built !== undefined ? "Updated deployments for " : "Compiled ") +
