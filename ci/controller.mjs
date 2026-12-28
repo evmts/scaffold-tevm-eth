@@ -1,18 +1,86 @@
 // This module runs in a dedicated Worker. Repository code runs only inside cfbox.
-// Never load project configuration or publish untrusted output in this process.
+// Never execute project configuration or publish untrusted output in this process.
 import { createHmac, createHash, sign, timingSafeEqual } from "node:crypto"
+import { isIP } from "node:net"
 import { gzipSync } from "node:zlib"
 import { Buffer } from "node:buffer"
 
-const repo = "evmts/scaffold-tevm-eth"
-const repositoryId = 1514230046
+const parent = { repo: "evmts/scaffold-tevm-eth", repositoryId: 1514230046, profile: "full" }
+const ownerId = 125341713
 const installation = 184815774
 const app = 4163546
-const jobs = { scaffold: 600, factory: 720, budget: 300 }
+const jobs = { scaffold: 600, factory: 720, graph: 600, budget: 300 }
 const validSha = sha => typeof sha === "string" && /^[0-9a-f]{40}$/.test(sha) && !/^0+$/.test(sha)
 const redeliveryWindow = 7 * 86400_000
 
-export function eventTarget(kind, body) {
+// Issuance is public, so reject non-GitHub senders before minting even a
+// read-only token. Refresh the published delivery ranges at most hourly.
+// Bootstrap from GitHub's /meta hooks on 2026-12-28 if the unauthenticated
+// API is rate limited at a Cloudflare edge. HMAC and opt-in are still required.
+const bootstrapHooks = [
+  "9.234.106.48/28", "9.234.98.160/28", "9.234.98.176/28", "192.30.252.0/22",
+  "185.199.108.0/22", "140.82.112.0/20", "143.55.64.0/20", "2a0a:a440::/29", "2606:50c0::/32"
+]
+let networks = { hooks: bootstrapHooks, expires: 0 }
+
+function integer(address, family) {
+  if (family === 4) return address.split(".").reduce((n, v) => (n << 8n) + BigInt(v), 0n)
+  const [left, right] = address.split("::").map(side => side ? side.split(":") : [])
+  const groups = right ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left
+  return groups.reduce((n, v) => (n << 16n) + BigInt("0x" + v), 0n)
+}
+
+export function inNetworks(address, hooks) {
+  const family = isIP(address ?? "")
+  if (!family || (family === 6 && /[.%]/.test(address))) return false
+  const value = integer(address, family)
+  return hooks.some(range => {
+    const [ip, prefix] = range.split("/")
+    const bits = family === 4 ? 32 : 128
+    if (isIP(ip) !== family || !Number.isInteger(+prefix) || +prefix <= 0 || +prefix > bits) return false
+    const shift = BigInt(bits - Number(prefix))
+    return (value >> shift) === (integer(ip, family) >> shift)
+  })
+}
+
+async function fromGitHub(request) {
+  const address = request.headers.get("cf-connecting-ip")
+  if (!address || request.headers.has("cf-worker")) return false
+  if (Date.now() >= networks.expires) {
+    try {
+      const response = await fetch("https://api.github.com/meta", {
+        headers: { "user-agent": "scaffold-tevm-smithers-ci" }, redirect: "error",
+        signal: AbortSignal.timeout(1800), cf: { cacheEverything: true, cacheTtl: 3600 }
+      })
+      if (!response.ok) throw Error("GitHub " + response.status)
+      const { hooks } = await response.json()
+      if (!Array.isArray(hooks) || !hooks.length || !hooks.every(s => typeof s === "string")) throw Error("Invalid hooks")
+      networks = { hooks, expires: Date.now() + 3600_000 }
+    } catch {
+      networks.expires = Date.now() + 300_000
+      console.warn("GitHub metadata unavailable, retaining the last reviewed webhook ranges")
+    }
+  }
+  return inNetworks(address, networks.hooks)
+}
+
+// Only a new, server-generated enrollment ID can be issued. Publishing this
+// ID in the default branch authorizes that exact webhook for that repository.
+// The signing key is never stored in Git, Durable Objects or a sandbox.
+function signingKey(env, path) {
+  return createHmac("sha256", env.WEBHOOK_SECRET).update("scaffold-tevm-ci:v1:" + path).digest("hex")
+}
+
+function issue(env, id) {
+  if (!Number.isSafeInteger(id) || id <= 0 || id === parent.repositoryId || !env.WEBHOOK_SECRET) {
+    return new Response(null, { status: 400 })
+  }
+  const nonce = crypto.randomUUID().replaceAll("-", "")
+  const path = `/github/${id}/${nonce}`
+  return Response.json({ nonce, secret: signingKey(env, path) }, { headers: { "cache-control": "no-store" } })
+}
+
+export function eventTarget(kind, body, { repositoryId, repo } = parent) {
   if (body?.repository?.id !== repositoryId || body.repository.full_name !== repo) return
   if (kind === "push" && !body.deleted && /^refs\/(heads|tags)\/.+/.test(body.ref) && validSha(body.after)) {
     return { sha: body.after, source: "push" }
@@ -25,35 +93,70 @@ export function eventTarget(kind, body) {
 
 export default {
   async fetch(request, env) {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/github") return new Response(null, { status: 404 })
+    if (request.method !== "POST") return new Response(null, { status: 404 })
+    const path = new URL(request.url).pathname
+    const enrollment = /^\/connect\/([1-9]\d{0,15})$/.exec(path)
+    if (enrollment) return issue(env, Number(enrollment[1]))
+    const child = /^\/github\/([1-9]\d{0,15})\/([0-9a-f]{32})$/.exec(path)
+    if (!child && path !== "/github") return new Response(null, { status: 404 })
     const signature = request.headers.get("x-hub-signature-256")
     if (!env.WEBHOOK_SECRET || !/^sha256=[a-f0-9]{64}$/.test(signature)) return new Response(null, { status: 401 })
     if (+request.headers.get("content-length") > 25 * 1024 * 1024) return new Response(null, { status: 413 })
     const bytes = Buffer.from(await request.arrayBuffer())
-    const mac = createHmac("sha256", env.WEBHOOK_SECRET).update(bytes).digest()
+    const key = child ? signingKey(env, path) : env.WEBHOOK_SECRET
+    const mac = createHmac("sha256", key).update(bytes).digest()
     if (!timingSafeEqual(mac, Buffer.from(signature.slice(7), "hex"))) return new Response(null, { status: 401 })
     const kind = request.headers.get("x-github-event")
-    if (kind === "ping") return new Response("pong")
     let payload
     try { payload = JSON.parse(bytes.toString()) } catch { return new Response(null, { status: 400 }) }
-    const target = eventTarget(kind, payload)
+    let project = parent
+    if (child) {
+      const repositoryId = Number(child[1])
+      const repo = payload?.repository?.full_name
+      if (!Number.isSafeInteger(repositoryId) || repositoryId === parent.repositoryId ||
+        payload?.repository?.id !== repositoryId || payload?.repository?.owner?.id !== ownerId ||
+        typeof repo !== "string" || !/^evmts\/[a-z][a-z0-9-]{0,62}$/.test(repo) || repo === parent.repo) {
+        return new Response(null, { status: 403 })
+      }
+      try {
+        if (!await fromGitHub(request)) return new Response(null, { status: 403 })
+      } catch {
+        return new Response(null, { status: 503 })
+      }
+      project = { repositoryId, repo, nonce: child[2] }
+    }
+    if (kind === "ping") return new Response("pong")
+    const target = eventTarget(kind, payload, project)
     if (!target) return new Response(null, { status: 204 })
     // The signature covers the payload, not the delivery header. Key replay suppression by the actual bytes.
     const digest = createHash("sha256").update(bytes).digest("hex")
-    const name = target.source + "/" + target.sha
+    const name = (child ? project.repositoryId + "/" : "") + target.source + "/" + target.sha
+    if (child) {
+      // The delivery body alone is never proof of enrollment. Only read the
+      // fixed opt-in file on the repository's default branch, even for fork PRs.
+      try {
+        const client = await github(env, project, true)
+        const profile = await client.authorize(project.nonce)
+        if (!profile) return new Response(null, { status: 403 })
+        target.project = { repo: project.repo, repositoryId: project.repositoryId, profile }
+      } catch {
+        return new Response(null, { status: 503 })
+      }
+    }
+    if (!child) target.project = parent
     const object = env.RUNS.get(env.RUNS.idFromName(name))
     return object.fetch("https://internal/enqueue", { method: "POST", body: JSON.stringify({ ...target, digest }) })
   }
 }
 
 const jwtPart = obj => Buffer.from(JSON.stringify(obj)).toString("base64url")
-export async function github(env) {
+export async function github(env, { repo, repositoryId } = parent, readOnly = false) {
   const now = Math.floor(Date.now() / 1000)
   const claims = jwtPart({ alg: "RS256", typ: "JWT" }) + "." + jwtPart({ iat: now - 60, exp: now + 480, iss: app })
   const jwt = claims + "." + sign("RSA-SHA256", Buffer.from(claims), env.APP_KEY).toString("base64url")
-  const post = async (path, token, data) => {
+  const api = async (path, token, data) => {
     const response = await fetch("https://api.github.com/" + path, {
-      method: "POST", redirect: "manual", signal: AbortSignal.timeout(15000),
+      method: data ? "POST" : "GET", redirect: "manual", signal: AbortSignal.timeout(readOnly ? 3200 : 15000),
       headers: { "user-agent": "scaffold-tevm-smithers-ci", authorization: "Bearer " + token,
         "content-type": "application/json", accept: "application/vnd.github+json" },
       body: JSON.stringify(data)
@@ -61,13 +164,24 @@ export async function github(env) {
     if (!response.ok) throw Error("GitHub " + response.status)
     return response.json()
   }
-  const { token } = await post(`app/installations/${installation}/access_tokens`, jwt, {
-    repository_ids: [repositoryId], permissions: { contents: "read", statuses: "write" }
+  const { token } = await api(`app/installations/${installation}/access_tokens`, jwt, {
+    repository_ids: [repositoryId], permissions: readOnly ? { contents: "read" } : { contents: "read", statuses: "write" }
   })
   if (!token) throw Error("Installation unavailable")
+  if (readOnly) return {
+    authorize: async nonce => {
+      const file = await api(`repos/${repo}/contents/.scaffold-tevm.json`, token)
+      if (file.type !== "file" || file.size > 128 * 1024 || file.encoding !== "base64") return
+      let config
+      try { config = JSON.parse(Buffer.from(file.content, "base64").toString()) } catch { return }
+      if (config?.version === 1 && config.github?.repositoryId === repositoryId && config.github?.nonce === nonce &&
+        ["ci/run.sh", "ci/verify.sh", ".smithers/ci.ts", ".smithers/bun.lock"].every(f => /^[0-9a-f]{64}$/.test(config.files?.[f])) &&
+        ["full", "app", "minimal"].includes(config.profile)) return config.profile
+    }
+  }
   return {
     status: async (run, job, state, description) => {
-      await post(`repos/${repo}/statuses/${run.sha}`, token, {
+      await api(`repos/${repo}/statuses/${run.sha}`, token, {
         context: `smithers/${run.source}/${job.name}`, state, description: description.slice(0, 140),
         target_url: `https://github.com/${repo}/blob/${run.sha}/ci/README.md#${job.name}`
       })
@@ -153,7 +267,7 @@ export function verdict(status) {
   return status.code === 0 ? "success" : "failure"
 }
 
-// One Durable Object per SHA and source. Pushes and PRs have independent check
+// One Durable Object per repository, SHA and source. Pushes and PRs have independent check
 // contexts. Serialize multiple deliveries for a single context to prevent stale writes.
 export class Runs {
   constructor(state, env) {
@@ -162,11 +276,14 @@ export class Runs {
   }
 
   async fetch(request) {
-    const { sha, source, digest } = await request.json()
+    const { sha, source, digest, project } = await request.json()
+    if (!project?.repositoryId || !project.repo || !["full", "app", "minimal"].includes(project.profile)) {
+      return new Response(null, { status: 400 })
+    }
     const duplicate = await this.store.transaction(async tx => {
       if (await tx.get("seen:" + digest)) return true
       const queue = await tx.get("queue") ?? []
-      queue.push({ sha, source, digest })
+      queue.push({ sha, source, digest, project })
       await tx.put("seen:" + digest, true)
       await tx.put("queue", queue)
       if (queue.length === 1) await tx.setAlarm(Date.now() + 1)
@@ -191,14 +308,16 @@ export class Runs {
     }
     // Watchdog survives a Worker restart. Only advance a job after recording its receipt.
     await this.store.setAlarm(Date.now() + 90_000)
+    const profile = queue[0].project?.profile ?? parent.profile
+    const plan = ["scaffold", profile === "full" ? "factory" : "graph", "budget"]
     const run = await this.store.get("active") ?? {
       ...queue[0], started: Date.now(),
-      checks: Object.keys(jobs).map(name => ({ name, sha: queue[0].sha, id: crypto.randomUUID().replaceAll("-", "") }))
+      checks: plan.map(name => ({ name, sha: queue[0].sha, id: crypto.randomUUID().replaceAll("-", "") }))
     }
     const save = () => this.store.put("active", run)
     await save()
     let auth
-    const client = () => auth ??= github(this.env)
+    const client = () => auth ??= github(this.env, run.project)
     let input
     const checkout = () => input ??= client().then(api => api.checkout(run.sha))
     const advance = async job => {

@@ -1,64 +1,107 @@
 # Smithers CI on Cloudflare
 
-GitHub sends signed `push` and `pull_request` deliveries to a dedicated Worker.
-The Worker admits this repository by name and numeric ID, checks out the event
-SHA and its first parent, and runs three independent Smithers jobs in isolated
-Cloudflare Sandboxes. Each job starts in a clean Linux x86-64 Playwright image
-with four vCPUs. It installs Bun 1.4.1 and Node 26.15.1 from pinned archives.
-The Worker never executes code from the repository.
+## Connect a generated project
+
+From a full factory checkout, generate, verify and publish a private project in
+one command. Pick an unused `evmts` repository name.
+
+```sh
+bun run bootstrap ../town --addon ballot --github evmts/town
+```
+
+Use `--profile app`, `--profile minimal` or the default full profile in place
+of `--addon ballot`. The same `--github` option works with `bun run create`.
+Local generation stays offline. `--dry-run` previews files and the repository
+name without changing GitHub.
+
+The publishing step needs Git, a configured commit identity and GitHub CLI
+authenticated for repository creation and webhook administration. The hosted
+Worker serves generated projects under `evmts`. It uses the existing Smithers
+App installation. No Cloudflare login, GitHub Actions workflow, repository
+secret or local runner is needed. Run setup from a trusted checkout.
+
+| Starting point | What to run inside the project |
+| --- | --- |
+| Fresh unchanged generation, no Git repository yet | `bun run ci:connect evmts/town --publish` |
+| Already using Git with `origin` pointing to GitHub | `bun run ci:connect evmts/town`, then commit `.scaffold-tevm.json` on the default branch |
+| Replace a signing key or repair a mismatched hook | `bun run ci:connect evmts/town --rotate`, then commit the updated manifest on the default branch |
+
+Publishing creates a private repository, installs the signed webhook and
+requires a successful ping before the first push. Only the verified generated files and manifest enter that
+commit. Connect without `--publish` leaves the index, commits and remote
+unchanged. Repeated connections reuse a matching active hook. If publishing
+stops after creating the repository, check `git remote -v` and finish in the
+same directory with the existing-repository command. If the initial commit
+already exists, retry `git push -u origin main`.
+
+Keep `.scaffold-tevm.json` on the default branch. Its `github` field contains
+only the numeric repository ID and a public enrollment ID. The signing key
+goes to GitHub over the setup client's standard input. Never copy another
+project's enrollment or include a signing key in the manifest. The factory
+ignores this project-specific field during upgrade review. Removing the
+webhook stops future deliveries. Remove the enrollment from the default
+branch to revoke it. No generated project inherits its parent's enrollment.
 
 ## Reading checks
 
-Open a commit or the PR checks panel. Expect `smithers/push/` or
-`smithers/pr-<number>/` followed by each job name below. A branch with an
-open PR runs both sets. Each status goes from pending to success, failure
-or error and includes a cfbox job ID. Pushes include tags and all branches.
-Deleted refs have no revision to test. Pull request checks use the head SHA on
-open, update, reopen and ready for review, including drafts and fork heads.
-The Smithers App has commit-status write access and read-only Checks API access.
-No GitHub Actions workflow, runner, repository secret or Mac relay participates.
+Open the commit or the PR checks panel. The Smithers App publishes commit
+statuses under `smithers/push/` or `smithers/pr-<number>/`. A branch with
+an open PR runs both sets. Every profile runs `scaffold` and `budget`.
+The third job is `factory` for full projects and `graph` for the other profiles.
 
-Use the ID in the status to read logs with the authenticated cfbox client
-on a trusted machine, for example `cfbox attach <job-id>`. Logs include
-the contract diff, benchmark results and the failing command. Keep logs
-private. The status description never renders project output. A nonzero
-exit fails that job. If an input transfer or sandbox is interrupted, check
-the job and webhook delivery before sending a new push. A failed status
-write retries independently of the recorded test result.
+Each job gets an isolated Linux x86-64 Playwright sandbox with four vCPUs,
+pinned Bun 1.4.1 and Node 26.15.1. GitHub gets a pending status and then
+success, failure or error with the cfbox job ID. Branch and tag pushes check
+the pushed commit. Deleted refs have no revision to test. PR checks run on
+the head SHA on open, synchronize, reopen and ready for review, including
+drafts and fork heads. Each checkout includes the first parent when available.
+
+A repository admin can inspect the webhook's recent deliveries in GitHub.
+Expect HTTP 200 for a ping, 202 for admitted work and 204 for ignored events.
+For 401 check the signing key. For 403 check the repository, default-branch
+manifest and hook URL. For 503 retry delivery after the service recovers.
+An identical payload within seven days is deduplicated. To repeat an admitted
+run, push a fresh commit. For diagnostics use `cfbox attach <job-id>` from
+a trusted, authenticated account. Do not publish private logs. Application
+output never appears in the status text.
 
 ### scaffold
 
-Ten-minute command deadline. Checks native Solidity 0.8.30 against the
-published SHA-256, recompiles and requires identical generated TypeScript.
-Runs doctor, build, type checks, application and web tests, contract and
-ABI integration, payload measurements, watcher recovery, Chromium and the
-standalone console. See [the verification script](verify.sh).
+Ten-minute deadline. [Direct checks](verify.sh) recompile with the pinned
+Solidity compiler, compare generated output, build, check types and run
+native, web, ABI, watcher, performance, Chromium and standalone console tests.
+The ballot add-on also runs its voting journey.
+
+### graph
+
+Ten-minute deadline. Runs the uncached Smithers CI graph with bubblewrap.
+[The targets](../.smithers/targets.ts) cover installation, setup, bundle,
+static site, native tests, scenarios, HTTP, browser helpers and type checks.
+Keep `.smithers/inputs.ts` in sync with application changes.
 
 ### factory
 
-Twelve-minute command deadline. Runs controller tests, factory type
-checks and tests, compiler reproducibility, and the uncached Smithers CI
-graph under bubblewrap. It generates, verifies and extends a full project,
-then checks app, nested minimal and ballot projects and browser journeys.
-See [the Smithers plan](../.smithers/ci.ts) and [the rehearsals](../.smithers/starters.sh).
+Twelve-minute deadline. Full projects run the graph with the additional
+factory projection, factory tests, contract reproducibility and starter
+rehearsals. The source factory also tests the Worker. [The Smithers
+plan](../.smithers/ci.ts) orders every step.
 
 ### budget
 
-Five-minute command deadline. A clean production build must fit the
+Five-minute deadline. A clean production build must fit the
 [raw, compressed and parse CPU limits](../bench/frontend.md).
 
 ## Reproduction
 
-Run `cfbox run --image playwright --cpu 4 <clean-directory> -- 'bash ci/run.sh budget'`
-for a clean production measurement. For all three jobs start from a clean
-Git archive containing only the revision under review. cfbox excludes
-`.git`, so initialize Git **inside** each box before running a checkout job.
-For example, from a clean checkout on a host with cfbox configured, run
+Use cfbox on a trusted host to send only a clean Git archive to each
+sandbox. Never pass host credentials or shared caches.
 
 ```sh
 stage=$(mktemp -d)
 git archive HEAD | tar -x -C "$stage"
-for job in scaffold factory budget; do
+middle=graph
+test ! -f "$stage/.smithers/FACTORY.ts" || middle=factory
+for job in scaffold "$middle" budget; do
   cfbox run --image playwright --cpu 4 "$stage" -- "
     set -e
     git init -q
@@ -69,42 +112,7 @@ for job in scaffold factory budget; do
 done
 ```
 
-This snapshot has no parent. The deployed controller sends a depth-two Git
-pack and verifies the requested commit after checkout, so the hosted
-report also includes parent comparisons. Never pass credentials or shared
-caches to a sandbox. Generated full projects include the job scripts and
-the Smithers flow. App and minimal projects retain `ci/verify.sh` and
-`ci/solc.sh`. No generated project inherits the upstream webhook or Worker.
-
-## Operating the Worker
-
-The dedicated `scaffold-tevm-smithers-ci` Worker is maintained separately
-from application pushes. Its source is [controller.mjs](controller.mjs) and
-the Workers multipart upload metadata is [worker.json](worker.json).
-Review controller changes on the trusted deployment host before uploading
-the exact reviewed module. Test with `node --test ci/controller.test.mjs`
-in a sandbox first. Never automatically deploy a pull request's controller.
-
-1. Upload the ES module as `controller.mjs` with the metadata to the
-   Workers Scripts API. Include `migrations` only on initial creation.
-   Keep the SQLite Durable Object binding `RUNS`, the `CFBOX` service
-   binding to the existing cfbox Worker, and encrypted secrets on updates.
-2. Bind `APP_KEY` for the installed Smithers GitHub App, `CFBOX_TOKEN`
-   and an independent high-entropy `WEBHOOK_SECRET` as Worker secrets.
-   The short-lived installation token is limited to this repository with
-   contents read and commit statuses write. Only Git data crosses into
-   the sandbox. No controller secrets are stored in Durable Objects.
-3. Configure the repository webhook at the Worker's HTTPS `/github` path
-   with the matching signing secret, TLS verification, JSON, push and pull
-   request events. Check for a 200 ping and 202 admissions. Invalid signatures
-   return 401. Replaying an identical signed body within seven days does
-   not enqueue the same work again.
-4. Confirm a branch push and a PR each return all three statuses on the
-   head SHA. Confirm the main push after merging. Check the publisher is
-   `smitherspreviewrelease[bot]`. No other service should use those contexts.
-
-For recovery, use Cloudflare's version history to restore the prior reviewed
-Worker, preserving the bindings and current secrets. Rotate webhook secrets
-on both sides together. After a failed admission redeliver the original
-event in GitHub. Push a fresh commit to repeat an already admitted check.
-Do not mark a failed check green manually.
+This snapshot has no parent. The deployed Worker sends a depth-two Git pack
+and verifies the requested commit after checkout. See the [operator
+guide](https://github.com/evmts/scaffold-tevm-eth/blob/main/ci/operations.md)
+for deployment details and other GitHub organizations.

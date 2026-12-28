@@ -21,6 +21,10 @@ Open [127.0.0.1:5173](http://127.0.0.1:5173). Select **Read** beside `count()` a
 
 Press Ctrl-K or Command-K to search for a method. To try a separate in-memory node from a terminal, run `bun run demo` and open [the native Effect example](src/demo.ts).
 
+## Publish with GitHub checks
+
+In a fresh project run `bun run ci:connect evmts/my-app --publish` with a new repository name. This creates a private repository, installs a signed webhook and pushes the first commit. See [Smithers CI on Cloudflare](ci/README.md) for existing repositories, checks and recovery.
+
 ## Replace the counter
 
 Edit [Counter.sol](contracts/Counter.sol). Install native solc 0.8.30 on PATH for contract edits. Run `bun run doctor --compiler`. The watcher validates new bytecode by deploying on a disposable ZEVM before replacing the working session. A successful Solidity update resets the local chain. Edit [contracts/deploy.json](contracts/deploy.json) to choose deployments. Each step can use earlier contracts as constructor arguments.
@@ -102,6 +106,6 @@ A match describes what the chosen RPC returned at that moment. It cannot identif
 - `bun run test:dev` checks the live server through broken and corrected edits with solc.
 - `bun run test:browser` runs Chrome against its own local server. Set `CHROME_PATH` if needed.
 
-Keep `.scaffold-tevm.json` in version control. Run `bun run factory:review ../my-app` from an updated full Scaffold TEVM checkout to compare your edits with starter changes. This minimal profile omits the optional Smithers tooling workspace.
+Keep `.scaffold-tevm.json` in version control. Run `bun run factory:review ../my-app` from an updated full Scaffold TEVM checkout to compare your edits with starter changes. This profile includes the Smithers CI graph and omits the factory commands.
 
 The local API supports mining, funding and impersonation. Keep it on loopback. Never put keys into the deployment plan or public assets.

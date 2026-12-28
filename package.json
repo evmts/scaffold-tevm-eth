@@ -40,6 +40,7 @@
     "factory:review": "bun --no-install .smithers/cli.ts factory:review",
     "factory:test": "tsc -p .smithers/tsconfig.json && node --test .smithers/factory.test.ts",
     "factory:docs": ".smithers/node_modules/.bin/smithers-build target //.smithers:projection --write",
+    "ci:connect": "bun --no-install ci/connect.mjs",
     "ci": ".smithers/node_modules/.bin/smithers-ci check --no-cache --jobs 2"
   }
 }

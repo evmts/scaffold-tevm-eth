@@ -41,7 +41,7 @@ The [original ABI uploader](https://github.com/scaffold-eth/scaffold-eth/pull/67
 
 ### Compare more than selectors
 
-[Deployment updates](https://github.com/scaffold-eth/scaffold-eth-2/pull/1369) and [missing ABI output](https://github.com/scaffold-eth/scaffold-eth-2/issues/1112) are reasons to check what changed between builds. The [report suite](../test/report.test.ts) checks equal-length bytecode, changes in ABI fields that keep the same selector, packed struct members, deployment order and redaction. The generator includes the same tests for apps without Smithers. The Debug contracts comparison and CLI use the same Git blob reader. Neither imports a previous TypeScript module. The browser test reads the actual exported JSON, checks that deployment inputs are absent and switches between the latest commit and its parent. A clean report cannot establish that a migration is safe.
+[Deployment updates](https://github.com/scaffold-eth/scaffold-eth-2/pull/1369) and [missing ABI output](https://github.com/scaffold-eth/scaffold-eth-2/issues/1112) are reasons to check what changed between builds. The [report suite](../test/report.test.ts) checks equal-length bytecode, changes in ABI fields that keep the same selector, packed struct members, deployment order and redaction. Every profile includes the same report tests and runs its own uncached Smithers graph in Cloudflare. The Debug contracts comparison and CLI use the same Git blob reader. Neither imports a previous TypeScript module. The browser test reads the actual exported JSON, checks that deployment inputs are absent and switches between the latest commit and its parent. A clean report cannot establish that a migration is safe.
 
 ### Catch interaction failures before shipping
 

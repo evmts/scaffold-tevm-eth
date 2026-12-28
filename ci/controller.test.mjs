@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import worker, { Runs, archive, command, eventTarget, verdict } from "./controller.mjs"
+import worker, { Runs, archive, command, eventTarget, verdict, inNetworks } from "./controller.mjs"
 
 const repository = { id: 1514230046, full_name: "evmts/scaffold-tevm-eth" }
 const sha = "a".repeat(40)
@@ -144,4 +144,95 @@ test("pending, results and a failed publish survive restarts without resubmittin
   assert.equal(statuses.filter(s => s.state === "success").length, 2)
   assert.equal(statuses.find(s => s.state === "failure").context, "smithers/push/factory")
   assert.equal((await (await send()).json()).duplicate, true)
+})
+
+test("GitHub network filters honor subnet boundaries and reject mixed or missing addresses", () => {
+  const ranges = ["192.30.252.0/22", "2a0a:a440::/29"]
+  for (const ip of ["192.30.252.0", "192.30.255.255", "2a0a:a440::", "2a0a:a447:ffff:ffff:ffff:ffff:ffff:ffff"]) {
+    assert.equal(inNetworks(ip, ranges), true, ip)
+  }
+  for (const ip of [null, "", "192.30.251.255", "192.31.0.0", "2a0a:a448::", "::ffff:192.30.252.2", "bad"]) {
+    assert.equal(inNetworks(ip, ranges), false, String(ip))
+  }
+})
+
+test("generated projects need a signed GitHub delivery and matching default-branch enrollment before scoped work", async t => {
+  const child = { id: 42, full_name: "evmts/town-ballot", owner: { id: 125341713 } }
+  const { storage, run: unscoped } = fixture()
+  assert.equal((await unscoped.fetch(new Request("https://internal/enqueue", { method: "POST", body: "{}" }))).status, 400)
+  const names = [], tokens = [], commands = [], statuses = []
+  const env = {
+    APP_KEY: generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey,
+    WEBHOOK_SECRET: "parent-key", CFBOX_TOKEN: "service-fixture",
+    CFBOX: { fetch: async (_, init) => {
+      commands.push(atob(init.headers["x-cfbox-cmd"]))
+      return new Response()
+    } },
+    RUNS: { idFromName: n => n, get: name => {
+      names.push(name)
+      return { fetch: (url, init) => new Runs({ storage }, env).fetch(new Request(url, init)) }
+    } }
+  }
+  const enroll = id => worker.fetch(new Request("https://worker.test/connect/" + id, { method: "POST" }), env)
+  assert.equal((await enroll(repository.id)).status, 400)
+  const response = await enroll(child.id)
+  assert.equal(response.headers.get("cache-control"), "no-store")
+  const { secret, nonce } = await response.json()
+  const another = await (await enroll(child.id)).json()
+  assert.notEqual(another.nonce, nonce)
+  assert.notEqual(another.secret, secret)
+  const deliver = (data, { key = secret, id = child.id, kind = "push", address = "192.30.252.3" } = {}) => {
+    const body = JSON.stringify({ repository: child, ...data })
+    const signature = "sha256=" + createHmac("sha256", key).update(body).digest("hex")
+    return worker.fetch(new Request(`https://worker.test/github/${id}/${nonce}`, {
+      method: "POST", body, headers: { "x-github-event": kind, "x-hub-signature-256": signature, "cf-connecting-ip": address }
+    }), env)
+  }
+  const files = Object.fromEntries(["ci/run.sh", "ci/verify.sh", ".smithers/ci.ts", ".smithers/bun.lock"].map(f => [f, "a".repeat(64)]))
+  const config = { version: 1, profile: "minimal", github: { repositoryId: 42, nonce: another.nonce }, files }
+  const original = globalThis.fetch
+  t.after(() => { globalThis.fetch = original })
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith("/meta")) return Response.json({ hooks: ["192.30.252.0/22", "2606:50c0::/32"] })
+    if (url.endsWith("/access_tokens")) {
+      tokens.push(JSON.parse(init.body))
+      return Response.json({ token: "scoped" })
+    }
+    if (url === "https://api.github.com/repos/evmts/town-ballot/contents/.scaffold-tevm.json") {
+      assert.equal(init.method, "GET")
+      const content = Buffer.from(JSON.stringify(config))
+      return Response.json({ type: "file", size: content.length, encoding: "base64", content: content.toString("base64") })
+    }
+    if (url === "https://github.com/evmts/town-ballot.git/git-upload-pack") return new Response("00000008NAK\nPACK")
+    assert.equal(url, "https://api.github.com/repos/evmts/town-ballot/statuses/" + sha)
+    statuses.push(JSON.parse(init.body))
+    return Response.json({})
+  }
+  const event = { ref: push.ref, after: sha }
+  assert.equal((await deliver(event, { key: another.secret })).status, 401)
+  assert.equal((await deliver(event, { key: env.WEBHOOK_SECRET })).status, 401)
+  assert.equal((await deliver(event, { id: 43 })).status, 401)
+  assert.equal((await deliver(event, { address: "192.0.2.1" })).status, 403)
+  assert.equal((await deliver({}, { address: "2606:50c0::1", kind: "ping" })).status, 200)
+  for (const patch of [{ id: 43 }, { owner: { id: 1 } }, { full_name: "other/town-ballot" }, { full_name: "evmts/../app" }]) {
+    assert.equal((await deliver({ ...event, repository: { ...child, ...patch } })).status, 403)
+  }
+  assert.deepEqual(tokens, [])
+  assert.equal((await deliver(event)).status, 403)
+  config.github.nonce = nonce
+  config.profile = "arbitrary"
+  assert.equal((await deliver(event)).status, 403)
+  config.profile = "minimal"
+  assert.deepEqual(names, [])
+  const pull = { action: "opened", pull_request: { number: 9, head: { sha }, base: { repo: child } } }
+  assert.equal((await deliver(pull, { kind: "pull_request" })).status, 202)
+  assert.equal((await deliver(event)).status, 202)
+  assert.deepEqual(names, ["42/pr-9/" + sha, "42/push/" + sha])
+  assert.doesNotMatch(JSON.stringify(await storage.get("queue")), new RegExp(secret + "|" + nonce))
+  await new Runs({ storage }, env).alarm()
+  assert.ok(tokens.slice(0, -1).every(tok => Object.keys(tok.permissions).join() === "contents"))
+  assert.ok(tokens.every(tok => tok.repository_ids.join() === "42"))
+  assert.deepEqual(tokens.at(-1).permissions, { contents: "read", statuses: "write" })
+  assert.deepEqual(commands.map(s => s.split(" ").at(-1)).sort(), ["budget", "graph", "scaffold"])
+  assert.ok(statuses.every(s => s.target_url.startsWith("https://github.com/evmts/town-ballot/") && s.context.startsWith("smithers/pr-9/")))
 })

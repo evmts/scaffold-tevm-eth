@@ -6,16 +6,17 @@ import type { Profile } from "./project.ts"
 const root = resolve(import.meta.dirname, "..")
 const profiles = [
   "  full      Playground, Debug, Explorer and the Smithers factory (default)",
-  "  app       Playground, Debug and Explorer without the tooling workspace",
+  "  app       Playground, Debug and Explorer with Smithers CI and no generator",
   "  minimal   Counter, Debug, Explorer and dedicated tests",
   "  --addon ballot   Include the town vote app and contract (selects minimal)",
+  "  --github evmts/my-app   Create a private repository with Smithers checks before the first push (requires gh and git)",
   "",
   "Choose a new directory. Use --dry-run to see paths and a digest without installing or writing files."
 ].join("\n")
 const usage = {
-  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--dry-run]\n\n" + profiles +
+  bootstrap: "bun run bootstrap ../my-project [--profile full|app|minimal] [--addon ballot] [--github evmts/my-app] [--dry-run]\n\n" + profiles +
     "\nBootstrap installs the locked factory tools and verifies the new app with Bun 1.4.1.",
-  create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--dry-run]\n\n" + profiles +
+  create: "bun run create ../my-project [--profile full|app|minimal] [--addon ballot] [--github evmts/my-app] [--dry-run]\n\n" + profiles +
     "\nRun bun run tools:install first. Generation itself works offline.",
   "factory:contract": "bun run factory:contract Counter [--dry-run]\n\nAdd a Solidity counter and a native Effect test to a full checkout.",
   "factory:review": "bun run factory:review ../my-project\n\nCompare the generated app with its baseline and this starter. Leaves files unchanged."
@@ -26,19 +27,23 @@ const print = (data: unknown) => console.log(JSON.stringify(data, null, 2))
 function parse(command: Command, args: string[]) {
   const { values, positionals } = parseArgs({
     args, strict: true, allowPositionals: true, options: {
+      github: { type: "string", multiple: true },
       addon: { type: "string", multiple: true },
       profile: { type: "string", multiple: true },
       "dry-run": { type: "boolean" }
     }
   })
+  const github = values.github?.[0]
   const addon = values.addon?.[0]
   const profile = values.profile?.[0] ?? (addon ? "minimal" : "full")
   if (positionals.length !== 1 || !positionals[0] || positionals[0].startsWith("-") ||
+    values.github && (values.github.length !== 1 || command.startsWith("factory:") ||
+      !github || !/^evmts\/[a-z][a-z0-9-]{0,62}$/.test(github) || github === "evmts/scaffold-tevm-eth") ||
     values.addon && (addon !== "ballot" || values.addon.length !== 1 || profile !== "minimal" || command.startsWith("factory:")) ||
     values.profile && (command.startsWith("factory:") || values.profile.length !== 1) ||
     (profile !== "full" && profile !== "app" && profile !== "minimal") ||
     (command === "factory:review" && values["dry-run"])) throw Error("Invalid arguments")
-  return { addon: addon ? "ballot" as const : "none" as const, target: positionals[0], profile: profile as Profile, preview: !!values["dry-run"] }
+  return { github, addon: addon ? "ballot" as const : "none" as const, target: positionals[0], profile: profile as Profile, preview: !!values["dry-run"] }
 }
 
 async function step(cwd: string, args: string[]) {
@@ -57,10 +62,10 @@ async function run(command: Command, args: string[]) {
     process.exitCode = 2
     return
   }
-  const { target, profile, preview, addon } = options
+  const { target, profile, preview, addon, github } = options
   if (command === "bootstrap" || command === "create") {
     const { prepare, previewProject } = await import("./project.ts")
-    if (preview) return print(previewProject(target, profile, addon))
+    if (preview) return print({ ...previewProject(target, profile, addon), github, publish: !!github })
     const directory = prepare(target, profile, addon)
     if (command === "bootstrap") {
       if (Bun.version !== "1.4.1") throw Error("Use Bun 1.4.1 for bootstrap. Found " + Bun.version + ".")
@@ -76,6 +81,7 @@ async function run(command: Command, args: string[]) {
         console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify.")
         throw cause
       }
+      if (github) await step(directory, ["run", "ci:connect", github, "--publish"])
       console.log("\nVerified " + profile + " project in " + directory + ".\nRun bun run dev there to open the studio.")
       return
     }
@@ -94,7 +100,10 @@ async function run(command: Command, args: string[]) {
     return print(await Effect.runPromise(addContract(target, preview)))
   }
   const { createProject } = await import("./create.ts")
-  print(await Effect.runPromise(createProject(target, profile, addon)))
+  const receipt = await Effect.runPromise(createProject(target, profile, addon))
+  print(receipt)
+  if (github) await step(receipt.directory, ["run", "ci:connect", github, "--publish"])
+  else console.error("To publish with Smithers CI, run bun run ci:connect evmts/" + receipt.directory.split("/").pop() + " --publish in the new project.")
 }
 
 if (import.meta.main) {

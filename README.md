@@ -39,6 +39,10 @@ Simulate as often as you like. A single cell calls `paint`. Multiple cells call 
 
 If the port is occupied, run `PORT=5180 bun run dev`. On volumes without clonefile support, install with `bun install --frozen-lockfile --backend=hardlink`. If ZEVM reports a missing native binding, install on the target architecture with optional packages enabled.
 
+## Publish with GitHub checks
+
+Every profile includes [Smithers CI on Cloudflare](ci/README.md). For a fresh project, run `bun run ci:connect evmts/my-app --publish` with a new repository name. GitHub CLI needs permission to create the private repository and manage its webhooks. The first push and each pull request update report three statuses. The generated app needs no cloud credentials.
+
 ## Generate a project with Smithers
 
 From a fresh checkout with Bun 1.4.1, generate and verify your own project in one command. The app and the generator each have a frozen lockfile.
@@ -49,11 +53,13 @@ cd ../my-app
 bun run dev
 ```
 
+To create a private repository and start CI on the first push, run `bun run bootstrap ../my-ballot --addon ballot --github evmts/my-ballot` with an unused name.
+
 Use `bun run bootstrap --help` or add `--dry-run` to preview every path and the digest before installing anything. Bootstrap checks the destination, installs the Smithers tools in the source checkout, runs the create flow, then installs, diagnoses and verifies the generated app. If installation or verification fails in the new app, fix the reported problem inside that directory and finish with `bun run verify`. The generated files stay in place.
 
 For offline generation, first install the optional tools once with `bun run tools:install`. Then `bun run create ../my-app` writes files only. Use `bun install --frozen-lockfile` in the new app before starting it. Both entry points include an `AGENTS.md` guide specific to the selected profile. Node 26 is needed for the factory test suite and Smithers CI.
 
-Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. The generated app has no Git history. Set the repository URL in its `.smithers/WORKSPACE.ts` when you create a remote.
+Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. Without `--github` the generated app has no Git history. Add `--github evmts/my-app` to either generation command to publish after generation. `--dry-run` never contacts GitHub or creates a remote.
 
 ### Choose a profile and review upgrades
 
@@ -62,7 +68,7 @@ Use `bun run create --help` for the available options. Every profile includes a 
 | Profile | Contracts | Best fit |
 | --- | --- | --- |
 | `full` (default) | PixelBoard and Guestbook | Extend the Smithers factory, generate more apps or add contracts |
-| `app` | PixelBoard and Guestbook | Explore a working demo with direct checks and no tooling workspace |
+| `app` | PixelBoard and Guestbook | Explore a working demo with Smithers CI and no generator |
 | `minimal` | Counter | Start with one contract, its typed Effect script and dedicated browser and native tests |
 
 The minimal profile opens Debug contracts. Read the count, simulate an increase of five, send it and inspect the event. The generator produces its Counter from the same source template as the contract flow. CI recompiles the Counter and compares the output byte for byte.
@@ -117,7 +123,7 @@ The generator registers the pair in `.smithers/additions.json` for CI and future
 
 ### Check the factory
 
-In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, saved scenarios, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The source repository runs the direct checks, Smithers graph, factory rehearsals and production build budget in fresh Cloudflare Sandboxes. GitHub receives three commit statuses for every push and pull request update. No Actions runner or local cloud account is needed to develop the app. Generated projects include portable verification scripts. Configure hosting separately for each repository. See the [Smithers CI runbook](ci/README.md) for checks and recovery.
+In a Git checkout with both installs present, `bun run factory:test` checks the declarations and runs two clean generations. `bun run ci` invokes Smithers CI on the root app, with caching disabled. The graph covers the install, setup checks, UI bundle, standalone site, native tests, saved scenarios, HTTP handler, browser helpers, TypeScript and factory metadata. Use `bun run doctor --factory` to check Node 26 and the separate Smithers installation. Tests in the Smithers graph need no network access. The direct job repeats the HTTP checks over an actual loopback socket and drives Chrome. The source repository runs the direct checks, Smithers graph, factory rehearsals and production build budget in fresh Cloudflare Sandboxes. GitHub receives three commit statuses for every push and pull request update. No Actions runner or local cloud account is needed to develop the app. Generated projects use the same Worker with a separate webhook and repository-scoped access. See the [Smithers CI runbook](ci/README.md) for checks and recovery.
 
 See [quality checks](docs/quality.md) for regression cases drawn from Scaffold-ETH history. When adding app files, update the input lists in `.smithers/inputs.ts`. Stage the new files before running the factory checks. Run `bun run factory:docs` to regenerate factory metadata after editing the flow or `.smithers/FACTORY.ts`.
 

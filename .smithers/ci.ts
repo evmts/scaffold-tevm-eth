@@ -8,6 +8,7 @@ import { Effect, Layer, Schema } from "effect"
 // Only these plans can be selected by the dispatcher. No webhook text becomes a command.
 const jobs = {
   scaffold: [["bash", "ci/verify.sh"]],
+  graph: [["bun", "run", "ci"]],
   factory: [
     ["bun", "run", "factory:test"],
     ["bun", "run", "compile"],
@@ -18,7 +19,7 @@ const jobs = {
   ],
   budget: [["bun", "run", "build"], ["node", "--experimental-vm-modules", "bench/frontend.mjs"]]
 }
-const payload = { job: Schema.Literals(["scaffold", "factory", "budget"]) }
+const payload = { job: Schema.Literals(["scaffold", "factory", "graph", "budget"]) }
 const step = Action.make("cloudflare/check", {
   payload: { ...payload, index: Schema.Number }, success: Schema.String, error: Schema.String
 })

@@ -19,14 +19,19 @@ const minimal = new Map([
 ])
 const exampleFiles = new Map([["contracts/Counter.sol", counter], ["test/Counter.test.ts", counterTest]])
 
+const ciWorkspace = [
+  ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/targets.ts", ".smithers/inputs.ts",
+  ".smithers/ci.ts", ".smithers/package.json", ".smithers/bun.lock"
+]
+
 // This reviewed list is the only source of output files. Never copy an entire checkout.
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
-  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", "ci/verify.sh", "ci/solc.sh",
-  ".smithers/ci.ts", ".smithers/starters.sh", "ci/run.sh", "bench/frontend.mjs", "bench/frontend.md",
-  ".smithers/WORKSPACE.ts", ".smithers/PACKAGE.ts", ".smithers/FACTORY.ts", ".smithers/inputs.ts",
-  ".smithers/factory.json", ".smithers/home.json", ".smithers/package.json", ".smithers/bun.lock",
+  "scenarios/clock.json", "docs/playground.png", "docs/quality.md", "ci/verify.sh", "ci/solc.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs",
+  ...ciWorkspace, ".smithers/starters.sh", "ci/run.sh", "bench/frontend.mjs", "bench/frontend.md",
+  ".smithers/FACTORY.ts",
+  ".smithers/factory.json", ".smithers/home.json",
   ".smithers/tsconfig.json", ".smithers/flows/create/flow.ts", ".smithers/create.ts", ".smithers/project.ts", ".smithers/factory.test.ts",
   ".smithers/flows/review/flow.ts", ".smithers/review.ts",
   ".smithers/contract.ts", ".smithers/additions.json", ".smithers/example.ts", ".smithers/flows/contract/flow.ts"
@@ -41,7 +46,7 @@ const validName = (name: string) => /^[a-z][a-z0-9-]{0,62}$/.test(name)
 function inputs(profile: Profile, addon: Addon) {
   if (addon !== "none" && profile !== "minimal") throw Error("Use the minimal profile for the ballot add-on.")
   if (profile === "full") return template
-  const app = template.filter(f => !f.startsWith(".smithers/") && f !== "ci/run.sh")
+  const app = template.filter(f => !f.startsWith(".smithers/") || ciWorkspace.includes(f))
   if (profile === "app") return app
   const omit = new Set(["docs/playground.png", "docs/quality.md", "CHANGELOG.md", "test/client.test.ts", "test/studio.test.ts",
     ...contractTests, ...contracts.filter(file => file.endsWith(".sol"))])
@@ -83,11 +88,6 @@ function render(file: string, name: string, profile: Profile, addon: Addon) {
     if (renderExample) return Buffer.from(renderExample("Counter"))
   }
   const input = readFileSync(checkSource(sourceFor(file, profile, addon)))
-  if (file === "README.md" && profile === "full") {
-    return Buffer.from(input.toString().replace(" See the [Smithers CI runbook](ci/README.md) for checks and recovery.", ""))
-  }
-  // The controller belongs to the source repository and is deployed separately.
-  if (file === "ci/run.sh") return Buffer.from(input.toString().replace(/^.*node --test ci\/controller\.test\.mjs.*\n/m, ""))
   if (addon === "ballot") {
     if (file === "web/style.css") return Buffer.concat([input, readFileSync(checkSource(ballot.css))])
     if (file === "README.md") {
@@ -97,12 +97,24 @@ function render(file: string, name: string, profile: Profile, addon: Addon) {
     }
   }
   if (profile !== "full") {
+    if (file === ".smithers/PACKAGE.ts") {
+      return Buffer.from('import { Smithers as S } from "@smthrs/targets"\nimport { targets } from "./targets.ts"\n\nexport const Package = S.Package({ targets })\n')
+    }
+    if (file === ".smithers/inputs.ts") {
+      // Materialize the actual profile, including add-on contracts, without copying factory registries.
+      const paths = inputs(profile, addon)
+      const lists = {
+        contractTests: paths.filter(f => /^test\/[A-Z].*\.test\.ts$/.test(f)),
+        ...Object.fromEntries(["contracts", "src", "test", "web"].map(dir => [dir, paths.filter(f => f.startsWith(dir + "/"))]))
+      }
+      return Buffer.from(Object.entries(lists).map(([key, list]) => "export const " + key + ": string[] = " + JSON.stringify(list, null, 2) + "\n").join(""))
+    }
     if (file === "package.json") {
       const pkg = JSON.parse(input.toString())
       pkg.name = name
       if (addon === "ballot") pkg.scripts["test:browser"] += " && bun test/ballot.ts"
       for (const script of Object.keys(pkg.scripts)) {
-        if (script.startsWith("factory:") || ["tools:install", "ci", "create", "bootstrap"].includes(script)) delete pkg.scripts[script]
+        if (script.startsWith("factory:") || ["create", "bootstrap"].includes(script)) delete pkg.scripts[script]
       }
       return Buffer.from(JSON.stringify(pkg, null, 2) + "\n")
     }

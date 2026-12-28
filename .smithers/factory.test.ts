@@ -22,15 +22,22 @@ function verifyChecks(directory: string, full: boolean) {
   }
   assert.match(checks, /git diff --exit-code HEAD -- src\/generated.ts/)
   assert.match(read("ci/solc.sh"), /[0-9a-f]{64}  \$candidate" \| sha256sum -c/)
-  assert.equal(existsSync(join(directory, "ci/run.sh")), full)
+  for (const file of ["ci/run.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs", ".smithers/bun.lock"]) {
+    assert.ok(existsSync(join(directory, file)), file)
+  }
+  const { scripts } = JSON.parse(read("package.json"))
+  for (const script of ["tools:install", "ci", "ci:connect"]) assert.ok(scripts[script], script)
+  assert.equal(JSON.parse(read(".scaffold-tevm.json")).github, undefined)
   assert.equal(existsSync(join(directory, "ci/controller.mjs")), false)
-  if (full) {
+  {
     const plan = read(".smithers/ci.ts")
     assert.match(plan, /"bun", "run", "ci"/)
     assert.match(plan, /bench\/frontend.mjs/)
     assert.match(read("ci/run.sh"), /bun install --frozen-lockfile/)
-    assert.doesNotMatch(read("ci/run.sh"), /controller\.test/)
-    assert.match(read(".smithers/starters.sh"), /--addon ballot/)
+    assert.ok(read(".smithers/targets.ts").includes("S.Bun.Test"))
+    assert.equal(existsSync(join(directory, ".smithers/starters.sh")), full)
+    if (full) assert.match(read(".smithers/starters.sh"), /--addon ballot/)
+    else assert.doesNotMatch(read(".smithers/PACKAGE.ts"), /FactoryProjection/)
   }
 }
 
@@ -123,10 +130,19 @@ test("a generated factory can explain and preview from a clean checkout before i
   assert.equal(cli("bootstrap", directory).status, 1)
   const preview = cli("bootstrap", target, "--profile", "minimal", "--dry-run")
   assert.equal(preview.status, 0, preview.stderr)
+  const hosted = cli("bootstrap", target, "--github", "evmts/my-app", "--dry-run")
+  assert.equal(hosted.status, 0, hosted.stderr)
+  assert.equal(JSON.parse(hosted.stdout).github, "evmts/my-app")
+  for (const bad of ["other/project", "evmts/../project", "evmts/scaffold-tevm-eth"]) {
+    assert.equal(cli("create", target, "--github", bad, "--dry-run").status, 2)
+  }
+  assert.equal(cli("factory:review", target, "--github", "evmts/my-app").status, 2)
+  assert.equal(cli("ci:connect", "other/forbidden").status, 1)
   const plan = JSON.parse(preview.stdout)
   assert.equal(plan.preview, true)
   assert.ok(plan.create.includes("AGENTS.md"))
-  assert.ok(!plan.create.some((file: string) => file.startsWith(".smithers/")))
+  assert.ok(plan.create.includes(".smithers/ci.ts"))
+  assert.ok(!plan.create.includes(".smithers/cli.ts"))
   assert.match(cli("create", target).stderr, /tools:install/)
   for (const path of [target, join(directory, "node_modules"), join(directory, ".smithers/node_modules")]) {
     assert.ok(!existsSync(path))
@@ -147,7 +163,7 @@ test("previews match the bytes each profile generates and agent guidance follows
     const guide = readFileSync(join(target, "AGENTS.md"), "utf8")
     assert.ok(guide.includes("the " + profile + " profile"))
     assert.equal(guide.includes("PixelBoard"), profile !== "minimal")
-    assert.equal(guide.includes("bun run ci"), profile === "full")
+    assert.ok(guide.includes("bun run ci"))
     const { scripts } = JSON.parse(readFileSync(join(target, "package.json"), "utf8"))
     assert.equal(!!scripts.bootstrap, profile === "full")
     assert.equal((await Effect.runPromise(review(target))).unchanged, result.files - 1)
@@ -175,13 +191,13 @@ test("all tracked app inputs are in the template and Smithers checks", () => {
     "Update .smithers/inputs.ts for added or removed app files")
 })
 
-test("standalone app retains direct checks without shipping automation", async t => {
+test("standalone app retains Smithers CI without shipping the generator", async t => {
   const parent = mkdtempSync(join(tmpdir(), "tevm-app-"))
   t.after(() => rmSync(parent, { recursive: true, force: true }))
   const receipt = await Effect.runPromise(createProject(join(parent, "sample"), "app"))
   assert.equal(receipt.profile, "app")
   const file = (path: string) => join(receipt.directory, path)
-  assert.equal(existsSync(file(".smithers")), false)
+  assert.equal(existsSync(file(".smithers/cli.ts")), false)
   const pkg = JSON.parse(readFileSync(file("package.json"), "utf8"))
   assert.equal(pkg.name, "sample")
   assert.equal(pkg.scripts.create, undefined)
@@ -311,6 +327,8 @@ test("the ballot add-on previews all files, detects collisions and participates 
   const initial = await Effect.runPromise(review(destination))
   assert.equal(initial.unchanged, receipt.files - 1)
   assert.equal(initial.addon, "ballot")
+  assert.match(readFileSync(path(".smithers/inputs.ts"), "utf8"), /test\/TownVote\.test\.ts/)
+  assert.doesNotMatch(readFileSync(path(".smithers/inputs.ts"), "utf8"), /PixelBoard|Guestbook|studio\.test/)
   const manifest = path(".scaffold-tevm.json")
   const lock = JSON.parse(readFileSync(manifest, "utf8"))
   const oldVersion = createHash("sha256").update("earlier").digest("hex")
@@ -339,7 +357,7 @@ test("minimal profile starts from one Counter and tracks its generated files for
   const file = (path: string) => join(destination, path)
   const read = (path: string) => readFileSync(file(path), "utf8")
   assert.equal(result.profile, "minimal")
-  assert.ok(!existsSync(file(".smithers")))
+  assert.ok(!existsSync(file(".smithers/cli.ts")))
   assert.ok(!existsSync(file("contracts/Guestbook.sol")))
   assert.ok(!existsSync(file("contracts/PixelBoard.sol")))
   assert.deepEqual(JSON.parse(read("web/targets.json")), [])

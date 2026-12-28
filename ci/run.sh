@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One disposable Linux x86-64 Cloudflare Sandbox per job. No shared caches.
 set -euo pipefail
-case ${1-} in scaffold|factory|budget) ;; *) echo "Expected scaffold, factory or budget" >&2; exit 2;; esac
+case ${1-} in scaffold|factory|graph|budget) ;; *) echo "Expected scaffold, factory, graph or budget" >&2; exit 2;; esac
 test "${CFBOX:-}" = 1 || { echo "Run this entrypoint inside cfbox" >&2; exit 2; }
 unset CFBOX_STORE_URL
 RUNNER_TEMP=$(mktemp -d)
@@ -33,11 +33,12 @@ if [[ "$1" != budget ]]; then
   printf '#!/bin/sh\nexec "%s" --no-sandbox --disable-dev-shm-usage "$@"\n' "$chrome" > "$CHROME_PATH"
   chmod +x "$CHROME_PATH"
 fi
-if [[ "$1" = factory ]] && ! command -v bwrap >/dev/null; then
+if [[ "$1" = factory || "$1" = graph ]] && ! command -v bwrap >/dev/null; then
   apt-get -o Acquire::Retries=2 update -qq
   apt-get install -y -qq --no-install-recommends bubblewrap
 fi
-if [[ "$1" = factory ]]; then node --test ci/controller.test.mjs; fi
+if [[ "$1" = factory || "$1" = graph ]]; then node --test ci/connect.test.mjs; fi
+if [[ "$1" = factory && -f ci/controller.test.mjs ]]; then node --test ci/controller.test.mjs; fi
 bun install --frozen-lockfile
 bun run tools:install
 node .smithers/ci.ts "$1"

@@ -1,0 +1,60 @@
+# Operating the Worker
+
+The dedicated `scaffold-tevm-smithers-ci` Worker is maintained separately
+from application pushes. It runs the reviewed [controller](controller.mjs)
+with [this multipart metadata](worker.json). Before updating it, run
+`node --test ci/*.test.mjs` inside a sandbox. Never automatically deploy
+a pull request's controller.
+
+1. Upload the module as `controller.mjs` with the metadata to the Workers
+   Scripts API. Include `migrations` only on first creation. Preserve the
+   SQLite Durable Object binding `RUNS`, the `CFBOX` service binding to the
+   existing cfbox Worker and encrypted secrets on updates.
+2. Bind `APP_KEY` for the installed Smithers GitHub App, `CFBOX_TOKEN`
+   and an independent high-entropy `WEBHOOK_SECRET` as Worker secrets.
+   Keep all credentials outside repositories, sandboxes and Durable Objects.
+3. The source factory uses `/github` and the matching signing secret.
+   Generated repositories use [the setup client](connect.mjs). Both request
+   JSON, TLS verification, push and pull request events.
+4. Confirm an initial push, a branch push, a PR and the main push after
+   merge. Check all three contexts on the correct SHA with publisher
+   `smitherspreviewrelease[bot]`. No other service should use those contexts.
+
+## Enrollment and isolation
+
+`POST /connect/<repository-id>` issues a fresh random enrollment ID and its
+derived signing key. It has no GitHub or sandbox access and cannot retrieve
+the key of an existing enrollment. The public ID goes in the manifest. The
+key goes into the matching GitHub webhook. The setup client never sends its
+GitHub token to the Worker.
+
+The Worker checks the raw payload HMAC bound to the full route, repository
+ID, owner ID, repository name and GitHub delivery network before using the
+App. It refreshes the [GitHub webhook ranges](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks)
+hourly. During an API outage it retains the last known list, seeded from the
+reviewed snapshot in the controller, and retries after five minutes.
+A contents-only token for that single repository reads the default
+branch manifest. The ID, enrollment, profile and CI inputs must match.
+A fork head or unmerged branch cannot select the profile or authorize
+itself. Only then can the Worker enqueue work or request a token with
+contents read and commit statuses write. The Worker never imports repository
+code. Only a Git pack travels to the isolated sandbox.
+
+One Durable Object serializes each repository, revision and status context.
+Source-factory object names stay compatible with existing queues. Replays
+are deduplicated for seven days. Retries use the same cfbox ID and preserve
+completed results across a reporting failure.
+
+## Recovery and hosting elsewhere
+
+Restore a prior reviewed Worker version with Cloudflare version history
+while preserving its bindings. Rotating the master signing key requires
+updating the source webhook and rotating each generated hook as described
+in [the project guide](README.md). Check GitHub deliveries after recovery.
+
+The hosted service is limited to `evmts`. To run an independent instance,
+deploy your own Worker, App installation and cfbox binding. Set the parent
+repository name and numeric ID, organization name and ID, installation
+and App IDs in the controller. Update the service origin and matching
+organization and repository guards in the setup client, tests and factory
+CLI before generating starters. Use unique secrets for the new installation.
