@@ -565,3 +565,40 @@ time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums 
   .heading > .row:first-child { gap: 9px }
   .heading .block { padding-left: 9px }
 }
+
+/* Runtime and storage details */
+.inspection .tabs { flex-wrap: wrap; row-gap: 0 }
+[data-inspector] { font-size: 14px; overflow-wrap: anywhere }
+[data-inspector] :is(input, select) {
+  width: 100%; min-width: 0; background: var(--card); border: 1px solid var(--line); color: var(--ink);
+  border-radius: 9px; margin-top: 5px; padding: 9px; font: inherit; min-height: 42px;
+}
+[data-inspector] .plain { min-width: 30px; min-height: 32px }
+[data-inspector] .runtime { max-height: 125px; overflow: auto; margin: 8px 0 18px; font-size: 12px }
+[data-inspector] .opcodes { max-height: 245px; overflow: auto; margin-top: 8px; font-size: 13px; line-height: 1.65 }
+[data-inspector] h3 small { margin: 0 0 0 6px }
+.slot-labels, .word-head, .slot-pager { display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.slot-labels { margin-top: 12px; max-height: 110px; overflow: auto }
+.slot-labels button { font-size: 13px; padding: 6px 10px; overflow-wrap: anywhere; white-space: normal }
+.slot-labels code { color: var(--muted) }
+#slots { grid-template-columns: minmax(80px,1fr) minmax(150px,1fr) auto; align-items: end; gap: 12px; margin-top: 12px; padding-top: 12px }
+#slots label { min-width: 0; font-size: 13px }
+#slots button { min-height: 42px }
+.slot-key { grid-row: 2; grid-column: 1 / -1 }
+.inspection .slot-help { margin: 10px 0; font-size: 13px; color: var(--muted) }
+.slot-status, .opcode-count { font-size: 13px; font-weight: 550; margin: 12px 0 4px }
+.word { padding-block: 8px 12px; border-top: 1px solid var(--line) }
+.word-head { gap: 4px }
+.word-head span { font-size: 12px; background: var(--tint); color: var(--violet); padding: 2px 5px; border-radius: 5px }
+.word-head .changed { background: var(--positive); color: var(--green) }
+.word-head button:last-child { margin-left: auto }
+.word code { display: block; font-size: 12px; line-height: 1.65 }
+.word details { margin-top: 4px; font-size: 13px; color: var(--body) }
+.word summary { color: var(--violet); cursor: pointer; min-height: 24px }
+.slot-pager { justify-content: space-between }
+@media (max-width: 540px) {
+  #slots { grid-template-columns: 1fr }
+  .slot-key { grid-row: auto }
+  [data-inspector] :is(input, select) { font-size: 16px }
+  .inspection .tabs button.plain { min-height: 38px }
+}

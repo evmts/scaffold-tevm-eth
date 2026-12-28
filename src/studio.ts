@@ -11,6 +11,7 @@ import { artifacts, localPlan } from "./generated.ts"
 import { account, Command, ether, invalid, parameters, validate, type Method } from "./inputs.ts"
 import { preview } from "./simulation.ts"
 import { inspect, makeHistory } from "./history.ts"
+import { readStorage } from "./storage.ts"
 import { readRpc } from "./rpc.ts"
 
 type Call = Extract<Command, { _tag: "Call" }>
@@ -174,6 +175,8 @@ export const makeStudio = Effect.gen(function* () {
         yield* Ref.set(snapshot, null)
         return { result: "Snapshot restored" }
       }
+      case "Storage":
+        return { result: yield* readStorage(cmd, history.epoch) }
       case "History":
         return { result: yield* history.read(cmd) }
       case "Inspect":
@@ -183,7 +186,7 @@ export const makeStudio = Effect.gen(function* () {
 
   const run = (input: unknown) => lock.withPermits(1)(Effect.gen(function* () {
     const cmd = yield* Schema.decodeUnknownEffect(Command)(input)
-    if (cmd._tag === "Quote" || cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
+    if (cmd._tag === "Quote" || cmd._tag === "Storage" || cmd._tag === "History" || cmd._tag === "Inspect" || (cmd._tag === "Call" && cmd.mode !== "write")) return yield* execute(cmd)
     return yield* execute(cmd).pipe(Effect.ensuring(Ref.update(revision, n => n + 1)))
   }))
   const rpc = (body: unknown) => lock.withPermits(1)(readRpc(body))

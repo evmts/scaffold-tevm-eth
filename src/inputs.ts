@@ -29,6 +29,10 @@ export const Command = Schema.TaggedUnion({
     kind: Schema.optional(Schema.Literals(["Deploy", "Call", "Transfer"])),
     address: Schema.optional(Schema.String), event: Schema.optional(Schema.String)
   },
+  Storage: {
+    address: Schema.String, slot: Schema.String, epoch: Schema.Int, key: Schema.String,
+    layout: Schema.Literals(["direct", "address", "dynamic"])
+  },
   Inspect: { query: Schema.String }
 })
 export type Command = typeof Command.Type

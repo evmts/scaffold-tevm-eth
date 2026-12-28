@@ -230,3 +230,43 @@ test("nested simulation logs retain execution order and omit reverted calls", ()
   }
   expect(orderedLogs(frame).map(l => l.data)).toEqual(["0x01", "0x02", "0x03", "0x04"])
 })
+
+test("storage pages cross empty slots, follow mappings and reject a discarded branch at the same height", () =>
+  Effect.runPromise(Effect.gen(function* () {
+    const app = yield* makeStudio
+    const state = yield* app.state
+    const board = app.contracts.find(c => c.name === "PixelBoard")!
+    const guest = app.contracts.find(c => c.name === "Guestbook")!
+    const request = { _tag: "Storage", address: board.address, slot: "0x0", key: "", epoch: state.epoch, layout: "direct" }
+    const page = (args = {}) => app.run({ ...request, ...args }).pipe(Effect.map(out => {
+      if (!("result" in out) || typeof out.result !== "object" || !out.result || !("words" in out.result)) throw Error("No storage page")
+      return out.result as import("../src/storage.ts").StoragePage
+    }))
+    const before = yield* page()
+    expect(before.words).toHaveLength(8)
+    expect(BigInt(before.words[0].value)).toBe(0n)
+    expect(BigInt(before.words[1].value)).toBe(897n)
+    expect(before.next).toBe("8")
+    const last = yield* page({ slot: "0x" + "ff".repeat(32) })
+    expect(last.words).toHaveLength(1)
+    expect(last.next).toBeUndefined()
+    for (const slot of ["-1", "1.5", "0x", String(1n << 256n)]) {
+      expect((yield* Effect.flip(page({ slot }))).message).toContain("Enter a slot")
+    }
+    const pixels = yield* page({ layout: "dynamic", slot: "1" })
+    expect(pixels.words[0].value.slice(2)).toBe(state.pixels.slice(0,32).map(n => n.toString(16).padStart(2,"0")).join(""))
+    expect(yield* app.revision).toBe(state.revision)
+    const sign = call(state, "Guestbook", "sign", ["Storage"], "write", "0.000000000000000007")
+    const mapping = { layout: "address", address: guest.address, slot: "1", key: sign.from }
+    yield* app.run({ _tag: "Snapshot" })
+    yield* app.run(sign)
+    const saved = yield* page(mapping)
+    expect(BigInt(saved.words[0].value)).toBe(7n)
+    expect(BigInt((yield* page({ slot: saved.start, address: guest.address })).words[0].value)).toBe(7n)
+    yield* app.run({ _tag: "Revert" })
+    yield* app.run({ _tag: "Mine" })
+    expect((yield* Effect.flip(page(mapping))).message).toContain("Snapshot restored")
+    const current = yield* page({ ...mapping, epoch: (yield* app.state).epoch })
+    expect(current.block).toBe(saved.block)
+    expect(BigInt(current.words[0].value)).toBe(0n)
+  }).pipe(Effect.provide(LocalChain))))

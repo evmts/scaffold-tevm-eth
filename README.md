@@ -229,6 +229,18 @@ Use **All actions** to narrow the list to [deployments](http://127.0.0.1:5173/#s
 - **Browser** — Effect 3 and [voltaire-effect](https://github.com/evmts/voltaire) for EIP-55 addresses and calldata decoding. Bun isolates the workspaces because the two published Effect adapters require different major versions. Only JSON and TypeScript types cross that boundary.
 - **Tooling** — Bun serves and bundles vanilla DOM and canvas code. TypeScript and Bun types are dev tools. The direct runtime dependencies come from Tevm and Effect. Upstream packages bring their own transitive dependencies. No Foundry, Hardhat, Wagmi, viem or ethers in the lockfile.
 
+### Inspect a deployed contract
+
+Search **Explorer** for a deployed contract by name or address. Use **View events** for its decoded logs or follow the deployment hash back to the receipt.
+
+- **Code** shows the runtime bytes returned by the chain. Copy them or filter the Voltaire disassembly by instruction, hex offset or operand. The disassembler walks all bytes, including any data and compiler metadata. Its output does not show which instructions executed.
+- **Storage** reads eight consecutive words under one studio lock. Choose a Solidity label or enter any unsigned 256-bit slot in hex or decimal. Zeroes stay visible. Expand a word for its decimal value. Read the page again after a write to highlight changed words and compare the old value.
+- For a mapping keyed by address, select **Address mapping**, enter the key and choose the mapping's base slot. For dynamic arrays, long strings or long byte sequences, select **Array data** to read from the hash of the base slot. Solidity may pack multiple fields into one word. Nested layouts require the appropriate computed slot.
+
+Each read shows the block number. Restoring a snapshot invalidates pending reads and closes the inspector even when the replacement branch reaches the same height.
+
+For example, sign Guestbook with a one-wei tip and open its **Storage** tab. Choose **Address mapping** with the same account, then click **contributions**. The first word should end in `01`. On a fresh PixelBoard, **Raw slots** shows zero edits in slot 0 and a nonzero byte-array marker in slot 1.
+
 ## Export a standalone contract console
 
 Use `bun run export` to write a separate browser app to `site/`. For Cloudflare Pages, use `bun install --frozen-lockfile && bun run export` as the build command with Bun 1.4.1 and `site` as the static output directory. Alternatively upload just the contents of `site/` with [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Keep the generated `_headers` file. The build does not publish anything. It refuses to overwrite a site containing extra or edited files.

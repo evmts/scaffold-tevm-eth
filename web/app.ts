@@ -4,6 +4,7 @@ import { esc, explorer, heading, navigation, short, tool } from "./views.ts"
 import { launcher, quickSearch, type Destination } from "./commands.ts"
 import { showSimulation } from "./simulation.ts"
 import { details, type Pane } from "./details.ts"
+import { mount as mountInspector } from "./inspection.ts"
 import { debug, Forms, readResult, route } from "./debug.ts"
 import { clearQuote, payment, preference, selectWallet, toggleUnit, transferView, walletView } from "./wallet.ts"
 import { Pages, filterLink } from "./history.ts"
@@ -220,6 +221,10 @@ function displayDetail(keepScroll = false) {
   const path = location.origin + location.pathname + "#search/" + encodeURIComponent(query)
   const top = modal.scrollTop
   show(title, details(data, result, pane, path, trail.length > 1, limit))
+  const root = modal.querySelector<HTMLElement>("[data-inspector]")
+  if (root && result.type === "account" && result.value.address && result.value.code) {
+    mountInspector(root, data, result.value.address, from, result.value.code)
+  }
   modal.scrollTop = keepScroll ? top : 0
   if (!keepScroll) modal.querySelector<HTMLButtonElement>(".tabs [aria-pressed=true]")?.focus({ preventScroll: true })
 }

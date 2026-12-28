@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Inspect runtime code, search Voltaire opcodes and read arbitrary storage words in Explorer. Follow address mappings and dynamic arrays, compare values across blocks and invalidate results on restore.
+
 - Export a standalone contract console for Cloudflare static hosting. Read public contracts without an account, select an injected wallet, review a transaction, deploy and save targets. Verify the console with simulated providers in Chrome and a Smithers build target.
 
 - Add `bun run create ../my-app --profile minimal` with a single Counter, a typed script, browser and native checks and a dedicated first-run guide.

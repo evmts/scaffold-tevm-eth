@@ -147,7 +147,7 @@ export function makeHistory(contracts: readonly Deployment[]) {
       case "events": return { list: request.list, page: eventPage(request.contract, request.cursor, request.event) }
     }
   })))
-  return { state, read, trim }
+  return { state, read, trim, get epoch() { return epoch } }
 }
 
 export type HistoryResult = Effect.Success<ReturnType<ReturnType<typeof makeHistory>["read"]>>

@@ -4,7 +4,7 @@ import { icon, type Icon } from "./icons.ts"
 import { signature } from "../src/signature.ts"
 import { avatar, copy, esc, format, short } from "./views.ts"
 
-export type Pane = "Overview" | "Events" | "Raw JSON"
+export type Pane = "Overview" | "Code" | "Storage" | "Events" | "Raw JSON"
 const number = (value: string | bigint | number) => BigInt(value).toLocaleString("en-US")
 const ether = (wei: string | bigint) => `<span title="${number(wei)} wei">${units(wei)} ETH</span>`
 const pair = (key: string, value: string) => `<dt>${esc(key)}</dt><dd>${value}</dd>`
@@ -85,7 +85,8 @@ function account(s: Session, d: Extract<Detail, { type: "account" }>) {
       ${contract ? pair("Deployment", link(contract.hash)) : ""}
     </dl>
     <div class="address-links"><a href="#search?address=${address}">View transactions ${icon("arrow",15)}</a>
-      ${contract ? `<button class="plain link" data-contract="${esc(contract.name)}">Debug contract ${icon("arrow",15)}</button>` : ""}
+      ${contract ? `<button class="plain link" data-contract="${esc(contract.name)}">Debug contract ${icon("arrow",15)}</button>
+        <button class="plain link" data-contract="${esc(contract.name)}" data-tab="Events">View events ${icon("arrow",15)}</button>` : ""}
     </div>`
 }
 
@@ -108,14 +109,16 @@ function block(d: Extract<Detail, { type: "block" }>) {
 
 export function details(s: Session, d: Detail, pane: Pane, url: string, back: boolean, limit = 20) {
   const eventCount = d.type === "receipt" ? d.value.decoded.events.length : 0
-  const panes: Pane[] = eventCount ? ["Overview", "Events", "Raw JSON"] : ["Overview", "Raw JSON"]
+  const hasCode = d.type === "account" && d.value.code && d.value.code.length > 2
+  const panes: Pane[] = hasCode ? ["Overview", "Code", "Storage", "Raw JSON"] : eventCount ? ["Overview", "Events", "Raw JSON"] : ["Overview", "Raw JSON"]
   const tabs = `<div class="tabs">
     ${back ? '<button class="plain" data-action="previous" aria-label="Go back">' + icon("undo",16) + '</button>' : ""}
     ${panes.map(key => `<button class="plain" data-pane="${key}" aria-pressed="${pane === key}">${key}${key === "Events" ? " (" + eventCount + ")" : ""}</button>`).join("")}
     <button class="plain permalink" data-copy="${esc(url)}" title="Copy link" aria-label="Copy link">${icon("link",16)}</button>
   </div>`
   const raw = d.type === "receipt" ? { call: d.call, ...d.value } : d.value
-  const body = pane === "Raw JSON" ? `<button class="plain link raw-copy" data-action="copy-raw">${icon("copy",14)} Copy JSON</button><pre class="raw">${format(raw)}</pre>` :
+  const body = hasCode && (pane === "Code" || pane === "Storage") ? `<div data-inspector="${pane}">Loading ${pane.toLowerCase()}…</div>` :
+    pane === "Raw JSON" ? `<button class="plain link raw-copy" data-action="copy-raw">${icon("copy",14)} Copy JSON</button><pre class="raw">${format(raw)}</pre>` :
     d.type === "receipt" ? (pane === "Events" ? eventList(d, limit) : receipt(s, d)) :
     d.type === "account" ? account(s, d) : block(d)
   return `<div class="inspection">${tabs}${body}</div>`

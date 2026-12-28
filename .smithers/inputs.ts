@@ -30,6 +30,7 @@ export const src = [
   "src/signature.ts",
   "src/simulation.ts",
   "src/stack.ts",
+  "src/storage.ts",
   "src/studio.ts",
   "src/units.ts"
 ] as const
@@ -65,10 +66,12 @@ export const web = [
   "web/history.ts",
   "web/icons.ts",
   "web/index.html",
+  "web/inspection.ts",
   "web/interface.ts",
   "web/launch.css",
   "web/launch.html",
   "web/launch.ts",
+  "web/opcodes.ts",
   "web/package.json",
   "web/provider.ts",
   "web/provider.test.ts",
