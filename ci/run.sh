@@ -45,6 +45,10 @@ if [[ "$1" = factory || "$1" = graph ]] && ! command -v bwrap >/dev/null; then
 fi
 if [[ "$1" = factory || "$1" = graph ]]; then node --test ci/connect.test.mjs; fi
 if [[ "$1" = factory && -f ci/controller.test.mjs ]]; then node --test ci/controller.test.mjs ci/deploy.test.mjs; fi
+if [[ "$1" = factory && -f creator/pack.ts ]]; then
+  bun creator/pack.ts "$RUNNER_TEMP/npm"
+  bun creator/smoke.ts "$RUNNER_TEMP/npm/"*.tgz --full
+fi
 bun install --frozen-lockfile
 bun run tools:install
 node .smithers/ci.ts "$1"

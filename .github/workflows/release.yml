@@ -1,0 +1,65 @@
+name: Publish the verified factory to npm
+
+# Release transport only. Smithers builds and tests the archive on Cloudflare.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version from the reviewed GitHub Release (without v)
+        required: true
+        type: string
+      sha256:
+        description: SHA-256 recorded by the Cloudflare packaging rehearsal
+        required: true
+        type: string
+      publish:
+        description: Publish through the npm trusted publisher
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: publish-create-scaffold-tevm-eth
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'evmts/scaffold-tevm-eth' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: npm
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      statuses: read
+      id-token: write
+    env:
+      VERSION: ${{ inputs.version }}
+      SHA256: ${{ inputs.sha256 }}
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Require the reviewed release and three successful Smithers statuses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$SHA256" =~ ^[0-9a-f]{64}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v$VERSION" --jq .sha)" = "$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" --paginate --slurp |
+            jq -e 'flatten as $statuses | ["scaffold","factory","budget"] |
+              all(.[]; . as $name | [$statuses[] | select((.context | ascii_downcase) == ("smithers/push/" + $name))][0] |
+                .state == "success" and .creator.id == 297525718 and .creator.login == "smitherspreviewrelease[bot]")'
+          file="create-scaffold-tevm-eth-$VERSION.tgz"
+          gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$file"
+          echo "$SHA256  $file" | sha256sum --check -
+          tar -xOzf "$file" package/package.json | jq -e --arg version "$VERSION" '
+            .name == "create-scaffold-tevm-eth" and .version == $version and
+            .repository.url == "git+https://github.com/evmts/scaffold-tevm-eth.git" and
+            .bin["create-scaffold-tevm-eth"] == "cli.mjs" and .scripts == null'
+      - name: Publish the unchanged archive with OIDC
+        if: inputs.publish
+        run: |
+          npm publish "./create-scaffold-tevm-eth-$VERSION.tgz" --access public --ignore-scripts --provenance --registry=https://registry.npmjs.org/

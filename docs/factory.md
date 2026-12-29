@@ -1,6 +1,6 @@
 # Generate your own project
 
-The factory runs as Smithers flows. Every generated file comes from a reviewed list, and the same inputs always produce the same digest.
+The factory runs as Smithers flows. Use the [public source](https://github.com/evmts/scaffold-tevm-eth) or the [release archives](https://github.com/evmts/scaffold-tevm-eth/releases). Every generated file comes from a reviewed list, and the same inputs always produce the same digest.
 
 From a fresh checkout, generate and verify your own project in one command. The app and the generator each have a frozen lockfile.
 
@@ -17,6 +17,20 @@ Use `bun run bootstrap --help` or add `--dry-run` to preview every path and the 
 For offline generation, first install the optional tools once with `bun run tools:install`. Then `bun run create ../my-app` writes files only. Use `bun install --frozen-lockfile` in the new app before starting it. Both entry points include an `AGENTS.md` guide specific to the selected profile. Node 26 is needed for the factory test suite and Smithers CI.
 
 Choose a new folder under an existing parent. Use a lowercase name with letters, digits and dashes. The Smithers flow reserves the directory, copies only reviewed inputs, changes the workspace name, verifies the contents, and prints a SHA-256 digest. Two runs with the same sources and app name should produce the same digest. An existing destination is left untouched. Without `--github` the generated app has no Git history. Add `--github` to either generation command to publish after generation. `--dry-run` never contacts GitHub or creates a remote.
+
+## Bun initializer
+
+The `create-scaffold-tevm-eth` initializer bundles the same inputs and runs the same bootstrap flow in a temporary directory. It leaves the target directory in place. The commands below use the published npm version once available.
+
+```sh
+bun create scaffold-tevm-eth
+bun create scaffold-tevm-eth my-counter --profile minimal
+bun create scaffold-tevm-eth my-vote --addon ballot --github
+bun create scaffold-tevm-eth studio --profile app --dry-run
+bun create scaffold-tevm-eth --review my-counter
+```
+
+Without a folder name, accept `my-app` or type a name when prompted. Noninteractive runs use `my-app`. Existing folders are never overwritten. If installation stops after generation, run `bun install --frozen-lockfile` and `bun run verify` from the generated folder. Run `bun run ci:connect --publish` there to finish publishing.
 
 ## Choose a profile and review upgrades
 

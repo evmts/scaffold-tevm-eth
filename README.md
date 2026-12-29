@@ -4,9 +4,23 @@ Build and test an Ethereum app with one command and no Foundry, Hardhat, viem or
 
 ![PixelBoard and the transaction explorer](docs/playground.png)
 
+## New project
+
+The npm initializer uses `bun create scaffold-tevm-eth`. While the first release is being registered, use the public factory directly with [Bun](https://bun.com) 1.4.1 or a later 1.x release.
+
+```sh
+git clone --depth 1 https://github.com/evmts/scaffold-tevm-eth.git
+cd scaffold-tevm-eth
+bun run bootstrap ../my-app
+cd ../my-app
+bun run dev
+```
+
+Add `--github` to the bootstrap command to create a private repository with [Smithers CI on Cloudflare](ci/README.md). No GitHub account is needed for a local app.
+
 ## First run
 
-You need [Bun](https://bun.sh) 1.4.1 or a later 1.x release. You don't need an RPC key, a wallet or a Solidity compiler.
+Inside a generated project or a source checkout, you can start the studio without an RPC key, a wallet or a Solidity compiler.
 
 ```sh
 bun install --frozen-lockfile

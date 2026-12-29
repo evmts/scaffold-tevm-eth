@@ -51,9 +51,20 @@ function parse(command: Command, args: string[]) {
 }
 
 async function step(cwd: string, args: string[]) {
-  console.error("→ bun " + args.join(" "))
-  const child = Bun.spawn([process.execPath, ...args], { cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" })
-  if (await child.exited !== 0) {
+  // The registry starter gives one progress line per step. Keep interactive
+  // approval and all failures visible. Checkout commands retain verbose logs.
+  const compact = process.env.SCAFFOLD_TEVM_CREATE === "1" && args[1] !== "ci:connect"
+  const label = args[0] === "install" ? "Installing locked dependencies" :
+    ({ "tools:install": "Preparing Smithers", create: "Creating project", doctor: "Checking runtime", verify: "Building and testing" } as Record<string, string>)[args[1]]
+  console.error("→ " + (compact && label ? label : "bun " + args.join(" ")))
+  const child = Bun.spawn([process.execPath, ...args], {
+    cwd, stdin: "inherit", stdout: compact ? "pipe" : "inherit", stderr: compact ? "pipe" : "inherit"
+  })
+  const [code, output, errors] = await Promise.all([
+    child.exited, compact ? new Response(child.stdout).text() : "", compact ? new Response(child.stderr).text() : ""
+  ])
+  if (code !== 0) {
+    if (compact) console.error(output + errors)
     if (args[1] === "ci:connect") throw Error("Your project is safe in " + cwd + ". Finish GitHub setup from there.")
     throw Error("Failed in " + cwd + ". Retry bun " + args.join(" "))
   }
@@ -98,7 +109,8 @@ async function run(command: Command, args: string[]) {
         throw cause
       }
       if (github) await publish(directory)
-      console.log("\nVerified " + profile + " project in " + directory + ".\nRun bun run dev there to open the studio.")
+      console.log("\nVerified " + profile + " project in " + directory + "." +
+        (process.env.SCAFFOLD_TEVM_CREATE === "1" ? "" : "\nRun bun run dev there to open the studio."))
       return
     }
   }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a standalone Bun initializer with every starter profile, GitHub setup, a dry run, and read-only upgrade review. Smithers verifies the packed archive in a fresh consumer directory on Cloudflare.
+
 - Set `SCAFFOLD_HTTP_LOG=1` for local request summaries, server spans and response IDs. Mixed JSON-RPC batches report failed replies even when HTTP succeeds.
 
 - Publish to the GitHub destination you confirmed before generation. Setup verifies the first three Smithers checks on the pushed commit. Use `bun run ci:status --wait` or `bun run ci:status --pr 42 --wait` to follow a single revision. All profiles include read-only JSON output with `--json`.
