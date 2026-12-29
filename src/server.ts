@@ -23,7 +23,34 @@ const acceptsGzip = (request: Request) => (request.headers.get("accept-encoding"
 
 export type BuildIssue = { source: "Solidity" | "Browser", message: string }
 
-export const createApplication = (fork?: Fork, imports?: Parameters<typeof createStudio>[1]) => Effect.gen(function* () {
+const endpoints = ["/api", "/api/state", "/api/version", "/api/changes", "/api/replay", "/rpc"] as const
+const routeFor = (path: string) => endpoints.find(route => route === path)
+  ?? (assets.has(path) || chunk.test(path) ? "asset" : "unknown")
+
+export type RequestSummary = {
+  requestId: string
+  traceId?: string
+  route: ReturnType<typeof routeFor>
+  method: "GET" | "POST" | "other"
+  status: number
+  durationMs: number
+  outcome: "ok" | "http_error" | "rpc_error" | "no_reply" | "replay_error"
+  rpcReplies: number
+  rpcErrors: number
+}
+
+type Observer = (event: RequestSummary) => void | Promise<void>
+type Counts = { rpcReplies: number, rpcErrors: number, replayFailed: boolean }
+
+const publish = async (observe: Observer, event: RequestSummary) => {
+  try {
+    await observe(event)
+  } catch {
+    // A broken diagnostic sink must not change a response or retry a command.
+  }
+}
+
+export const createApplication = (fork?: Fork, imports?: Parameters<typeof createStudio>[1], observe?: Observer) => Effect.gen(function* () {
   const studio = yield* createStudio(fork, imports)
   const context = yield* Effect.context<Effect.Services<typeof studio.state>>()
   const verifier = yield* Semaphore.make(1)
@@ -33,8 +60,7 @@ export const createApplication = (fork?: Fork, imports?: Parameters<typeof creat
     if (message) problems.set(source, message.slice(0, 4096))
     else problems.delete(source)
   }
-  const request = (req: Request) => Effect.gen(function* () {
-    const url = new URL(req.url)
+  const request = (req: Request, url: URL, counts?: Counts) => Effect.gen(function* () {
     const origin = req.headers.get("origin")
     if (!["localhost", "127.0.0.1"].includes(url.hostname) || (origin && origin !== url.origin)) {
       return new Response("Local requests only", { status: 403 })
@@ -74,13 +100,17 @@ export const createApplication = (fork?: Fork, imports?: Parameters<typeof creat
     if (req.method !== "POST") return new Response("Not found", { status: 404 })
     if (req.headers.get("content-type")?.split(";")[0] !== "application/json") return new Response(null, { status: 415 })
     if (url.pathname === "/rpc") {
-      return yield* Effect.tryPromise(() => req.json()).pipe(
+      const reply = yield* Effect.tryPromise(() => req.json()).pipe(
         Effect.flatMap(studio.rpc),
-        Effect.match({
-          onFailure: () => json(parseError),
-          onSuccess: reply => reply === undefined ? new Response(null, { status: 204 }) : json(reply)
-        })
+        Effect.catch(() => Effect.succeed(parseError))
       )
+      if (reply === undefined) return new Response(null, { status: 204 })
+      if (counts) {
+        const replies = Array.isArray(reply) ? reply : [reply]
+        counts.rpcReplies = replies.length
+        for (const item of replies) if (item.error) counts.rpcErrors++
+      }
+      return json(reply)
     }
     const body = yield* Effect.tryPromise({ try: () => req.json(), catch: () => Error("Invalid JSON") })
     if (url.pathname === "/api" || url.pathname === "/api/replay" || url.pathname === "/api/changes") {
@@ -105,7 +135,13 @@ export const createApplication = (fork?: Fork, imports?: Parameters<typeof creat
         // Only replay a prefix of this server's own captured actions.
         const scenario = { ...recording, steps: recording.steps.slice(0, through) }
         return yield* verifier.withPermits(1)(replay(scenario, fork)).pipe(
-          Effect.match({ onSuccess: result => json(result), onFailure: error => json({ failed: error.message }) })
+          Effect.match({
+            onSuccess: result => json(result),
+            onFailure: error => {
+              if (counts) counts.replayFailed = true
+              return json({ failed: error.message })
+            }
+          })
         )
       }
       return json(yield* studio.run(body))
@@ -113,18 +149,52 @@ export const createApplication = (fork?: Fork, imports?: Parameters<typeof creat
     return new Response("Not found", { status: 404 })
   })
 
-  const fetch = (req: Request) => Effect.runPromise(request(req).pipe(
-    Effect.provideContext(context),
-    Effect.catch(error => Effect.succeed(json({ error: error.message }, 400))),
-    Effect.catchCause(cause => Effect.logError(Cause.pretty(cause)).pipe(Effect.as(json({ error: "Internal error" }, 500))))
-  ))
+  const fetch = (req: Request) => {
+    const url = new URL(req.url)
+    const counts = observe ? { rpcReplies: 0, rpcErrors: 0, replayFailed: false } : undefined
+    const handle = request(req, url, counts).pipe(
+      Effect.catch(error => Effect.succeed(json({ error: error.message }, 400))),
+      Effect.catchCause(() => Effect.logError("Scaffold request failed", { route: routeFor(url.pathname) })
+        .pipe(Effect.as(json({ error: "Internal error" }, 500))))
+    )
+    if (!observe || !counts) return Effect.runPromise(handle.pipe(Effect.provideContext(context)))
+
+    const start = performance.now()
+    const method = req.method === "GET" || req.method === "POST" ? req.method : "other"
+    const route = routeFor(url.pathname)
+    return Effect.runPromise(Effect.gen(function* () {
+      const span = yield* Effect.currentSpan.pipe(Effect.orDie)
+      const response = yield* handle
+      const status = response.status
+      const outcome = status >= 400 ? "http_error" : counts.rpcErrors ? "rpc_error" :
+        counts.replayFailed ? "replay_error" : status === 204 ? "no_reply" : "ok"
+      span.attribute("http.response.status_code", status)
+      span.attribute("scaffold.outcome", outcome)
+      span.attribute("scaffold.rpc.replies", counts.rpcReplies)
+      span.attribute("scaffold.rpc.errors", counts.rpcErrors)
+      // A disabled tracer can return the same placeholder ID for every request.
+      const traceId = /^[a-f0-9]{32}$/.test(span.traceId) && span.traceId !== "0".repeat(32) ? span.traceId : undefined
+      const requestId = traceId ?? crypto.randomUUID()
+      response.headers.set("x-request-id", requestId)
+      void publish(observe, {
+        requestId, traceId, method, route, status, outcome, durationMs: performance.now() - start,
+        rpcReplies: counts.rpcReplies, rpcErrors: counts.rpcErrors
+      })
+      return response
+    }).pipe(
+      Effect.withSpan(method + " " + route, {
+        root: true, kind: "server", attributes: { "http.request.method": method, "http.route": route }
+      }, { captureStackTrace: false }),
+      Effect.provideContext(context)
+    ))
+  }
   return { fetch, report, refresh: () => { session = crypto.randomUUID() } }
 })
 
 export const application = createApplication()
 
-export const serve = (port: number, fork?: Fork, imports?: Parameters<typeof createStudio>[1]) => Effect.gen(function* () {
-  const { fetch, report, refresh } = yield* createApplication(fork, imports)
+export const serve = (port: number, fork?: Fork, imports?: Parameters<typeof createStudio>[1], observe?: Observer) => Effect.gen(function* () {
+  const { fetch, report, refresh } = yield* createApplication(fork, imports, observe)
   const server = yield* Effect.acquireRelease(
     Effect.try({
       try: () => Bun.serve({ hostname: "127.0.0.1", port, maxRequestBodySize: 128 * 1024, fetch }),
@@ -139,7 +209,10 @@ export const serve = (port: number, fork?: Fork, imports?: Parameters<typeof cre
 const main = (fork?: Fork) => Effect.gen(function* () {
   const dev = Bun.argv.includes("--dev")
   if (!dev) yield* build
-  const { server, report, refresh } = yield* serve(Number(process.env.PORT ?? 5173), fork)
+  const observe = process.env.SCAFFOLD_HTTP_LOG === "1"
+    ? (event: RequestSummary) => console.info(JSON.stringify({ event: "http.request", ...event }))
+    : undefined
+  const { server, report, refresh } = yield* serve(Number(process.env.PORT ?? 5173), fork, undefined, observe)
   if (dev) {
     const mutex = yield* Semaphore.make(1)
     const check = <E>(source: BuildIssue["source"], task: Effect.Effect<unknown, E>) =>

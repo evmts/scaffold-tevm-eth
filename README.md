@@ -58,6 +58,7 @@ Add `--dry-run` to preview every file. [Generate your own project](docs/factory.
 | Turn a session in the browser into a regression test | [Save an interaction as a test](docs/replay.md) |
 | Deploy with a browser wallet and publish the source | [Deploy to a live network](docs/deploy.md) |
 | Publish a static site where people use their own wallets | [Export a standalone console](docs/console.md) |
+| Trace a local request or diagnose an RPC error behind HTTP 200 | [Request logging and spans](docs/local-chain.md#debug-one-local-request) |
 | Mine, move time, impersonate accounts or use JSON-RPC | [Local chain and JSON-RPC](docs/local-chain.md) |
 | Get checks on every push and pull request without GitHub Actions | [Smithers CI on Cloudflare](ci/README.md) |
 

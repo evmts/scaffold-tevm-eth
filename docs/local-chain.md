@@ -17,3 +17,13 @@ curl -s http://127.0.0.1:5173/rpc -H 'content-type: application/json' \
 ```
 
 The app's separate `/api` route permits local mutations. Browser commands send the session from `/api/state` in a quoted `If-Match` header. The server rejects requests from stale tabs with HTTP 412 and browser commands missing that header with 428. A command-line client without an Origin may omit the header. Keep this loopback service private. Any local process with access can change the dev chain. Never enter a private key. This starter does not publish contracts or sign transactions on public networks.
+
+## Debug one local request
+
+Run `SCAFFOLD_HTTP_LOG=1 bun run dev` to print a JSON summary for each HTTP request handled by the app. Find `x-request-id` in the response headers and match it to `requestId` in the terminal. The app generates the ID locally. With a standard tracer it matches the root server span's `traceId`. With tracing disabled the app generates a fresh request ID and omits the trace ID.
+
+Try the batch above with `curl -i` and replace `eth_blockNumber` with the unsupported `zevm_mine`. Expect HTTP 200, `outcome: "rpc_error"`, two replies and one error. An all-notification batch returns 204 with `no_reply` and zero replies. You cannot infer notification success from that response. A malformed JSON body on the RPC route produces one error reply. The server also distinguishes an HTTP error from a failed replay returned with HTTP 200.
+
+To collect metrics in an embedded server, pass a callback as the last argument to `serve` or `createApplication`. For example, `serve(0, undefined, undefined, record)` calls `record` once per handled request. Group request counts and `durationMs` histograms by route, method, status and outcome. Sum `rpcErrors` and `rpcReplies` separately for a per-reply error ratio. Leave it undefined if there are no replies. Timing covers application handling up to creation of the response, excluding socket transfer and observer work. A request rejected by Bun before dispatch produces no event.
+
+The observer enables Effect server spans. Supply an Effect tracer when constructing the app to export them. The default server starts no exporter or metrics listener. Summaries exclude query strings, account addresses, arbitrary paths, RPC methods, IDs from clients, payloads and exception messages. Keep request and trace IDs in logs, outside metric labels. Return quickly from callbacks and drain any buffered telemetry before shutdown. A thrown or rejected callback cannot change the response.
