@@ -8,12 +8,17 @@ a pull request's controller.
 
 To update the Worker, set `CLOUDFLARE_API_TOKEN` with the Workers Scripts
 Write permission and `CLOUDFLARE_ACCOUNT_ID`, then run this from a landed
-commit. The first command shows the version it would replace and changes
-nothing. The second keeps every secret, checks that the Worker still refuses
-an unsigned delivery and prints the rollback command.
+checkout of the current `ci/` on origin/main. Preview shows which modules
+or compatibility settings differ from the live Worker. Use `--check` for
+a read-only comparison with a nonzero exit on drift. Use `--apply` only
+after reviewing the differences. It preserves secrets, verifies the uploaded
+bytes and required bindings, tests an unsigned delivery, and prints the
+rollback command. It skips an identical deployment and refuses a split
+release or a version change during inspection.
 
 ```sh
 node ci/deploy.mjs
+node ci/deploy.mjs --check
 node ci/deploy.mjs --apply
 ```
 

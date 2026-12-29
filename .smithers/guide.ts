@@ -33,6 +33,7 @@ export function guide(profile: Profile, addon: Addon) {
     "- Run bun run test:contracts for ABI changes and bun run test:dev for the compiler watcher. Both need solc 0.8.30.",
     "- Save reviewed local replay JSON directly under scenarios/. Each file runs on its own ZEVM during bun run test. Check inputs for private values first.",
     "- To publish a fresh project with GitHub checks, use bun run ci:connect --publish once and approve Smithers on GitHub if prompted. For an existing GitHub origin, use bun run ci:connect. Keep the public enrollment in .scaffold-tevm.json on the default branch.",
+    "- Use bun run ci:status --wait to follow push checks for HEAD. Add --pr NUMBER for a pull request on origin.",
     "- Run bun run tools:install and bun run ci for the uncached Smithers graph. Register new inputs in .smithers/inputs.ts. See ci/README.md for GitHub checks.",
     "- Keep .scaffold-tevm.json as the baseline for an upgrade review from the source factory.",
     ...(profile === "full" ? [

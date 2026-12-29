@@ -37,13 +37,13 @@ bun run dev
 | `minimal` | Counter | Start your own contract |
 | `minimal` with `--addon ballot` | Counter and TownVote | Start from a working voting screen |
 
-To publish it too, sign in with `gh auth login` and add `--github`:
+To create a private GitHub repository and enable CI in one step, sign in with `gh auth login` and include `--github` when generating the project.
 
 ```sh
-bun run bootstrap ../my-app --github
+bun run bootstrap ../my-app --profile minimal --github
 ```
 
-This creates a private repository under your GitHub account and runs checks on every push. If the Smithers GitHub App isn't installed yet, setup opens the page where you approve it. You don't need a Cloudflare account or repository secrets. [Smithers CI on Cloudflare](ci/README.md) covers organizations and approvals.
+Already generated the project locally? Run `bun run ci:connect --publish` inside it. If prompted, approve the Smithers GitHub App for that repository. Setup confirms all three checks on the first commit. Run `bun run ci:status --wait` to follow them. Every push and PR runs in Cloudflare Sandboxes without a Cloudflare account or project secrets. [Smithers CI on Cloudflare](ci/README.md) covers organizations and approvals.
 
 Add `--dry-run` to preview every file. [Generate your own project](docs/factory.md) covers offline use, upgrades and contract generation.
 
@@ -90,7 +90,8 @@ Add `--dry-run` to preview every file. [Generate your own project](docs/factory.
 | `bun run deploy` | Deploy to a live network with a browser wallet |
 | `bun run sourcify` | Preview or publish the source of those deployments |
 | `bun run export` | Build the standalone console in `site/` |
-| `bun run ci:connect` | Connect this project's GitHub repository to Smithers CI |
+| `bun run ci:connect` | Connect a generated project's GitHub repository to Smithers CI |
+| `bun run ci:status` | Inspect push checks for HEAD or use `--pr 42` to follow a pull request |
 
 [What the factory checks](docs/quality.md) describes the compiler, watcher and performance suites.
 

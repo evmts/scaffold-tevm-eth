@@ -23,7 +23,7 @@ Press Ctrl-K or Command-K to search for a method. To try a separate in-memory no
 
 ## Publish with GitHub checks
 
-In a fresh project run `bun run ci:connect --publish`. If prompted, [install Smithers](https://github.com/apps/smitherspreviewrelease/installations/new) for the new private repository. For an existing GitHub origin, run `bun run ci:connect` and commit the updated manifest. See [Smithers CI on Cloudflare](ci/README.md) for permissions and recovery.
+In a fresh project run `bun run ci:connect --publish`. If prompted, [install Smithers](https://github.com/apps/smitherspreviewrelease/installations/new) for the new private repository. For an existing GitHub origin, run `bun run ci:connect` and commit the updated manifest. Run `bun run ci:status --wait` to follow the push, or add `--pr 42` for a pull request. See [Smithers CI on Cloudflare](ci/README.md) for permissions and recovery.
 
 ## Replace the counter
 

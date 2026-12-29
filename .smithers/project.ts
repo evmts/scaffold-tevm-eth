@@ -32,7 +32,7 @@ const demoGuides = ["docs/clients.md", "docs/contracts.md", "docs/quality.md", "
 export const template = [
   ...contracts, ...src, ...test, ...web, ...minimal.values(), ...addonFiles, ".smithers/addons.ts",
   "AGENTS.md", ".smithers/guide.ts", ".smithers/cli.ts", "package.json", "bun.lock", "bunfig.toml", "tsconfig.json", ".gitignore", "README.md", "CHANGELOG.md",
-  "scenarios/clock.json", "docs/playground.png", ...guides, ...demoGuides, "docs/factory.md", "ci/verify.sh", "ci/solc.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs", "ci/github.mjs",
+  "scenarios/clock.json", "docs/playground.png", ...guides, ...demoGuides, "docs/factory.md", "ci/verify.sh", "ci/solc.sh", "ci/README.md", "ci/connect.mjs", "ci/status.mjs", "ci/connect.test.mjs", "ci/github.mjs",
   ...ciWorkspace, ".smithers/starters.sh", "ci/run.sh", "bench/frontend.mjs", "bench/frontend.md",
   ".smithers/FACTORY.ts",
   ".smithers/factory.json", ".smithers/home.json",

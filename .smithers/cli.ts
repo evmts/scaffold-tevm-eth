@@ -69,7 +69,8 @@ async function run(command: Command, args: string[]) {
     process.exitCode = 2
     return
   }
-  const { target, profile, preview, addon, github } = options
+  const { target, profile, preview, addon } = options
+  let { github } = options
   const publish = (cwd: string) => step(cwd, ["run", "ci:connect", ...(github && github !== "@me" ? [github] : []), "--publish"])
   if (command === "bootstrap" || command === "create") {
     const { prepare, previewProject } = await import("./project.ts")
@@ -77,8 +78,8 @@ async function run(command: Command, args: string[]) {
     const directory = prepare(target, profile, addon)
     if (github) {
       const { preflight } = await import("../ci/connect.mjs")
-      const repo = preflight(dirname(directory), github === "@me" ? undefined : github, basename(directory))
-      console.error("Publishing to https://github.com/" + repo + " once the project is ready.")
+      github = preflight(dirname(directory), github === "@me" ? undefined : github, basename(directory))
+      console.error("Publishing to https://github.com/" + github + " once the project is ready.")
     }
     if (command === "bootstrap") {
       const bun = bunCheck(Bun.version, JSON.parse(readFileSync(join(root, "package.json"), "utf8")).packageManager)
@@ -93,7 +94,7 @@ async function run(command: Command, args: string[]) {
         await step(directory, ["run", "verify"])
       } catch (cause) {
         console.error("Kept the generated project in " + directory + ". Resume there and finish with bun run verify" +
-          (github ? ", then bun run ci:connect " + (github === "@me" ? "" : github + " ") + "--publish." : "."))
+          (github ? ", then bun run ci:connect " + github + " --publish." : "."))
         throw cause
       }
       if (github) await publish(directory)

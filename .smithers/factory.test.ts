@@ -22,11 +22,11 @@ function verifyChecks(directory: string, full: boolean) {
   }
   assert.match(checks, /git diff --exit-code HEAD -- src\/generated.ts/)
   assert.match(read("ci/solc.sh"), /[0-9a-f]{64}  \$candidate" \| sha256sum -c/)
-  for (const file of ["ci/run.sh", "ci/README.md", "ci/connect.mjs", "ci/connect.test.mjs", ".smithers/bun.lock"]) {
+  for (const file of ["ci/run.sh", "ci/README.md", "ci/connect.mjs", "ci/status.mjs", "ci/connect.test.mjs", ".smithers/bun.lock"]) {
     assert.ok(existsSync(join(directory, file)), file)
   }
   const { scripts } = JSON.parse(read("package.json"))
-  for (const script of ["tools:install", "ci", "ci:connect"]) assert.ok(scripts[script], script)
+  for (const script of ["tools:install", "ci", "ci:connect", "ci:status"]) assert.ok(scripts[script], script)
   assert.equal(JSON.parse(read(".scaffold-tevm.json")).github, undefined)
   assert.equal(existsSync(join(directory, "ci/controller.mjs")), false)
   {
@@ -144,6 +144,9 @@ test("a generated factory can explain and preview from a clean checkout before i
   }
   assert.equal(cli("factory:review", target, "--github", "evmts/my-app").status, 2)
   assert.equal(cli("ci:connect", "other/../forbidden").status, 1)
+  assert.match(cli("ci:status", "--help").stdout, /--pr NUMBER/)
+  assert.match(cli("ci:status", "--pr", "invalid").stderr, /Usage: bun run ci:status/)
+  assert.equal(cli("ci:status", "--publish").status, 1)
   // Find a missing login or a taken name before installing anything.
   const bin = join(parent, "bin")
   mkdirSync(bin)
@@ -163,7 +166,8 @@ test("a generated factory can explain and preview from a clean checkout before i
     ["exit 1", /gh auth login/, identity],
     ["exit 0", /Git commit name and email/, noIdentity],
     ['[ "$1" = auth ]', /GitHub owner some-org/, identity],
-    ["echo Some-Org/new-app", /some-org\/new-app already exists/, identity]
+    ['if [ "$2" = users/some-org ]; then echo \'{"login":"Some-Org","type":"Organization"}\'; elif [ "$1" = api ]; then echo "gh: Forbidden (HTTP 403)" >&2; exit 1; fi', /HTTP 403.*rate_limit/, identity],
+    ['if [ "$2" = users/some-org ]; then echo \'{"login":"Some-Org","type":"Organization"}\'; else echo Some-Org/new-app; fi', /some-org\/new-app already exists/, identity]
   ] as const) {
     const refused = publish(gh, env)
     assert.equal(refused.status, 1)
@@ -179,6 +183,57 @@ test("a generated factory can explain and preview from a clean checkout before i
     assert.ok(!existsSync(path))
   }
   assert.equal(plan.digest, previewProject(target, "minimal").digest)
+})
+
+test("create pins the personal account through publication, then status needs no tools or writes", t => {
+  const parent = mkdtempSync(join(tmpdir(), "tevm-account-"))
+  t.after(() => rmSync(parent, { recursive: true, force: true }))
+  const target = join(parent, "sample")
+  const gh = join(parent, "gh")
+  const env = {
+    ...process.env, PATH: parent + ":" + process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_AUTHOR_NAME: "CI", GIT_AUTHOR_EMAIL: "ci@example.invalid", GIT_COMMITTER_NAME: "CI", GIT_COMMITTER_EMAIL: "ci@example.invalid"
+  }
+  writeFileSync(gh, `#!/bin/sh
+case "$1 $2" in
+  "auth status") exit 0 ;;
+  "api user")
+    if test -f .scaffold-tevm.json && test "$PWD" = "${target}"; then echo '{"login":"changed"}'; else echo '{"login":"original"}'; fi ;;
+  "api users/original") echo '{"login":"original","type":"User"}' ;;
+  "api repos/original/sample") echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+  *) exit 1 ;;
+esac`, { mode: 0o755 })
+  const result = spawnSync("bun", ["run", "create", target, "--profile", "minimal", "--github"], { encoding: "utf8", env })
+  assert.equal(result.status, 1, result.stderr)
+  assert.match(result.stderr, /Sign in as original/)
+  assert.ok(!existsSync(join(target, ".git")))
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: target, env, encoding: "utf8" }).trim()
+  git("init", "-q")
+  git("remote", "add", "origin", "git@github.com:original/sample.git")
+  git("add", "-f", ".scaffold-tevm.json")
+  git("commit", "-qm", "test")
+  const config = JSON.parse(readFileSync(join(target, ".scaffold-tevm.json"), "utf8"))
+  config.github = { repositoryId: 120, nonce: "d".repeat(32) }
+  const file = Buffer.from(JSON.stringify(config))
+  const statuses = ["scaffold", "graph", "budget"].map(name => ({
+    creator: { login: "smitherspreviewrelease[bot]", id: 297525718 }, context: "smithers/pr-42/" + name, state: "success"
+  }))
+  const head = "b".repeat(40)
+  writeFileSync(gh, `#!/bin/sh
+test "$1" = api || exit 1
+case "$2" in
+  repos/original/sample) echo '{"full_name":"original/sample","id":120,"default_branch":"main"}' ;;
+  */contents/.scaffold-tevm.json) echo '{"encoding":"base64","type":"file","size":${file.length},"content":"${file.toString("base64")}"}' ;;
+  */pulls/42) echo '{"base":{"repo":{"id":120}},"head":{"sha":"${head}"}}' ;;
+  */commits/${head}/statuses*) echo '${JSON.stringify([statuses])}' ;;
+  *) exit 1 ;;
+esac`)
+  const status = spawnSync("bun", ["run", "ci:status", "--pr", "42", "--wait", "--json"], { cwd: target, encoding: "utf8", env })
+  assert.equal(status.status, 0, status.stderr)
+  assert.equal(JSON.parse(status.stdout).sha, head)
+  assert.equal(JSON.parse(status.stdout).state, "success")
+  assert.equal(git("diff", "--name-only"), "")
+  assert.ok(!existsSync(join(target, "node_modules")))
 })
 
 test("previews match the bytes each profile generates and agent guidance follows the available commands", async t => {

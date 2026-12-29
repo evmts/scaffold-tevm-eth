@@ -10,7 +10,7 @@ cd ../my-app
 bun run dev
 ```
 
-To generate and publish in one step, use `bun run bootstrap ../my-app --github`. The repository defaults to your signed-in GitHub account and the folder name. For an organization use `bun run bootstrap ../my-ballot --addon ballot --github your-org/my-ballot`.
+To generate and publish in one step, use `bun run bootstrap ../my-app --github`. The repository defaults to your signed-in GitHub account and the folder name. If you already created the project, run `bun run ci:connect --publish` from its directory. Use `bun run ci:status --wait` there to follow the three checks on GitHub. For an organization use `bun run bootstrap ../my-ballot --addon ballot --github your-org/my-ballot`.
 
 Use `bun run bootstrap --help` or add `--dry-run` to preview every path and the digest before installing anything. Bootstrap checks the destination, installs the Smithers tools in the source checkout, runs the create flow, then installs, diagnoses and verifies the generated app. If installation or verification fails in the new app, fix the reported problem inside that directory and finish with `bun run verify`. The generated files stay in place.
 

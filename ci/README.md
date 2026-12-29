@@ -15,7 +15,10 @@ App needs access, setup opens [GitHub's installation page](https://github.com/ap
 and prints the link for headless terminals. Choose your account, **Only select
 repositories**, then the new repository. If Smithers is already installed,
 choose **Configure** and add the repository. GitHub may require organization
-approval. Setup verifies the connection before the first push.
+approval. Setup verifies a signed ping, pushes the first commit, and waits
+for the Smithers App to report all three checks on that exact commit.
+A pending check means GitHub received it. To follow the results, enter
+the new directory and run `bun run ci:status --wait`.
 
 GitHub displays the shared app as **SmithersPreviewRelease**, published by
 **smithersai**. Review its permissions before installing. The shared app
@@ -40,10 +43,15 @@ signed webhook and opt-in that these commands create. Installing the App by
 itself leaves your other repositories untouched.
 
 Only verified generated files and the manifest enter the initial commit.
-Reconnecting checks the active webhook without duplicating it. If a push fails
+Reconnecting checks the active webhook without duplicating it. If the local
+enrollment is missing on GitHub, setup prints the branch that needs it.
+If a push fails
 after the initial commit, correct Git authentication and retry `git push -u origin main`.
 For an older generated project, use `bun run factory:review` in the latest
-factory to identify updated files. Upgrade the client and CI files together.
+factory to identify updated files. Upgrade `ci/connect.mjs`,
+`ci/status.mjs`, `ci/github.mjs`, `ci/connect.test.mjs`, the CI guide and
+the `ci:connect` and `ci:status` scripts in `package.json` together.
+Keep your existing manifest.
 Existing connected repositories keep their enrollment without migration.
 
 Keep `.scaffold-tevm.json` on the default branch. Its `github` field contains
@@ -56,7 +64,23 @@ branch to revoke it. No generated project inherits its parent's enrollment.
 
 ## Reading checks
 
-Open the commit or the PR checks panel. The Smithers App publishes commit
+| What to inspect | Command |
+| --- | --- |
+| Push checks on the current local commit | `bun run ci:status` |
+| Wait for its results | `bun run ci:status --wait` |
+| Follow PR 42 in the origin repository | `bun run ci:status --pr 42 --wait` |
+| Read the commit URL, SHA and individual checks as JSON | `bun run ci:status --json` |
+
+These commands only read GitHub through `gh`. They need read access to the
+repository and statuses. The command checks the default branch enrollment,
+then looks for the latest status in each context from `smitherspreviewrelease[bot]`.
+It follows the original SHA for up to 20 minutes. After pushing new commits,
+start a new watch. Exit codes are 0 for all green, 2 for pending and 1 for
+missing checks, an unexpected publisher, a failure or a setup problem.
+
+If publishing succeeded but reporting is delayed, use `bun run ci:status`
+and inspect deliveries below. The first commit is already on GitHub.
+You can also open the commit or the PR checks panel. The Smithers App publishes commit
 statuses under `smithers/push/` or `smithers/pr-<number>/`. A branch with
 an open PR runs both sets. Every profile runs `scaffold` and `budget`.
 The third job is `factory` for full projects and `graph` for the other profiles.
@@ -67,6 +91,10 @@ success, failure or error with the cfbox job ID. Branch and tag pushes check
 the pushed commit. Deleted refs have no revision to test. PR checks run on
 the head SHA on open, synchronize, reopen and ready for review, including
 drafts and fork heads. Each checkout includes the first parent when available.
+
+Each GitHub account can start 100 check sets per UTC day across generated
+repositories. Four sets can run at once. A fifth waits for a place. A push
+and PR on the same revision count separately. The source factory is exempt.
 
 A repository admin can inspect the webhook's recent deliveries in GitHub.
 Expect HTTP 200 for a ping, 202 for admitted work and 204 for ignored events.
