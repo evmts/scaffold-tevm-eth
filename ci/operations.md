@@ -65,6 +65,42 @@ Source-factory object names stay compatible with existing queues. Replays
 are deduplicated for seven days. Retries use the same cfbox ID and preserve
 completed results across a reporting failure.
 
+## Diagnose a delayed check
+
+Use Workers Logs for the deployed controller version. Confirm log collection
+and sampling before interpreting an empty search. The controller writes one JSON
+record for each publication or retry and one summary when the queue commits a
+finished run. Use the generated cfbox `jobId` from a pending or terminal status
+to follow an individual check. Do not use that ID as a metric label.
+
+| Event | What to check |
+| --- | --- |
+| `ci.run.waiting` | A transition into an account wait, daily limit or unavailable limit service. `queueDepth` counts deliveries in this revision's queue, including its active run. |
+| `ci.account.failed` | `admit` failures can delay all three checks. On `release` failure the lease expires on its own. |
+| `ci.check.retry` | Group by `check`, `phase` and `issue`. Look for repeated checkout, submission, polling, storage or GitHub publication failures. |
+| `ci.check.published` | The controller saved the publication receipt. `result` distinguishes test failure from a sandbox or admission error. |
+| `ci.run.finished` | The run left the queue. Compare `ageMs`, cumulative retries, failed checks and errors. A finished run can contain failed checks. |
+| `ci.alarm.failed` | Check Durable Object storage and alarm retries. The controller rethrows the original error to the runtime. |
+
+`resultAgeMs` measures the time since the controller first recorded the
+terminal result. It includes subsequent attempts to publish that result.
+A high value during `publish` calls for checking GitHub status delivery.
+Avoid resubmitting a completed sandbox. Run age starts at enqueue and includes
+the admission wait. Unknown timestamps produce null, including for work
+recorded by older versions. An age is a snapshot at the time of an event.
+
+Count retry events for attempt volume. For retries per check use the last
+published `retries` value, which is cumulative across phases and restarts.
+Never sum successive snapshots. Track publication latency separately from test
+runtime and queue age. A process can stop between a state write and a log
+event, so use GitHub statuses and stored receipts to confirm recovery.
+
+The application events omit repository names, commit hashes, exception names,
+stacks and provider response text. The platform may separately record uncaught
+exceptions. Restrict access and check retention before sharing diagnostics.
+Reproduce retry, restart and logging failure scenarios in an offline sandbox
+with `node --test ci/*.test.mjs`. These tests never deploy the Worker.
+
 ## Account limits
 
 Every account shares the sandbox pool with your own work. One GitHub account

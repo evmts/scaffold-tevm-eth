@@ -28,6 +28,14 @@ test("branch and tag pushes and PR heads use exact commits, independent of branc
   assert.throws(() => command("head", "budget"))
 })
 
+function captureEvents(t) {
+  const events = []
+  for (const level of ["info", "warn", "error"]) {
+    t.mock.method(console, level, line => events.push({ level, ...JSON.parse(line) }))
+  }
+  return events
+}
+
 function memory() {
   const values = new Map()
   return {
@@ -97,6 +105,9 @@ test("two real commits arrive intact through the credential-free checkout, inclu
 
 test("pending, results and a failed publish survive restarts without resubmitting any check", async t => {
   const key = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey
+  const events = captureEvents(t)
+  let now = Date.now()
+  t.mock.method(Date, "now", () => now)
   const statuses = [], boxes = new Map()
   let failOnce = true
   const original = globalThis.fetch
@@ -138,7 +149,23 @@ test("pending, results and a failed publish survive restarts without resubmittin
   assert.equal(boxes.size, 3)
   await run.alarm()
   assert.equal((await storage.get("queue")).length, 1)
+  const retry = events.find(e => e.event === "ci.check.retry")
+  assert.ok(boxes.has(retry.jobId))
+  assert.deepEqual(retry, {
+    level: "error", event: "ci.check.retry", phase: "publish", issue: "GitHub 503",
+    resultAgeMs: 0, check: retry.check, jobId: retry.jobId, retries: 1,
+  })
+  now += 12_345
   await new Runs({ storage }, env).alarm()
+  const published = events.filter(e => e.event === "ci.check.published")
+  assert.equal(published.length, 3)
+  assert.deepEqual(published.find(e => e.jobId === retry.jobId), {
+    level: "info", event: "ci.check.published", phase: "publish", result: "success",
+    resultAgeMs: 12_345, check: retry.check, jobId: retry.jobId, retries: 1,
+  })
+  assert.deepEqual(events.at(-1), {
+    level: "info", event: "ci.run.finished", ageMs: 12_345, retries: 1, failures: 1, errors: 0,
+  })
   assert.equal((await storage.get("queue")).length, 0)
   assert.equal(boxes.size, 3)
   assert.equal(statuses.filter(s => s.state === "success").length, 2)
@@ -274,6 +301,7 @@ test("a personal installation needs matching account, app, permissions and activ
 test("one account shares four runs and a daily limit across its repositories, without blocking another account", async t => {
   const original = globalThis.fetch
   t.after(() => { globalThis.fetch = original })
+  const events = captureEvents(t)
   const statuses = [], boxes = new Set(), objects = new Map()
   let done = false
   globalThis.fetch = async (url, init) => {
@@ -358,4 +386,90 @@ test("one account shares four runs and a daily limit across its repositories, wi
   assert.equal(stuck.reported().filter(s => s.state === "error").length, 3)
   assert.equal((await active.get("queue")).length, 0)
   assert.equal(boxes.size, 24)
+  assert.deepEqual(events.filter(e => e.event === "ci.run.waiting").map(e => e.reason),
+    ["wait", "daily", "unavailable"])
+  assert.ok(events.some(e => e.event === "ci.account.failed" && e.phase === "admit"))
+  assert.equal(events.at(-1).errors, 3)
+  assert.doesNotMatch(JSON.stringify(events), /offline|Any\/app/)
+
+  // A deadline error belongs to the check, even if the publication succeeds.
+  const overdue = objects.get("b").storage
+  await overdue.put("active", { ...await overdue.get("active"), started: long })
+  await runs[1].run.alarm()
+  assert.deepEqual(runs[1].reported().slice(3).map(s => s.state), ["error", "error", "error"])
+  assert.ok(runs[1].reported().slice(3).every(s => s.description.startsWith("Sandbox deadline exceeded")))
+  assert.equal(events.at(-1).event, "ci.run.finished")
+  assert.equal(events.at(-1).failures, 0)
+  assert.equal(events.at(-1).errors, 3)
+  assert.equal(boxes.size, 24)
+})
+
+test("queue storage failures rethrow the original error even if reporting fails", async t => {
+  const { run, storage } = fixture()
+  const error = new Error("PRIVATE_MESSAGE")
+  error.name = "PRIVATE_NAME"
+  storage.get = async () => { throw error }
+  const events = captureEvents(t)
+  await assert.rejects(run.alarm(), e => e === error)
+  assert.deepEqual(events, [{ level: "error", event: "ci.alarm.failed", issue: "Worker error" }])
+  console.error.mock.mockImplementation(() => { throw new Error("log sink unavailable") })
+  await assert.rejects(run.alarm(), e => e === error)
+})
+
+test("a polling fault preserves the same job and redacts thrown values across alarms", async t => {
+  const events = captureEvents(t)
+  let failure
+  const env = { CFBOX: { fetch: async () => { throw failure } } }
+  const { storage, run } = fixture(env)
+  const job = { name: "budget", pending: true, submitted: true, id: "a".repeat(32) }
+  await storage.put("queue", [{ sha, source: "push" }])
+  await storage.put("active", { sha, started: Date.now(), admitted: true, checks: [job] })
+  let count = 0
+  for (const reason of [null, "PRIVATE_STRING", {
+    name: "PRIVATE_NAME", message: "GitHub 503 PRIVATE_DETAIL", stack: "error\nPRIVATE_FRAME",
+  }, { get message() { throw new Error("PRIVATE_GETTER") } }]) {
+    failure = reason
+    await run.alarm()
+    count++
+    const saved = (await storage.get("active")).checks[0]
+    assert.deepEqual(saved, { ...job, retries: count, issue: "Worker error" })
+    assert.deepEqual(events.at(-1), {
+      level: "error", event: "ci.check.retry", phase: "poll", issue: "Worker error",
+      check: "budget", jobId: job.id, resultAgeMs: null, retries: count,
+    })
+  }
+  assert.equal(events.length, 4)
+  assert.doesNotMatch(JSON.stringify(events), /PRIVATE/)
+})
+
+test("a failed lease release never replays finished work and an old queue has unknown age", async t => {
+  const events = captureEvents(t)
+  const { run, storage } = fixture()
+  await storage.put("queue", [{ sha }])
+  await storage.put("active", { admitted: true, checks: [{ published: true, result: "success" }] })
+  run.account = async () => { throw new Error("PRIVATE_RELEASE") }
+  await run.alarm()
+  assert.deepEqual(events, [
+    { level: "error", event: "ci.account.failed", phase: "release", issue: "Worker error" },
+    { level: "info", event: "ci.run.finished", ageMs: null, retries: 0, failures: 0, errors: 0 },
+  ])
+  assert.equal(await storage.get("active"), undefined)
+  assert.deepEqual(await storage.get("queue"), [])
+})
+
+test("an idle cleanup never reports a second completion or discards newly queued work", async t => {
+  const events = captureEvents(t)
+  const { run, storage } = fixture()
+  await storage.put("seen:old", true)
+  await run.alarm()
+  assert.equal(await storage.get("seen:old"), undefined)
+  await storage.put("seen:new", true)
+  storage.transaction = async fn => {
+    await storage.put("queue", [{ sha }])
+    return fn(storage)
+  }
+  await run.alarm()
+  assert.equal(await storage.get("seen:new"), true)
+  assert.deepEqual(await storage.get("queue"), [{ sha }])
+  assert.deepEqual(events, [])
 })
